@@ -1,0 +1,87 @@
+"""Midday and end-of-day report rendering. Pure: live.py gathers the numbers."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from trader.risk import RiskLimits
+
+TITLES = {"midday": "Midday report", "eod": "EOD report"}
+
+
+@dataclass(frozen=True)
+class Fill:
+    side: str  # "buy" | "sell"
+    qty: float
+    price: float
+
+
+@dataclass(frozen=True)
+class AccountStatus:
+    equity_usd: float
+    day_pnl_usd: float
+    drawdown_usd: float
+    kill_switch: bool
+
+
+@dataclass(frozen=True)
+class DeploymentStatus:
+    strategy: str
+    symbol: str
+    size: float
+    position_usd: float
+    day_pnl_usd: float
+    buys: int
+    sells: int
+    blocked: int  # orders the risk gate refused today
+    evaluations: int  # bars the strategy was evaluated on today
+
+
+def day_pnl(fills: tuple[Fill, ...], position_qty: float, last_price: float, prior_close: float) -> float:
+    """Today's profit on one symbol: cash from trades plus the open position marked to market,
+    less what any position carried in from yesterday was worth at the prior close."""
+    bought = sum(f.qty for f in fills if f.side == "buy")
+    sold = sum(f.qty for f in fills if f.side == "sell")
+    cash = sum(f.qty * f.price * (1 if f.side == "sell" else -1) for f in fills)
+    carried_qty = position_qty - (bought - sold)
+    return cash + position_qty * last_price - carried_qty * prior_close
+
+
+def _alerts(account: AccountStatus, limits: RiskLimits) -> list[str]:
+    alerts = []
+    if account.kill_switch:
+        alerts.append("KILL file present: new entries blocked")
+    if account.day_pnl_usd <= -limits.max_daily_loss_usd:
+        alerts.append(f"daily loss limit hit ({account.day_pnl_usd:+.2f} vs -{limits.max_daily_loss_usd:.0f})")
+    if account.drawdown_usd >= limits.max_drawdown_usd:
+        alerts.append(f"drawdown limit hit ({account.drawdown_usd:.2f} vs {limits.max_drawdown_usd:.0f}): strategies invalidated")
+    return alerts
+
+
+def render_report(
+    kind: str, when: str, account: AccountStatus, limits: RiskLimits, rows: tuple[DeploymentStatus, ...]
+) -> str:
+    alerts = _alerts(account, limits)
+    lines = [
+        f"# {TITLES[kind]} — {when}",
+        "",
+        f"Paper account equity ${account.equity_usd:,.2f} | day P&L {account.day_pnl_usd:+.2f} | "
+        f"drawdown from peak {account.drawdown_usd:.2f}",
+        "Risk: " + ("; ".join(alerts) if alerts else "OK, no limits hit"),
+        "",
+    ]
+    if not rows:
+        return "\n".join([*lines, "No strategies deployed."])
+    lines += [
+        "| Strategy | Symbol | Size | Position $ | Day P&L $ | Buys | Sells | Blocked | Bars seen |",
+        "|---|---|---|---|---|---|---|---|---|",
+    ]
+    lines += [
+        f"| {r.strategy} | {r.symbol} | {r.size:.0%} | {r.position_usd:,.2f} | {r.day_pnl_usd:+.2f} | "
+        f"{r.buys} | {r.sells} | {r.blocked} | {r.evaluations} |"
+        for r in rows
+    ]
+    silent = [r.symbol for r in rows if r.evaluations == 0]
+    if silent:
+        lines += ["", f"No bars evaluated today for: {', '.join(silent)}. Runner may be down or the market closed."]
+    return "\n".join(lines)

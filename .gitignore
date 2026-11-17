@@ -1,0 +1,12 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+data/
+journal.db
+KILL
+.coverage
+.pytest_cache/
+*.html
+logs/
+reports/

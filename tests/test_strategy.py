@@ -1,0 +1,107 @@
+import pandas as pd
+import pytest
+
+from trader import strategies  # noqa: F401  (registers built-ins)
+from trader.strategy import REGISTRY, StrategyError, StrategySpec, target_positions
+
+
+ALL = sorted(REGISTRY)
+INTRADAY = ["orb", "noise_breakout", "vwap_reversion", "gap_fade"]
+
+
+def test_builtins_registered():
+    assert {"sma_cross", "orb", "noise_breakout", "vwap_reversion", "rsi2_pullback", "gap_fade"} <= set(REGISTRY)
+
+
+@pytest.mark.parametrize("name", ALL)
+def test_output_shape_and_range(name, bars):
+    out = target_positions(REGISTRY[name], bars)
+    assert out.index.equals(bars.index)
+    assert out.between(0.0, 1.0).all()
+
+
+@pytest.mark.parametrize("name", ALL)
+def test_no_lookahead(name):
+    """Signal at bar t must not change when future bars are removed."""
+    from tests.conftest import make_bars
+
+    bars = make_bars(days=40, seed=9, drift=0.01)  # long enough for every lookback to warm up
+    spec = REGISTRY[name]
+    full = target_positions(spec, bars)
+    for cut in (len(bars) // 3, len(bars) // 2, len(bars) - 7):
+        partial = target_positions(spec, bars.iloc[:cut])
+        pd.testing.assert_series_equal(partial, full.iloc[:cut])
+
+
+def test_does_not_mutate_input(bars):
+    before = bars.copy(deep=True)
+    target_positions(REGISTRY["orb"], bars)
+    pd.testing.assert_frame_equal(bars, before)
+
+
+def test_rejects_out_of_range(bars):
+    bad = StrategySpec("bad", "test", "5m", lambda b: pd.Series(2.0, index=b.index))
+    with pytest.raises(StrategyError, match="range"):
+        target_positions(bad, bars)
+
+
+def test_rejects_wrong_index(bars):
+    bad = StrategySpec("bad", "test", "5m", lambda b: pd.Series(0.0, index=b.index[:-1]))
+    with pytest.raises(StrategyError, match="index"):
+        target_positions(bad, bars)
+
+
+def test_rejects_nan(bars):
+    bad = StrategySpec("bad", "test", "5m", lambda b: pd.Series(float("nan"), index=b.index))
+    with pytest.raises(StrategyError, match="NaN"):
+        target_positions(bad, bars)
+
+
+@pytest.mark.parametrize("name", INTRADAY)
+def test_intraday_flat_overnight(name):
+    from tests.conftest import make_bars
+
+    bars = make_bars(days=40, seed=7)
+    out = target_positions(REGISTRY[name], bars)
+    last_bar_each_day = out.groupby(out.index.date).tail(1)
+    assert (last_bar_each_day == 0.0).all()
+
+
+def test_orb_enters_on_breakout():
+    from tests.conftest import make_bars
+
+    up = make_bars(days=5, drift=0.05, seed=1)
+    out = target_positions(REGISTRY["orb"], up)
+    assert out.max() == 1.0
+    # never in position during the opening range itself
+    in_range = out[out.index.time < pd.Timestamp("09:45").time()]
+    assert (in_range == 0.0).all()
+
+
+@pytest.mark.parametrize("name,seed,drift", [("noise_breakout", 2, 0.03), ("vwap_reversion", 5, 0.0), ("rsi2_pullback", 6, 0.0)])
+def test_strategy_actually_trades(name, seed, drift):
+    from tests.conftest import make_bars
+
+    out = target_positions(REGISTRY[name], make_bars(days=40, seed=seed, drift=drift))
+    assert out.max() == 1.0 and out.min() == 0.0
+
+
+def test_gap_fade_buys_gap_down_and_exits_on_fill():
+    from tests.conftest import make_bars
+
+    bars = make_bars(days=2, seed=8)
+    day2 = bars.index.normalize() == bars.index.normalize()[-1]
+    prior_close = bars.loc[~day2, "Close"].iloc[-1]
+    shifted = bars.copy()
+    # day 2 opens 1% below the prior close, then rallies through it
+    ramp = pd.Series(range(day2.sum()), index=bars.index[day2]) * 0.05
+    base = prior_close * 0.99 + ramp
+    shifted.loc[day2, "Open"] = base
+    shifted.loc[day2, "Close"] = base + 0.04
+    shifted.loc[day2, "High"] = base + 0.06
+    shifted.loc[day2, "Low"] = base - 0.02
+    out = target_positions(REGISTRY["gap_fade"], shifted)[day2]
+    assert out.iloc[0] == 1.0
+    assert out.iloc[-1] == 0.0
+    filled = shifted.loc[day2, "Close"] >= prior_close
+    assert (out[filled] == 0.0).all()
