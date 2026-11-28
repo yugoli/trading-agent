@@ -6,6 +6,7 @@ import datetime as dt
 import sqlite3
 from pathlib import Path
 
+from trader.feed import GapFill
 from trader.risk import Decision, OrderIntent
 
 JOURNAL_FILE = Path("journal.db")
@@ -17,6 +18,11 @@ CREATE TABLE IF NOT EXISTS events (
 )
 """
 _EQUITY = "CREATE TABLE IF NOT EXISTS equity (ts TEXT NOT NULL, equity_usd REAL NOT NULL)"
+_FEED = """
+CREATE TABLE IF NOT EXISTS feed (
+    ts TEXT NOT NULL, symbol TEXT NOT NULL, missing INTEGER NOT NULL, filled INTEGER NOT NULL
+)
+"""
 
 
 def _now() -> str:
@@ -29,10 +35,24 @@ def _today() -> str:
 
 class Journal:
     def __init__(self, path: Path = JOURNAL_FILE) -> None:
-        self._db = sqlite3.connect(path)
+        # The paper runner writes from a single worker thread, not the thread that opened the file.
+        self._db = sqlite3.connect(path, check_same_thread=False)
         self._db.execute(_EVENTS)
         self._db.execute(_EQUITY)
+        self._db.execute(_FEED)
         self._db.commit()
+
+    def record_gap(self, gap: GapFill) -> None:
+        self._db.execute("INSERT INTO feed VALUES (?,?,?,?)", (_now(), gap.symbol, gap.missing, gap.filled))
+        self._db.commit()
+
+    def gaps_today(self, symbol: str) -> tuple[int, int]:
+        """(holes seen in the stream, minutes the backfill could not recover) for one symbol today."""
+        row = self._db.execute(
+            "SELECT COUNT(*), COALESCE(SUM(missing - filled), 0) FROM feed WHERE symbol = ? AND substr(ts, 1, 10) = ?",
+            (symbol, _today()),
+        ).fetchone()
+        return int(row[0]), int(row[1])
 
     def record(
         self, symbol: str, strategy: str, target: float, intent: OrderIntent | None,

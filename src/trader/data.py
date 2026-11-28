@@ -46,7 +46,9 @@ def _from_alpaca(symbol: str, timeframe: str, days: int) -> pd.DataFrame:
 
     amount = int(pd.Timedelta(TIMEFRAMES[timeframe]).total_seconds() // 60)
     frame = TimeFrame(1, TimeFrameUnit.Hour) if amount == 60 else TimeFrame(amount, TimeFrameUnit.Minute)
-    client = StockHistoricalDataClient(os.environ["ALPACA_API_KEY"], os.environ["ALPACA_SECRET_KEY"])
+    from trader.net import harden
+
+    client = harden(StockHistoricalDataClient(os.environ["ALPACA_API_KEY"], os.environ["ALPACA_SECRET_KEY"]))
     request = StockBarsRequest(
         symbol_or_symbols=symbol,
         timeframe=frame,
