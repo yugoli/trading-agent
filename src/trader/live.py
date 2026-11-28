@@ -8,17 +8,22 @@ Stop new entries at any time by creating a file named KILL in the working direct
 
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 import logging
 import os
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pandas as pd
+from requests import RequestException
 
 from trader.bars import COLUMNS, MARKET_TZ, completed_bars, timeframe_delta
 from trader.data import SESSION_END, SESSION_START, load_bars
 from trader.deploy import Deployment
+from trader.feed import ingest
 from trader.journal import Journal
+from trader.net import harden
 from trader.risk import OrderIntent, RiskLimits, RiskState, check, plan_order
 from trader.status import AccountStatus, DeploymentStatus, Fill, day_pnl, render_report
 from trader.strategy import REGISTRY, target_positions
@@ -28,6 +33,10 @@ log = logging.getLogger("trader.live")
 KILL_FILE = Path("KILL")
 REPORTS_DIR = Path("reports")
 SEED_DAYS = 5
+BACKFILL_DAYS = 1  # a gap is always inside today's session
+# A connected socket that delivers no bars for this long is treated as dead and reopened.
+# TSLA/QQQ print on IEX every minute in session; overnight this just cycles a quiet socket.
+STREAM_DATA_TIMEOUT_S = 300.0
 
 
 def limits_from_env() -> RiskLimits:
@@ -54,7 +63,7 @@ def _paper_client():
     from alpaca.trading.client import TradingClient
 
     key, secret = _require_keys()
-    return TradingClient(key, secret, paper=True)
+    return harden(TradingClient(key, secret, paper=True))
 
 
 def _open_position(client, symbol: str):
@@ -103,11 +112,12 @@ def run_paper(deployments: tuple[Deployment, ...]) -> None:
         bars = completed_bars(minutes[symbol], spec.timeframe)
         if bars.empty or bars.index[-1] == last_bar[symbol]:
             return
-        last_bar[symbol] = bars.index[-1]
         target = float(target_positions(spec, bars).iloc[-1]) * deployment.size
         closed_at = bars.index[-1] + timeframe_delta(spec.timeframe)
         bar_age_s = (pd.Timestamp.now(tz=MARKET_TZ) - closed_at).total_seconds()
 
+        # Read calls may fail; last_bar is only advanced once they succeed, so the next stream
+        # bar re-evaluates this bucket instead of skipping it.
         account = client.get_account()
         equity = float(account.equity)
         held = _open_position(client, symbol)
@@ -115,6 +125,7 @@ def run_paper(deployments: tuple[Deployment, ...]) -> None:
         journal.record_equity(equity)
         intent = plan_order(symbol, target, position_usd, equity, limits, bar_age_s)
         if intent is None:
+            last_bar[symbol] = bars.index[-1]
             journal.record(symbol, spec.name, target, None, None, None)
             return
         risk_state = RiskState(
@@ -125,6 +136,9 @@ def run_paper(deployments: tuple[Deployment, ...]) -> None:
             drawdown_usd=journal.drawdown_usd(equity),
         )
         decision = check(intent, risk_state, limits)
+        # Marked before submitting: a failed submit may still have reached the broker, and
+        # retrying it on the next bar could double the order.
+        last_bar[symbol] = bars.index[-1]
         order_id = _submit(client, intent) if decision.allowed else None
         journal.record(symbol, spec.name, target, intent, decision, order_id)
         log.info(
@@ -132,21 +146,41 @@ def run_paper(deployments: tuple[Deployment, ...]) -> None:
             "SENT" if order_id else "BLOCKED", decision.reason,
         )
 
+    def handle(symbol: str, row: pd.DataFrame) -> None:
+        """Runs on the single worker thread, so all runner state is touched by one thread only."""
+        if row.index[0] <= minutes[symbol].index[-1]:
+            return
+        minutes[symbol], gap = ingest(
+            symbol, minutes[symbol], row, lambda: load_bars(symbol, "1m", BACKFILL_DAYS, "alpaca")
+        )
+        if gap is not None:
+            journal.record_gap(gap)
+            log.warning("feed gap on %s: %d minutes missing, %d backfilled", symbol, gap.missing, gap.filled)
+        try:
+            step(by_symbol[symbol])
+        except (APIError, RequestException) as error:
+            log.error("broker call failed for %s, will retry on the next bar: %r", symbol, error)
+
+    # Blocking REST calls run off the event loop so the websocket keeps reading and answering pings.
+    worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="trader-step")
+
     async def on_bar(bar) -> None:
         symbol = bar.symbol
         ts = pd.Timestamp(bar.timestamp).tz_convert(MARKET_TZ)
-        if symbol not in by_symbol or not SESSION_START <= ts.time() < SESSION_END or ts <= minutes[symbol].index[-1]:
+        if symbol not in by_symbol or not SESSION_START <= ts.time() < SESSION_END:
             return
         row = pd.DataFrame([[bar.open, bar.high, bar.low, bar.close, bar.volume]], columns=list(COLUMNS), index=[ts])
-        minutes[symbol] = pd.concat([minutes[symbol], row])
         try:
-            step(by_symbol[symbol])
-        except APIError as error:
-            log.error("broker call failed for %s, skipping this bar: %s", symbol, error)
+            await asyncio.get_running_loop().run_in_executor(worker, handle, symbol, row)
+        except Exception:  # never let one bar's failure tear down the stream
+            log.exception("unexpected error handling %s bar at %s; stream continues", symbol, ts)
 
-    stream = StockDataStream(key, secret, feed=DataFeed.IEX)
+    stream = StockDataStream(key, secret, feed=DataFeed.IEX, data_timeout=STREAM_DATA_TIMEOUT_S)
     stream.subscribe_bars(on_bar, *by_symbol)
-    stream.run()
+    try:
+        stream.run()
+    finally:
+        worker.shutdown(wait=True)
 
 
 def _fills_today(client, symbol: str) -> tuple[Fill, ...]:
@@ -175,6 +209,7 @@ def build_report(kind: str, deployments: tuple[Deployment, ...]) -> str:
         held = _open_position(client, d.symbol)
         fills = _fills_today(client, d.symbol)
         evaluations, blocked = journal.counts_today(d.symbol)
+        gaps, unfilled = journal.gaps_today(d.symbol)
         rows.append(
             DeploymentStatus(
                 strategy=d.strategy,
@@ -191,6 +226,8 @@ def build_report(kind: str, deployments: tuple[Deployment, ...]) -> str:
                 sells=sum(f.side == "sell" for f in fills),
                 blocked=blocked,
                 evaluations=evaluations,
+                gaps=gaps,
+                unfilled_minutes=unfilled,
             )
         )
 

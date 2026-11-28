@@ -35,6 +35,8 @@ class DeploymentStatus:
     sells: int
     blocked: int  # orders the risk gate refused today
     evaluations: int  # bars the strategy was evaluated on today
+    gaps: int = 0  # holes the live stream left today
+    unfilled_minutes: int = 0  # minutes in those holes the REST backfill could not recover
 
 
 def day_pnl(fills: tuple[Fill, ...], position_qty: float, last_price: float, prior_close: float) -> float:
@@ -73,15 +75,18 @@ def render_report(
     if not rows:
         return "\n".join([*lines, "No strategies deployed."])
     lines += [
-        "| Strategy | Symbol | Size | Position $ | Day P&L $ | Buys | Sells | Blocked | Bars seen |",
-        "|---|---|---|---|---|---|---|---|---|",
+        "| Strategy | Symbol | Size | Position $ | Day P&L $ | Buys | Sells | Blocked | Bars seen | Feed gaps |",
+        "|---|---|---|---|---|---|---|---|---|---|",
     ]
     lines += [
         f"| {r.strategy} | {r.symbol} | {r.size:.0%} | {r.position_usd:,.2f} | {r.day_pnl_usd:+.2f} | "
-        f"{r.buys} | {r.sells} | {r.blocked} | {r.evaluations} |"
+        f"{r.buys} | {r.sells} | {r.blocked} | {r.evaluations} | {r.gaps} ({r.unfilled_minutes} unfilled) |"
         for r in rows
     ]
     silent = [r.symbol for r in rows if r.evaluations == 0]
     if silent:
         lines += ["", f"No bars evaluated today for: {', '.join(silent)}. Runner may be down or the market closed."]
+    holes = [f"{r.symbol} ({r.unfilled_minutes} min)" for r in rows if r.unfilled_minutes > 0]
+    if holes:
+        lines += ["", f"Data gaps not backfilled for: {', '.join(holes)}. Signals on those bars may be off."]
     return "\n".join(lines)
