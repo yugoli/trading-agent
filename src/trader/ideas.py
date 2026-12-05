@@ -30,11 +30,11 @@ MIN_PROMOTE_SCORE = 60.0  # out of 100; weaker ideas are never shown, even on a 
 # status -> statuses it may move to
 TRANSITIONS = {
     "graded": ("proposed", "shelved"),
-    "proposed": ("approved", "rejected"),
-    "approved": ("backtested", "rejected"),
-    "backtested": ("paper", "rejected"),
+    "proposed": ("approved", "backtested", "rejected"),
+    "approved": ("backtested", "paper", "rejected"),
+    "backtested": ("approved", "paper", "rejected"),
     "paper": ("retired",),
-    "shelved": (),
+    "shelved": ("graded",),
     "rejected": (),
     "retired": (),
 }
@@ -135,6 +135,14 @@ def promote(
     winners = {idea.id for idea in pool[:top] if score(idea.grades) >= min_score}
     return tuple(
         replace(idea, status="proposed" if idea.id in winners else "shelved") if idea.status == "graded" else idea
+        for idea in ideas
+    )
+
+
+def unshelve(ideas: tuple[Idea, ...], min_score: float = MIN_PROMOTE_SCORE) -> tuple[Idea, ...]:
+    """Return shelved ideas at or above `min_score` back to the graded pool so they can be promoted."""
+    return tuple(
+        replace(idea, status="graded") if idea.status == "shelved" and score(idea.grades) >= min_score else idea
         for idea in ideas
     )
 

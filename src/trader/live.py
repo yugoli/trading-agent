@@ -12,6 +12,8 @@ import asyncio
 import datetime as dt
 import logging
 import os
+import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -26,6 +28,7 @@ from trader.journal import Journal
 from trader.net import harden
 from trader.risk import OrderIntent, RiskLimits, RiskState, check, plan_order
 from trader.status import AccountStatus, DeploymentStatus, Fill, day_pnl, render_report
+from trader.strategies._calendar import is_trading_day, next_trading_day
 from trader.strategy import REGISTRY, target_positions
 
 log = logging.getLogger("trader.live")
@@ -35,8 +38,35 @@ REPORTS_DIR = Path("reports")
 SEED_DAYS = 5
 BACKFILL_DAYS = 1  # a gap is always inside today's session
 # A connected socket that delivers no bars for this long is treated as dead and reopened.
-# TSLA/QQQ print on IEX every minute in session; overnight this just cycles a quiet socket.
 STREAM_DATA_TIMEOUT_S = 300.0
+STREAM_OPEN_BUFFER_MIN = 5  # connect 5 minutes before 09:30 ET
+STREAM_CLOSE_BUFFER_MIN = 5  # disconnect 5 minutes after 16:00 ET
+
+
+def seconds_until_session(now: pd.Timestamp) -> float:
+    """Return 0.0 during the active stream window (09:25-16:05 ET on trading days),
+    otherwise seconds until the next window opens."""
+    local = now.tz_convert(MARKET_TZ)
+    day = local.normalize()
+    open_at = day + pd.Timedelta(hours=SESSION_START.hour, minutes=SESSION_START.minute - STREAM_OPEN_BUFFER_MIN)
+    close_at = day + pd.Timedelta(hours=SESSION_END.hour, minutes=SESSION_END.minute + STREAM_CLOSE_BUFFER_MIN)
+    if is_trading_day(day) and open_at <= local < close_at:
+        return 0.0
+    if is_trading_day(day) and local < open_at:
+        target = open_at
+    else:
+        nxt = next_trading_day(day).tz_localize(MARKET_TZ)
+        target = nxt + pd.Timedelta(hours=SESSION_START.hour, minutes=SESSION_START.minute - STREAM_OPEN_BUFFER_MIN)
+    return max(0.0, (target - local).total_seconds())
+
+
+def seconds_until_session_close(now: pd.Timestamp) -> float:
+    """Seconds remaining until today's 16:05 ET stream cutoff (0.0 if already past)."""
+    local = now.tz_convert(MARKET_TZ)
+    close_at = local.normalize() + pd.Timedelta(
+        hours=SESSION_END.hour, minutes=SESSION_END.minute + STREAM_CLOSE_BUFFER_MIN
+    )
+    return max(0.0, (close_at - local).total_seconds())
 
 
 def limits_from_env() -> RiskLimits:
@@ -129,6 +159,13 @@ def run_paper(deployments: tuple[Deployment, ...]) -> None:
             last_bar[symbol] = bars.index[-1]
             journal.record(symbol, spec.name, target, None, None, None)
             return
+        # Never send a regular DAY buy order after the 16:00 ET close (e.g., calendar strategies
+        # that signal on the 15:55 closing bar); the strategy re-signals on the next session open.
+        if intent.side == "buy" and closed_at.time() >= SESSION_END:
+            last_bar[symbol] = bars.index[-1]
+            journal.record(symbol, spec.name, target, None, None, None)
+            log.info("%s deferred post-close buy on %s until next session open", spec.name, symbol)
+            return
         risk_state = RiskState(
             day_pnl_usd=equity - float(account.last_equity),
             orders_today=journal.orders_today(),
@@ -155,8 +192,11 @@ def run_paper(deployments: tuple[Deployment, ...]) -> None:
             symbol, minutes[symbol], row, lambda: load_bars(symbol, "1m", BACKFILL_DAYS, "alpaca")
         )
         if gap is not None:
-            journal.record_gap(gap)
-            log.warning("feed gap on %s: %d minutes missing, %d backfilled", symbol, gap.missing, gap.filled)
+            if gap.likely_iex_empty:
+                log.info("quiet IEX minute on %s (1 min absent in REST history); not counted as a feed gap", symbol)
+            else:
+                journal.record_gap(gap)
+                log.warning("feed gap on %s: %d minutes missing, %d backfilled", symbol, gap.missing, gap.filled)
         try:
             step(by_symbol[symbol])
         except (APIError, RequestException) as error:
@@ -176,10 +216,26 @@ def run_paper(deployments: tuple[Deployment, ...]) -> None:
         except Exception:  # never let one bar's failure tear down the stream
             log.exception("unexpected error handling %s bar at %s; stream continues", symbol, ts)
 
-    stream = StockDataStream(key, secret, feed=DataFeed.IEX, data_timeout=STREAM_DATA_TIMEOUT_S)
-    stream.subscribe_bars(on_bar, *by_symbol)
     try:
-        stream.run()
+        while True:
+            wait_s = seconds_until_session(pd.Timestamp.now(tz=MARKET_TZ))
+            if wait_s > 0:
+                log.info("market closed; sleeping %.0f minutes until next session", wait_s / 60.0)
+                time.sleep(wait_s)
+                # Refresh recent bars right before the new session opens.
+                minutes.update({d.symbol: load_bars(d.symbol, "1m", SEED_DAYS, "alpaca") for d in deployments})
+                last_bar.update({d.symbol: None for d in deployments})
+
+            stream = StockDataStream(key, secret, feed=DataFeed.IEX, data_timeout=STREAM_DATA_TIMEOUT_S)
+            stream.subscribe_bars(on_bar, *by_symbol)
+            close_in_s = seconds_until_session_close(pd.Timestamp.now(tz=MARKET_TZ))
+            stop_timer = threading.Timer(close_in_s, stream.stop)
+            stop_timer.daemon = True
+            stop_timer.start()
+            try:
+                stream.run()
+            finally:
+                stop_timer.cancel()
     finally:
         worker.shutdown(wait=True)
 
@@ -197,6 +253,18 @@ def _fills_today(client, symbol: str) -> tuple[Fill, ...]:
     )
 
 
+def _prior_close(symbol: str) -> float:
+    """Last trading day's close before today (used when a carried-over position is closed flat)."""
+    try:
+        bars = load_bars(symbol, "1d", 7, "alpaca")
+        today = pd.Timestamp.now(tz=MARKET_TZ).normalize()
+        prior = bars[bars.index.normalize() < today]
+        return float(prior["Close"].iloc[-1]) if not prior.empty else 0.0
+    except Exception as error:
+        log.warning("could not fetch prior close for %s: %r", symbol, error)
+        return 0.0
+
+
 def build_report(kind: str, deployments: tuple[Deployment, ...]) -> str:
     """Gather live numbers from the paper account and journal, render and save the report."""
     client = _paper_client()
@@ -211,6 +279,16 @@ def build_report(kind: str, deployments: tuple[Deployment, ...]) -> str:
         fills = _fills_today(client, d.symbol)
         evaluations, blocked = journal.counts_today(d.symbol)
         gaps, unfilled = journal.gaps_today(d.symbol)
+        position_qty = float(held.qty) if held else 0.0
+        bought_qty = sum(f.qty for f in fills if f.side == "buy")
+        sold_qty = sum(f.qty for f in fills if f.side == "sell")
+        carried_qty = position_qty - (bought_qty - sold_qty)
+        if held is not None:
+            prior_close = float(held.lastday_price)
+        elif abs(carried_qty) > 1e-9:
+            prior_close = _prior_close(d.symbol)
+        else:
+            prior_close = 0.0
         rows.append(
             DeploymentStatus(
                 strategy=d.strategy,
@@ -219,9 +297,9 @@ def build_report(kind: str, deployments: tuple[Deployment, ...]) -> str:
                 position_usd=float(held.market_value) if held else 0.0,
                 day_pnl_usd=day_pnl(
                     fills,
-                    position_qty=float(held.qty) if held else 0.0,
+                    position_qty=position_qty,
                     last_price=float(held.current_price) if held else 0.0,
-                    prior_close=float(held.lastday_price) if held else 0.0,
+                    prior_close=prior_close,
                 ),
                 buys=sum(f.side == "buy" for f in fills),
                 sells=sum(f.side == "sell" for f in fills),

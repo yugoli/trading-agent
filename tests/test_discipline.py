@@ -126,3 +126,26 @@ def test_drawdown_limit_blocks_new_entries_but_not_exits():
     blocked = check(OrderIntent("SPY", "buy", 100.0, 1.0), state, limits)
     assert not blocked.allowed and "drawdown" in blocked.reason
     assert check(OrderIntent("SPY", "sell", 100.0, 1.0), state, limits).allowed
+
+
+def test_judge_pooled_passes_low_frequency_basket_and_rejects_outlier(result):
+    from trader.report import resolve_symbols
+    from trader.verdict import judge_pooled
+
+    # Each symbol has only 10 holdout trades (<30 individually), but 4 symbols = 40 pooled trades
+    good = _shape(result, return_pct=4.0, trades=10, win_rate_pct=60.0, avg_win_pct=2.0, avg_loss_pct=1.0, expectancy_pct=0.8)
+    v = judge_pooled([(good, good)] * 4)
+    assert v.label == "paper" and v.reasons == ()
+
+    # One lucky winner + three losers should fail the >=50% profitable-symbols gate
+    bad = _shape(result, return_pct=-1.0, trades=10, win_rate_pct=40.0, avg_win_pct=1.0, avg_loss_pct=1.0, expectancy_pct=-0.2)
+    lucky = _shape(result, return_pct=20.0, trades=10, win_rate_pct=80.0, avg_win_pct=3.0, avg_loss_pct=1.0, expectancy_pct=2.2)
+    v_outlier = judge_pooled([(good, lucky), (good, bad), (good, bad), (good, bad)])
+    assert v_outlier.label == "pass"
+    assert any("symbols profitable" in r for r in v_outlier.reasons)
+
+    # Universe preset expansion
+    core = resolve_symbols("@core,SPY")
+    assert "SPY" in core and "TLT" in core and len(core) == len(set(core))
+    with pytest.raises(ValueError, match="unknown universe"):
+        resolve_symbols("@doesnotexist")

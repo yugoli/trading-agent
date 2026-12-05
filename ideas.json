@@ -66,8 +66,8 @@
       "IWM",
       "DIA"
     ],
-    "status": "proposed",
-    "note": "",
+    "status": "rejected",
+    "note": "PASS (pre_fomc_drift, 5m, 700d): 2bp pooled meanIS -0.35% meanHO -0.14% (14 HO tr, 2/4 prof); 5bp meanIS -0.87% meanHO -0.34%.",
     "grades": {
       "edge": 3,
       "evidence": 5,
@@ -90,8 +90,8 @@
       "IWM",
       "DIA"
     ],
-    "status": "proposed",
-    "note": "",
+    "status": "backtested",
+    "note": "POOLED PAPER (turn_of_month, 1d, 2500d, @core): 13/14 profitable, 322 HO trades; 2bp meanIS +8.76% meanHO +7.90%; 5bp meanIS +5.37% meanHO +6.40%. Top: DIA (+13.5% PF 2.34 sz 18%), IWM (+17.9% PF 2.24 sz 12%), XLF (+12.7% PF 1.91 sz 14%), XLV (+11.4% PF 2.06 sz 35%), SPY (+5.7% PF 1.44 sz 16%).",
     "grades": {
       "edge": 4,
       "evidence": 5,
@@ -114,8 +114,8 @@
       "DIA",
       "XLK"
     ],
-    "status": "shelved",
-    "note": "",
+    "status": "rejected",
+    "note": "PASS (opex_week, 1d, 2500d): 2bp pooled meanIS -4.43% meanHO -3.83% (88 HO tr, 1/6 prof); 5bp meanIS -6.85% meanHO -4.59%.",
     "grades": {
       "edge": 3,
       "evidence": 4,
@@ -138,8 +138,8 @@
       "IWM",
       "XLK"
     ],
-    "status": "shelved",
-    "note": "",
+    "status": "rejected",
+    "note": "PASS (half_hour_periodicity, 30m, 700d): 2bp pooled meanIS -13.23% meanHO -5.15% (443 HO tr, 0/4 prof); crushed by costs at 5bp (-11.01%).",
     "grades": {
       "edge": 4,
       "evidence": 4,
@@ -164,7 +164,7 @@
       "ADBE",
       "LULU"
     ],
-    "status": "shelved",
+    "status": "proposed",
     "note": "",
     "grades": {
       "edge": 3,
@@ -214,8 +214,8 @@
       "IWM",
       "DIA"
     ],
-    "status": "shelved",
-    "note": "",
+    "status": "rejected",
+    "note": "PASS (month_end_rebalance standalone proxy, 1d, 2500d): 2bp meanIS +13.37% but meanHO -1.22% (31 HO tr, 3/6 prof).",
     "grades": {
       "edge": 5,
       "evidence": 4,
@@ -238,8 +238,8 @@
       "IWM",
       "DIA"
     ],
-    "status": "shelved",
-    "note": "",
+    "status": "rejected",
+    "note": "PASS (pre_holiday_long, 1d, 2500d): strong HO (+5.82%, 5/5 prof) but negative IS (-3.37% at 2bp, -5.09% at 5bp).",
     "grades": {
       "edge": 2,
       "evidence": 4,
@@ -262,8 +262,8 @@
       "IWM",
       "XLK"
     ],
-    "status": "shelved",
-    "note": "",
+    "status": "rejected",
+    "note": "PASS (nr7_breakout, 1h, 700d): positive IS (+3.58%) but failed HO (-5.15%, 1/6 prof, 56 HO tr).",
     "grades": {
       "edge": 2,
       "evidence": 2,
@@ -310,8 +310,8 @@
       "IWM",
       "DIA"
     ],
-    "status": "shelved",
-    "note": "",
+    "status": "rejected",
+    "note": "PASS (fomc_even_weeks, 1h, 700d): strong HO (+6.06%, 4/4 prof) but negative IS (-2.34% at 2bp, -4.12% at 5bp).",
     "grades": {
       "edge": 3,
       "evidence": 4,
@@ -334,8 +334,8 @@
       "IWM",
       "DIA"
     ],
-    "status": "proposed",
-    "note": "",
+    "status": "rejected",
+    "note": "PASS (macro_day_premium, 1h, 700d): 0/4 profitable, 2bp meanIS -5.94% meanHO -3.30% (42 HO tr, PF 0.15-0.32).",
     "grades": {
       "edge": 3,
       "evidence": 4,
@@ -357,8 +357,8 @@
       "IJR",
       "SPY"
     ],
-    "status": "shelved",
-    "note": "",
+    "status": "rejected",
+    "note": "PASS (yearend_tax_rebound, 1d, 3200d): only 5 pooled HO trades (1/yr per symbol), 2/5 prof, meanHO +0.11%.",
     "grades": {
       "edge": 4,
       "evidence": 4,

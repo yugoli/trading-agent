@@ -1,0 +1,45 @@
+# 03_port-backtest - automatically code and backtest promoted ideas
+
+One job: turn every `proposed` idea into a causal strategy, prove no lookahead with `pytest`, run walk-forward backtests across its target symbols and `@core`, and separate verified `PAPER` winners from `PASS` rejections.
+
+## Inputs
+- Working (this run): `reports/ideas/<date>/check-02.md` (must start with `pass`, when running inside the daily pipeline)
+- Working (this run): output of `uv run trader ideas list --status proposed`
+- Reference (every run): `src/trader/strategy.py` (the strategy contract and `@register`)
+- Reference (every run): one existing file in `src/trader/strategies/` of the same style, as an example
+- Reference (every run): `_shared/event-filter.md`
+- Reference (every run): `_shared/pm-discipline.md`
+- Reference (every run): `_shared/hard-limits.md`
+
+Do NOT load: the whole `src/` tree, `live.py`, past reports.
+
+## Process
+1. Run `uv run trader ideas list --status proposed`. If none exist, write `pass: nothing to backtest` to `reports/ideas/<date>/check-03.md` and proceed to step 04.
+2. For each proposed idea, write one file `src/trader/strategies/<name>.py`:
+   - one pure, causal function: bars in, target position (`0..1`, or `-1..1` if `signed=True`) per bar out
+   - decorate with `@register(name, source=<url>, timeframe=..., edge=...)` (`1d` allowed for daily/swing/event ideas)
+   - a comment noting any simplification vs the original source
+   - apply the EVENT FILTER using `data/events.csv` where applicable
+   - import it in `src/trader/strategies/__init__.py` and add to `INTRADAY` in `tests/test_strategy.py` if it must be flat overnight.
+3. Run `uv run pytest`, which includes the no-lookahead test. Fix the strategy, never the tests.
+4. For each strategy:
+   - Long-only intraday (`5m`/`15m`/`1h`): run `uv run trader compare <idea symbols + @core> --strategy <name> --days 700 --cost-bps 2` and stress-test at `--cost-bps 5`.
+   - Daily (`1d`): run `uv run trader compare <idea symbols + @core> --strategy <name> --days 2500 --cost-bps 2` and `--cost-bps 5`.
+   - Signed pair (`signed=True`): run `uv run trader pair <name> <long_sym> <short_sym> --days 700 --cost-bps 2 5`.
+   - Read BOTH single-symbol `PAPER` verdicts and the `POOLED PAPER` basket verdict (for low-frequency event/calendar strategies).
+5. For every idea earning single-symbol `PAPER` or `POOLED PAPER`:
+   - Run `uv run trader chart <strategy> <best_symbol>` (and each `PAPER` pair) to generate `reports/charts/<strategy>-<symbol>.png`.
+   - Set status to `backtested`: `uv run trader ideas set <id> backtested --note "<verdict summary with IS/HO returns, trades, PF, sizing, 2bp vs 5bp>"`.
+6. For every idea that earned `PASS` on both single-symbol and pooled verdicts:
+   - Remove its unmerged strategy file or leave cleanly noted, and set status to `rejected`: `uv run trader ideas set <id> rejected --note "PASS: <specific failed gates and numbers>"`.
+   - Re-run `uv run pytest` so the test suite ends green.
+
+## Outputs
+- `src/trader/strategies/<name>.py` for verified winners (plus `__init__.py` and `tests/test_strategy.py`)
+- `reports/charts/<strategy>-<symbol>.png` for every `PAPER` / `POOLED PAPER` winner
+- `ideas.json` updated (`proposed -> backtested` for winners, `proposed -> rejected` for losers)
+
+## Check
+`pytest` and `verdict.judge` / `verdict.judge_pooled` are the check. Write `reports/ideas/<date>/check-03.md`:
+- `pass: <N> PAPER winners, <M> rejected` if `pytest` passed (even if `N == 0`, so step 04 emails the summary)
+- `fail: <reason>` only if `pytest` failed or backtests errored out

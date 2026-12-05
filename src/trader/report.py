@@ -2,17 +2,43 @@
 
 from __future__ import annotations
 
+from collections import defaultdict
 from dataclasses import dataclass
 
 import pandas as pd
 
 from trader.backtest import BacktestResult, walk_forward
+from trader.bars import BarsError
 from trader.data import load_bars
 from trader.sizing import DEFAULT_RISK_PER_TRADE, position_fraction
 from trader.strategy import REGISTRY
-from trader.verdict import Verdict, correlated_pairs, judge
+from trader.verdict import Verdict, correlated_pairs, judge, judge_pooled
 
 ROW = "{:<16}{:<6}{:>8}{:>8}{:>8}{:>7}{:>7}{:>7}{:>8}{:>8}  {}"
+
+UNIVERSES: dict[str, tuple[str, ...]] = {
+    "core": ("SPY", "QQQ", "IWM", "DIA", "TLT", "IEF", "GLD", "XLK", "XLF", "XLE", "XLV", "XLI", "XLU", "SMH"),
+    "mega": ("AAPL", "MSFT", "NVDA", "AMZN", "META", "GOOGL", "TSLA", "AVGO", "AMD", "COST", "ORCL", "NFLX", "JPM", "XOM", "UNH"),
+}
+UNIVERSES["all"] = UNIVERSES["core"] + UNIVERSES["mega"]
+
+
+def resolve_symbols(spec: str) -> list[str]:
+    """Expand comma-separated symbols and @universe presets (e.g. '@core', '@mega', '@all')."""
+    out: list[str] = []
+    for token in (t.strip() for t in spec.split(",") if t.strip()):
+        if token.startswith("@"):
+            name = token[1:].lower()
+            if name not in UNIVERSES:
+                raise ValueError(f"unknown universe {token!r}; choose from {', '.join('@' + k for k in sorted(UNIVERSES))}")
+            for sym in UNIVERSES[name]:
+                if sym not in out:
+                    out.append(sym)
+        else:
+            sym = token.upper()
+            if sym not in out:
+                out.append(sym)
+    return out
 
 
 @dataclass(frozen=True)
@@ -28,17 +54,32 @@ class Comparison:
         return f"{self.strategy}/{self.symbol}"
 
 
-def run_comparison(symbols: list[str], days: int, source: str, split: float, cost_bps: float) -> list[Comparison]:
-    bars: dict[tuple[str, str], pd.DataFrame] = {}
+def run_comparison(
+    symbols: list[str],
+    days: int,
+    source: str,
+    split: float,
+    cost_bps: float,
+    only_strategies: set[str] | None = None,
+) -> list[Comparison]:
+    bars: dict[tuple[str, str], pd.DataFrame | None] = {}
     rows = []
     for spec in REGISTRY.values():
         if spec.signed:  # pair strategies need two symbols; see `trader pair`
             continue
+        if only_strategies is not None and spec.name not in only_strategies:
+            continue
         for symbol in symbols:
             key = (symbol, spec.timeframe)
             if key not in bars:
-                bars[key] = load_bars(symbol, spec.timeframe, days, source)
-            in_sample, holdout = walk_forward(spec, bars[key], split, cost_bps=cost_bps)
+                try:
+                    bars[key] = load_bars(symbol, spec.timeframe, days, source)
+                except BarsError:
+                    bars[key] = None
+            frame = bars[key]
+            if frame is None:
+                continue
+            in_sample, holdout = walk_forward(spec, frame, split, cost_bps=cost_bps)
             rows.append(Comparison(spec.name, symbol, in_sample, holdout, judge(in_sample, holdout)))
     return sorted(rows, key=lambda row: row.holdout.return_pct, reverse=True)
 
@@ -58,8 +99,24 @@ def print_comparison(rows: list[Comparison], risk_per_trade: float = DEFAULT_RIS
 
     candidates = [row for row in rows if row.verdict.label == "paper"]
     print(f"\n{len(candidates)} of {len(rows)} pairs cleared every gate.")
+
+    # Pooled cross-symbol verdicts (essential for low-frequency event/calendar strategies)
+    by_strategy: dict[str, list[Comparison]] = defaultdict(list)
+    for row in rows:
+        by_strategy[row.strategy].append(row)
+    multi = {name: items for name, items in by_strategy.items() if len(items) >= 2}
+    if multi:
+        print("\nPooled basket verdicts (cross-symbol trade counts):")
+        for name, items in sorted(multi.items()):
+            pooled = judge_pooled([(c.in_sample, c.holdout) for c in items])
+            total_tr = sum(c.holdout.trades for c in items)
+            prof = sum(1 for c in items if c.holdout.return_pct > 0)
+            mean_ho = sum(c.holdout.return_pct for c in items) / len(items)
+            why = "POOLED PAPER" if pooled.label == "paper" else "pass: " + pooled.reasons[0]
+            print(f"  {name:<18} syms={len(items):<3} prof={prof}/{len(items):<3} trades={total_tr:<4} meanHO={mean_ho:+6.2f}%  {why}")
+
     if not candidates:
-        print("No edge found. Nothing to trade.")
+        print("No single-symbol pair cleared every gate.")
         return
 
     print(f"\nSizing at {risk_per_trade:.1%} of equity risked per trade (smaller of half-Kelly and worst-trade limit):")

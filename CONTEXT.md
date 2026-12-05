@@ -2,20 +2,20 @@
 
 Two pipelines share one factory (`_shared/`) and one code base. [hard-limits.md](_shared/hard-limits.md) applies to every step.
 
-## Ideas: weekdays, one run per day, owner approval in the middle
+## Ideas: weekdays, autonomous scout-to-backtest, owner approves PAPER winners
 
 | Step | Job | Lands in | Check |
 |---|---|---|---|
-| [01_scout](workflows/ideas/01_scout/CONTEXT.md) | find 8+ new candidates and the event calendar | `reports/ideas/<date>/candidates.md` | checklist, `check-01.md` |
-| [02_grade-promote](workflows/ideas/02_grade-promote/CONTEXT.md) | grade every candidate, let the tool pick the top 3 | `ideas.json`, `reports/ideas/<date>-*.png` | `promote` output, `check-02.md` |
-| [03_present](workflows/ideas/03_present/CONTEXT.md) | rule graphics, message, email | `ideas_charts/<id>.png`, email | **owner replies with approvals** |
-| [04_port-backtest](workflows/ideas/04_port-backtest/CONTEXT.md) | code each approved idea, test, backtest, chart | `src/trader/strategies/`, `reports/charts/` | pytest + verdict, `check-04.md` |
-| [05_deploy](workflows/ideas/05_deploy/CONTEXT.md) | paper-deploy PAPER verdicts, restart runner | `deployments.json` | `logs/paper.log`, `check-05.md` |
+| [01_scout](workflows/ideas/01_scout/CONTEXT.md) | find 12+ new candidates and the event calendar | `reports/ideas/<date>/candidates.md` | checklist, `check-01.md` |
+| [02_grade-promote](workflows/ideas/02_grade-promote/CONTEXT.md) | grade every candidate, promote top 10 scoring 60+ | `ideas.json`, `reports/ideas/<date>-*.png` | `promote` output, `check-02.md` |
+| [03_port-backtest](workflows/ideas/03_port-backtest/CONTEXT.md) | auto-code each proposed idea, test causality, backtest & chart | `src/trader/strategies/`, `reports/charts/` | pytest + verdict, `check-03.md` |
+| [04_present-winners](workflows/ideas/04_present-winners/CONTEXT.md) | email verified PAPER winners (equity curves + stats) | `ideas_charts/<id>.png`, email | **owner replies with approvals** |
+| [05_deploy](workflows/ideas/05_deploy/CONTEXT.md) | paper-deploy owner-approved PAPER winners, restart runner | `deployments.json` | `logs/paper.log`, `check-05.md` |
 
 Idea statuses, enforced by `src/trader/ideas.py`:
-`graded -> proposed | shelved`, `proposed -> approved | rejected`, `approved -> backtested | rejected`, `backtested -> paper | rejected`, `paper -> retired`.
+`graded -> proposed | shelved`, `shelved -> graded` (via `unshelve`), `proposed -> backtested | approved | rejected`, `approved -> backtested | rejected`, `backtested -> approved | paper | rejected`, `paper -> retired`.
 
-The scheduled run does 01-03 and stops. Steps 04-05 run only when the owner replies with ids.
+The scheduled run executes 01-04 automatically and stops before 05. Step 05 runs only when the owner replies approving `backtested` PAPER winners.
 
 ## Reports: weekdays, read-only
 

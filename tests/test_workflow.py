@@ -8,7 +8,7 @@ import pytest
 
 from trader.charts import equity_chart, ranking_chart, top_ideas_chart
 from trader.deploy import Deployment, DeployError, add_deployment, load_deployments, remove_deployment, save_deployments
-from trader.ideas import RUBRIC, Idea, IdeaError, add_idea, grade_idea, load_ideas, promote, save_ideas, score, set_status
+from trader.ideas import RUBRIC, Idea, IdeaError, add_idea, grade_idea, load_ideas, promote, save_ideas, score, set_status, unshelve
 from trader.risk import RiskLimits
 from trader.status import AccountStatus, DeploymentStatus, Fill, day_pnl, render_report
 
@@ -120,6 +120,26 @@ def test_status_flow_and_immutability():
     assert done[0].status == "paper"
 
 
+def test_auto_backtest_flow_and_unshelve():
+    # proposed -> backtested (automated) -> approved (owner) -> paper
+    ideas = promote(add_idea((), IDEA))
+    bt = set_status(ideas, IDEA.id, "backtested", "PAPER PF=1.5")
+    assert bt[0].status == "backtested"
+    appr = set_status(bt, IDEA.id, "approved")
+    assert set_status(appr, IDEA.id, "paper")[0].status == "paper"
+
+    # unshelve brings >=60 shelved ideas back to graded, leaves <60 shelved
+    weak = {name: 2 for name in RUBRIC}  # 40/100
+    pool = ()
+    for suffix, edge in (("a", 5), ("b", 4), ("c", 4), ("d", 3)):
+        pool = add_idea(pool, _idea(suffix, edge=edge, evidence=4))
+    pool = add_idea(pool, replace(_idea("e"), grades=weak))
+    decided = promote(pool, top=3)
+    revived = unshelve(decided, min_score=60.0)
+    by_id = {i.id[-1]: i.status for i in revived}
+    assert by_id["d"] == "graded" and by_id["e"] == "shelved"
+
+
 @pytest.mark.parametrize("target", ["approved", "paper", "backtested", "retired", "bogus"])
 def test_status_rejects_skipping_promotion_and_approval(target):
     with pytest.raises(IdeaError):
@@ -228,6 +248,7 @@ def test_render_report_contents():
     )
     text = render_report("midday", "2026-11-17 12:30 ET", account, limits, rows)
     assert "Midday report" in text and "2026-11-17 12:30 ET" in text
+    assert "Summary:" in text and "drawdown from peak $0.00" in text
     assert "orb" in text and "TSLA" in text and "+12.50" in text and "-3.00" in text
     assert "OK" in text
 

@@ -8,7 +8,7 @@ COLUMNS = ("Open", "High", "Low", "Close", "Volume")
 MARKET_TZ = "America/New_York"
 
 # timeframe -> pandas offset alias
-TIMEFRAMES = {"1m": "1min", "5m": "5min", "15m": "15min", "30m": "30min", "1h": "1h"}
+TIMEFRAMES = {"1m": "1min", "5m": "5min", "15m": "15min", "30m": "30min", "1h": "1h", "1d": "1D"}
 
 _AGG = {"Open": "first", "High": "max", "Low": "min", "Close": "last", "Volume": "sum"}
 
@@ -49,7 +49,11 @@ def completed_bars(one_min: pd.DataFrame, timeframe: str) -> pd.DataFrame:
         .agg(_AGG)
         .dropna(subset=["Open"])
     )
-    last_minute_needed = out.index[-1] + delta - pd.Timedelta("1min")
+    if timeframe == "1d":
+        # A regular-session daily bar is complete once the 15:59 minute bar arrives.
+        last_minute_needed = out.index[-1] + pd.Timedelta(hours=15, minutes=59)
+    else:
+        last_minute_needed = out.index[-1] + delta - pd.Timedelta("1min")
     if one_min.index[-1] < last_minute_needed:
         out = out.iloc[:-1]
     return out

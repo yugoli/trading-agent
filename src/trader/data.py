@@ -12,16 +12,18 @@ from trader.bars import COLUMNS, MARKET_TZ, TIMEFRAMES, BarsError, validate_bars
 SESSION_START = dt.time(9, 30)
 SESSION_END = dt.time(16, 0)
 
-# Yahoo caps intraday history: ~60 days for minute bars, ~730 days for hourly.
-YAHOO_MAX_DAYS = {"1m": 7, "5m": 59, "15m": 59, "30m": 59, "1h": 729}
+# Yahoo caps intraday history: ~60 days for minute bars, ~730 days for hourly; daily goes back 10+ years.
+YAHOO_MAX_DAYS = {"1m": 7, "5m": 59, "15m": 59, "30m": 59, "1h": 729, "1d": 3650}
 
 
 def has_alpaca_keys() -> bool:
     return bool(os.getenv("ALPACA_API_KEY") and os.getenv("ALPACA_SECRET_KEY"))
 
 
-def _regular_session(bars: pd.DataFrame) -> pd.DataFrame:
+def _regular_session(bars: pd.DataFrame, timeframe: str = "5m") -> pd.DataFrame:
     local = bars.tz_convert(MARKET_TZ)
+    if timeframe == "1d":
+        return local
     times = local.index.time
     return local[(times >= SESSION_START) & (times < SESSION_END)]
 
@@ -44,8 +46,11 @@ def _from_alpaca(symbol: str, timeframe: str, days: int) -> pd.DataFrame:
     from alpaca.data.requests import StockBarsRequest
     from alpaca.data.timeframe import TimeFrame, TimeFrameUnit
 
-    amount = int(pd.Timedelta(TIMEFRAMES[timeframe]).total_seconds() // 60)
-    frame = TimeFrame(1, TimeFrameUnit.Hour) if amount == 60 else TimeFrame(amount, TimeFrameUnit.Minute)
+    if timeframe == "1d":
+        frame = TimeFrame(1, TimeFrameUnit.Day)
+    else:
+        amount = int(pd.Timedelta(TIMEFRAMES[timeframe]).total_seconds() // 60)
+        frame = TimeFrame(1, TimeFrameUnit.Hour) if amount == 60 else TimeFrame(amount, TimeFrameUnit.Minute)
     from trader.net import harden
 
     client = harden(StockHistoricalDataClient(os.environ["ALPACA_API_KEY"], os.environ["ALPACA_SECRET_KEY"]))
@@ -73,6 +78,6 @@ def load_bars(symbol: str, timeframe: str, days: int, source: str = "auto") -> p
     loaders = {"alpaca": _from_alpaca, "yahoo": _from_yahoo}
     if source not in loaders:
         raise BarsError(f"unknown source {source!r}; expected one of {sorted(loaders)}")
-    bars = validate_bars(_regular_session(loaders[source](symbol.upper(), timeframe, days)).dropna())
+    bars = validate_bars(_regular_session(loaders[source](symbol.upper(), timeframe, days), timeframe).dropna())
     bars.attrs["symbol"] = symbol.upper()  # event-aware strategies filter by the symbol's own calendar
     return bars

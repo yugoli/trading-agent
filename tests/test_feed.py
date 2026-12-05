@@ -195,3 +195,27 @@ def test_harden_warns_and_passes_through_client_without_session(caplog):
     client = object()
     assert harden(client) is client
     assert "without timeout or retry" in caplog.text
+
+
+def test_gap_fill_likely_iex_empty():
+    assert GapFill("QQQ", missing=1, filled=0).likely_iex_empty is True
+    assert GapFill("QQQ", missing=1, filled=0, fetch_failed=True).likely_iex_empty is False
+    assert GapFill("QQQ", missing=2, filled=0).likely_iex_empty is False
+    assert GapFill("QQQ", missing=1, filled=1).likely_iex_empty is False
+
+
+def test_seconds_until_session_and_close():
+    from trader.live import seconds_until_session, seconds_until_session_close
+
+    # Inside active window (09:25-16:05 ET on a regular weekday)
+    assert seconds_until_session(ts("2026-12-03 10:00")) == 0.0
+    assert seconds_until_session(ts("2026-12-03 09:25")) == 0.0
+    # Pre-market: 15 min before 09:25 ET
+    assert seconds_until_session(ts("2026-12-03 09:10")) == pytest.approx(900.0)
+    # Friday after 16:05 ET sleeps until Monday 09:25 ET
+    fri_after = ts("2026-12-04 16:10")
+    mon_open = ts("2026-12-07 09:25")
+    assert seconds_until_session(fri_after) == pytest.approx((mon_open - fri_after).total_seconds())
+    # Close countdown at 16:00 ET is 5 minutes (300s)
+    assert seconds_until_session_close(ts("2026-12-03 16:00")) == pytest.approx(300.0)
+    assert seconds_until_session_close(ts("2026-12-03 16:10")) == 0.0

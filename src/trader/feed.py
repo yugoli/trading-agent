@@ -8,7 +8,7 @@ the previous one and any regular-session minutes in between are fetched over RES
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Callable
 
 import pandas as pd
@@ -25,10 +25,16 @@ class GapFill:
     symbol: str
     missing: int  # minutes absent between the previous bar and the new one
     filled: int  # how many of those the backfill recovered
+    fetch_failed: bool = field(default=False, compare=False)  # True when the REST backfill itself errored
 
     @property
     def unfilled(self) -> int:
         return self.missing - self.filled
+
+    @property
+    def likely_iex_empty(self) -> bool:
+        """A single missing minute that REST history also lacks is normally a zero-trade IEX minute."""
+        return self.missing == 1 and self.filled == 0 and not self.fetch_failed
 
 
 def _session_open(ts: pd.Timestamp) -> pd.Timestamp:
@@ -72,7 +78,7 @@ def ingest(
         fresh = fetch()
     except Exception as error:  # REST is an external boundary; any failure means "not filled"
         log.warning("backfill failed for %s (%d minutes missing): %r", symbol, missing, error)
-        return combined, GapFill(symbol, missing, 0)
+        return combined, GapFill(symbol, missing, 0, fetch_failed=True)
     floor = _window_floor(last, new)
     window = fresh[(fresh.index > floor) & (fresh.index < new)]
     merged = merge_minutes(combined, window)

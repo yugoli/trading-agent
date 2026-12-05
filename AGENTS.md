@@ -20,8 +20,8 @@ Shape: an umbrella over two pipelines (ideas, reports) on top of a Python packag
 
 | If | Go to |
 |---|---|
-| daily idea run (scheduled, weekday 7:00 PT) | [01_scout](workflows/ideas/01_scout/CONTEXT.md), then 02, 03; stop at the owner's approval |
-| the owner approved idea ids | [04_port-backtest](workflows/ideas/04_port-backtest/CONTEXT.md), then 05 |
+| daily idea run (scheduled, weekday 7:00 PT) | [01_scout](workflows/ideas/01_scout/CONTEXT.md), then 02, 03 (auto-backtest), 04 (present PAPER winners); stop before 05 |
+| the owner approved backtested idea ids | [05_deploy](workflows/ideas/05_deploy/CONTEXT.md) |
 | midday report (9:30 PT) | [midday](workflows/reports/midday/CONTEXT.md) |
 | end-of-day report (13:10 PT) | [eod](workflows/reports/eod/CONTEXT.md) |
 | asked for status | [CONTEXT.md](CONTEXT.md), Status section |

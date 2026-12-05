@@ -10,5 +10,6 @@ from trader.strategies import (  # noqa: F401
     orb_pair,
     rsi2_pullback,
     sma_cross,
+    turn_of_month,
     vwap_reversion,
 )

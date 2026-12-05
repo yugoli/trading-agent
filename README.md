@@ -35,28 +35,30 @@ launchctl bootout gui/$(id -u)/com.trading-agent.paper        # stop and unload
 ## Idea workflow
 
 ```
-graded -> proposed (top 3 of the pool) -> approved -> backtested -> paper -> retired
-       -> shelved  (did not make the cut)      any owner-facing stage -> rejected
+graded -> proposed (top 10 scoring 60+) -> backtested (PAPER winners) -> approved -> paper -> retired
+       -> shelved  (unshelveable)          -> rejected (PASS on backtest or owner rejected)
 ```
 
 Tracked in `ideas.json`. Every idea is graded 0-5 on five criteria (edge, evidence, testability, asymmetry,
 novelty); the weighted total is a score out of 100. The rubric: [_shared/grading-rubric.md](_shared/grading-rubric.md).
 
-`trader ideas promote` proposes at most the top 3 scoring 60+, shelves the rest, and draws two charts in
-`reports/ideas/`: the pool ranking and a scorecard per promoted idea. Fewer than 3 is normal on a thin day.
+`trader ideas promote` proposes up to `--top 10` ideas scoring 60+, shelves the rest, and draws two charts in
+`reports/ideas/`. The daily scheduled run automatically ports and walk-forward backtests every promoted idea
+(single-symbol and pooled basket verdicts across `@core` / target symbols) and emails only verified PAPER
+winners for owner approval before deployment.
 
 ```bash
 uv run trader ideas list                      # ranked, with scores
 uv run trader ideas add ... --grades "edge=4,evidence=3,testability=5,asymmetry=2,novelty=4" --rationale "..."
-uv run trader ideas promote --date 2026-11-17
-uv run trader ideas set <id> approved
+uv run trader ideas promote --date 2026-11-17 --top 10
+uv run trader ideas unshelve --min-score 60   # return high-scoring shelved ideas to graded
+uv run trader compare @core --strategy orb --days 700 --cost-bps 2
 uv run trader chart orb TSLA                  # equity curve vs buy & hold, holdout shaded
 ```
 
-Three scheduled Claude tasks drive it on weekdays: ideas at 7:00 PT, midday report at 9:30 PT,
-EOD report at 13:10 PT. Only the owner approves ideas; approved ones get ported, backtested, charted and,
-if the verdict is PAPER, deployed. Each step's instructions live in `workflows/`; start at [AGENTS.md](AGENTS.md).
-Adding a strategy by hand follows the same steps: [04_port-backtest](workflows/ideas/04_port-backtest/CONTEXT.md).
+Three scheduled Claude tasks drive it on weekdays: autonomous research at 7:00 PT, midday report at 9:30 PT,
+EOD report at 13:10 PT. Only the owner approves deployments to paper trading. Each step's instructions live in
+`workflows/`; start at [AGENTS.md](AGENTS.md). Adding a strategy by hand follows [03_port-backtest](workflows/ideas/03_port-backtest/CONTEXT.md).
 
 ## Pair strategies
 

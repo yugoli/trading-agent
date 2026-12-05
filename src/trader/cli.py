@@ -36,6 +36,7 @@ from trader.ideas import (
     save_ideas,
     score,
     set_status,
+    unshelve,
 )
 from trader.strategy import REGISTRY, StrategyError
 
@@ -71,11 +72,12 @@ def _backtest(args: argparse.Namespace) -> int:
 
 
 def _compare(args: argparse.Namespace) -> int:
-    from trader.report import print_comparison, run_comparison
+    from trader.report import print_comparison, resolve_symbols, run_comparison
 
-    symbols = [s.strip().upper() for s in args.symbols.split(",") if s.strip()]
-    print(f"{args.days} days, {args.cost_bps} bps/side, holdout = last {100 - args.split * 100:.0f}% of history")
-    print_comparison(run_comparison(symbols, args.days, args.source, args.split, args.cost_bps), args.risk)
+    symbols = resolve_symbols(args.symbols)
+    only = {s.strip() for s in args.strategy.split(",") if s.strip()} if args.strategy else None
+    print(f"{args.days} days, {args.cost_bps} bps/side, holdout = last {100 - args.split * 100:.0f}% of history ({len(symbols)} symbols)")
+    print_comparison(run_comparison(symbols, args.days, args.source, args.split, args.cost_bps, only_strategies=only), args.risk)
     return 0
 
 
@@ -190,7 +192,7 @@ def _ideas(args: argparse.Namespace) -> int:
         pool_ids = {i.id for i in ideas if i.status == "graded"}
         if not pool_ids:
             raise IdeaError("no graded ideas waiting; add or grade some first")
-        decided = promote(ideas)
+        decided = promote(ideas, top=args.top)
         save_ideas(IDEAS_FILE, decided)
         batch = ranked(tuple(i for i in decided if i.id in pool_ids))
         _print_ideas(batch)
@@ -202,6 +204,11 @@ def _ideas(args: argparse.Namespace) -> int:
             print(f"chart: {(folder / f'{args.date}-top.png').resolve()}")
         else:
             print(f"nothing scored {MIN_PROMOTE_SCORE:.0f}+; no ideas promoted today")
+    elif args.action == "unshelve":
+        updated = unshelve(ideas, min_score=args.min_score)
+        moved = [after.id for before, after in zip(ideas, updated) if before.status != after.status]
+        save_ideas(IDEAS_FILE, updated)
+        print(f"returned {len(moved)} shelved idea(s) scoring >={args.min_score:g} to graded: {', '.join(moved) or 'none'}")
     elif args.action == "set":
         save_ideas(IDEAS_FILE, set_status(ideas, args.id, args.status, args.note))
         print(f"{args.id} -> {args.status}")
@@ -247,7 +254,8 @@ def main() -> int:
     bt.set_defaults(run=_backtest)
 
     cmp = sub.add_parser("compare", help="walk-forward every strategy across several symbols")
-    cmp.add_argument("symbols", help="comma-separated, e.g. SPY,QQQ,AAPL")
+    cmp.add_argument("symbols", help="comma-separated or @core / @mega / @all, e.g. SPY,QQQ or @core")
+    cmp.add_argument("--strategy", default="", help="optional comma-separated strategy names to filter")
     cmp.add_argument("--days", type=int, default=365)
     cmp.add_argument("--source", default="auto", choices=["auto", "alpaca", "yahoo"])
     cmp.add_argument("--split", type=float, default=0.7)
@@ -283,6 +291,9 @@ def main() -> int:
     idea_grade.add_argument("--rationale", required=True)
     idea_promote = idea_sub.add_parser("promote", help="propose the top graded ideas, shelve the rest, draw charts")
     idea_promote.add_argument("--date", required=True, help="YYYY-MM-DD, used in chart file names")
+    idea_promote.add_argument("--top", type=int, default=10, help="max ideas scoring 60+ to promote (default 10)")
+    idea_unshelve = idea_sub.add_parser("unshelve", help="return high-scoring shelved ideas back to graded")
+    idea_unshelve.add_argument("--min-score", type=float, default=MIN_PROMOTE_SCORE)
     idea_set = idea_sub.add_parser("set")
     idea_set.add_argument("id")
     idea_set.add_argument("status", choices=sorted(TRANSITIONS))

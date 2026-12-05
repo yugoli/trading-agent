@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import textwrap
 from pathlib import Path
 
@@ -88,8 +89,13 @@ def top_ideas_chart(ideas: tuple[Idea, ...], path: Path) -> None:
     names = list(RUBRIC)
     labels = [f"{CRITERION_LABELS[name]} (x{RUBRIC[name]})" for name in names]
 
-    fig, axes = plt.subplots(1, len(top), figsize=(4.2 * len(top), 3.4), facecolor=SURFACE, sharey=True, squeeze=False)
-    for ax, idea in zip(axes[0], top):
+    ncols = min(3, len(top))
+    nrows = math.ceil(len(top) / ncols)
+    fig, axes = plt.subplots(
+        nrows, ncols, figsize=(4.2 * ncols, 3.4 * nrows), facecolor=SURFACE, sharey=True, squeeze=False
+    )
+    flat_axes = list(axes.flat)
+    for ax, idea in zip(flat_axes, top):
         _style(ax)
         values = [idea.grades[name] for name in names]
         bars = ax.barh(labels, values, color=SERIES_1, height=0.55)
@@ -105,7 +111,9 @@ def top_ideas_chart(ideas: tuple[Idea, ...], path: Path) -> None:
             f"{_short(idea.title, 30)}\n{score(idea.grades):.0f} / 100", loc="left", color=INK, fontsize=11, fontweight="bold"
         )
         ax.set_xlabel("Grade 0 to 5", color=INK_SECONDARY, fontsize=9)
-    fig.tight_layout(w_pad=2.5)
+    for ax in flat_axes[len(top) :]:
+        ax.axis("off")
+    fig.tight_layout(w_pad=2.5, h_pad=2.0)
     _save(fig, path)
 
 

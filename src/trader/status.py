@@ -60,6 +60,23 @@ def _alerts(account: AccountStatus, limits: RiskLimits) -> list[str]:
     return alerts
 
 
+def _summary_line(rows: tuple[DeploymentStatus, ...], account: AccountStatus) -> str:
+    if not rows:
+        return "Summary: No strategies deployed."
+    total_buys = sum(r.buys for r in rows)
+    total_sells = sum(r.sells for r in rows)
+    total_blocked = sum(r.blocked for r in rows)
+    active = [f"{r.strategy} on {r.symbol} (${r.position_usd:,.2f})" for r in rows if r.position_usd >= 1.0]
+    trades_text = (
+        f"{total_buys} buy{'s' if total_buys != 1 else ''}, {total_sells} sell{'s' if total_sells != 1 else ''}"
+        if (total_buys or total_sells)
+        else "quiet session (no trades triggered)"
+    )
+    pos_text = f"open: {', '.join(active)}" if active else "all flat (100% cash)"
+    blocked_text = f", {total_blocked} blocked" if total_blocked else ""
+    return f"Summary: {trades_text}{blocked_text}; {pos_text}; day P&L ${account.day_pnl_usd:+.2f}."
+
+
 def render_report(
     kind: str, when: str, account: AccountStatus, limits: RiskLimits, rows: tuple[DeploymentStatus, ...]
 ) -> str:
@@ -67,8 +84,9 @@ def render_report(
     lines = [
         f"# {TITLES[kind]} — {when}",
         "",
-        f"Paper account equity ${account.equity_usd:,.2f} | day P&L {account.day_pnl_usd:+.2f} | "
-        f"drawdown from peak {account.drawdown_usd:.2f}",
+        _summary_line(rows, account),
+        f"Paper account equity ${account.equity_usd:,.2f} | day P&L ${account.day_pnl_usd:+.2f} | "
+        f"drawdown from peak ${account.drawdown_usd:.2f}",
         "Risk: " + ("; ".join(alerts) if alerts else "OK, no limits hit"),
         "",
     ]
