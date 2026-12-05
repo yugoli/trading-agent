@@ -39,15 +39,8 @@ graded -> proposed (top 3 of the pool) -> approved -> backtested -> paper -> ret
        -> shelved  (did not make the cut)      any owner-facing stage -> rejected
 ```
 
-Tracked in `ideas.json`. Every idea is graded 0-5 on five criteria; the weighted total is a score out of 100.
-
-| Criterion | Weight | 5 means |
-|---|---|---|
-| edge | 5 | specific mechanism, named loser on the other side, stated break condition |
-| evidence | 5 | independent replication, or author reports failures honestly |
-| testability | 4 | fully mechanical on free 5m-1h bars, long-only, no extra data |
-| asymmetry | 3 | defined invalidation, wins designed to be 2x+ losses |
-| novelty | 3 | a bet uncorrelated with everything tested so far |
+Tracked in `ideas.json`. Every idea is graded 0-5 on five criteria (edge, evidence, testability, asymmetry,
+novelty); the weighted total is a score out of 100. The rubric: [_shared/grading-rubric.md](_shared/grading-rubric.md).
 
 `trader ideas promote` proposes at most the top 3 scoring 60+, shelves the rest, and draws two charts in
 `reports/ideas/`: the pool ranking and a scorecard per promoted idea. Fewer than 3 is normal on a thin day.
@@ -62,7 +55,8 @@ uv run trader chart orb TSLA                  # equity curve vs buy & hold, hold
 
 Three scheduled Claude tasks drive it on weekdays: ideas at 7:00 PT, midday report at 9:30 PT,
 EOD report at 13:10 PT. Only the owner approves ideas; approved ones get ported, backtested, charted and,
-if the verdict is PAPER, deployed.
+if the verdict is PAPER, deployed. Each step's instructions live in `workflows/`; start at [AGENTS.md](AGENTS.md).
+Adding a strategy by hand follows the same steps: [04_port-backtest](workflows/ideas/04_port-backtest/CONTEXT.md).
 
 ## Pair strategies
 
@@ -70,17 +64,9 @@ A strategy registered with `signed=True` outputs a target in [-1, 1] computed on
 + holds the long ETF (TQQQ), - holds the inverse ETF (SQQQ), never both. `trader pair` backtests it
 (`pair.py`); `compare` skips it and `deploy` refuses it until the paper runner can trade a pair.
 
-## PM discipline (ported from the hedge-fund-manager skill)
+## PM discipline
 
-| Principle | Where it lives |
-|---|---|
-| Variant perception or nothing | `register(..., edge=...)` is mandatory; `trader list` prints each edge |
-| Asymmetry over accuracy | backtests report payoff ratio, expectancy per trade, profit factor |
-| Verdict must commit | `verdict.judge`: PAPER only if profitable in both halves, 30+ holdout trades, PF >= 1.2 |
-| Loss-based sizing, half-Kelly | `sizing.position_fraction`; pass the result to `trader paper --size` |
-| Correlation tax | `verdict.correlated_pairs` flags candidates that are the same bet |
-| Invalidation before initiation | `MAX_DRAWDOWN_USD`: fall from peak equity blocks all new entries |
-| Drawdown stress | worst trade, worst day and max drawdown shown for every candidate |
+How each principle is enforced in code: [_shared/pm-discipline.md](_shared/pm-discipline.md).
 
 ## Layout
 

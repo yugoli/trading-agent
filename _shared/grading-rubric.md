@@ -1,0 +1,17 @@
+# Grading rubric - how every idea is scored
+
+Each criterion is a whole number 0-5. The weighted total is a score out of 100; `trader ideas promote` proposes at most the top 3 scoring 60+ and shelves the rest. The weights live in code (`src/trader/ideas.py`); this file is the meaning of each grade.
+
+Grade each idea on its own merits before comparing them. Never nudge grades to change the ranking or to clear 60.
+
+| Criterion | Weight | 0 | 3 | 5 |
+|---|---|---|---|---|
+| edge | 5 | no reason given | plausible mechanism, loser on the other side is vague | specific mechanism, named counterparty forced or biased to lose, stated condition that breaks it |
+| evidence | 5 | no results | 2 = in-sample backtest only; 4 = out-of-sample or walk-forward published | independent replication, or the author reports failures honestly |
+| testability | 4 | discretionary | mechanical but needs data or bar sizes we lack, or heavy simplification | fully mechanical on free 5m-1h bars, long-only, no extra data |
+| asymmetry | 3 | no defined exit | defined stop and target near 1:1 | defined invalidation, wins designed to be 2x+ losses |
+| novelty | 3 | duplicate of a strategy in `trader list` or an idea already in the queue | same family, different trigger | a bet uncorrelated with everything tested so far |
+
+## What qualifies as a candidate at all
+
+US stocks or ETFs; minute-to-hour bars; explicit mechanical entry and exit rules; expressible long-only as "target position 0..1 after each completed bar"; no options, futures, crypto, order-book or paid data.

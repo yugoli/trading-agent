@@ -1,0 +1,37 @@
+# trading-agent
+
+Research and paper-trade US stock strategies on minute/hour bars. What leaves: graded ideas and status reports emailed to the owner, and approved strategies running on the Alpaca paper account.
+
+Shape: an umbrella over two pipelines (ideas, reports) on top of a Python package. Run every command from this folder with `uv run`. Paths in contracts are relative to this folder.
+
+## Where things live
+
+| Path | What it holds |
+|---|---|
+| [CONTEXT.md](CONTEXT.md) | both pipelines on one screen, and how to read status from disk |
+| `workflows/ideas/` | idea pipeline, steps 01-05 |
+| `workflows/reports/` | midday and end-of-day reports |
+| `_shared/` | rules that hold on every run; [hard-limits.md](_shared/hard-limits.md) applies to everything |
+| `_tools/` | `links.py` (checks links and input paths), `make_charts.py` (rule-graphic starter) |
+| `src/trader/`, `tests/` | the code; [README.md](README.md) is the human guide to it |
+| `scripts/`, `ops/` | event-calendar builder; LaunchAgent for the always-on paper runner |
+
+## Route by task
+
+| If | Go to |
+|---|---|
+| daily idea run (scheduled, weekday 7:00 PT) | [01_scout](workflows/ideas/01_scout/CONTEXT.md), then 02, 03; stop at the owner's approval |
+| the owner approved idea ids | [04_port-backtest](workflows/ideas/04_port-backtest/CONTEXT.md), then 05 |
+| midday report (9:30 PT) | [midday](workflows/reports/midday/CONTEXT.md) |
+| end-of-day report (13:10 PT) | [eod](workflows/reports/eod/CONTEXT.md) |
+| asked for status | [CONTEXT.md](CONTEXT.md), Status section |
+| changing code | [README.md](README.md) Layout table, then `uv run pytest` |
+
+## Deliberate breaks from ICM defaults
+
+- **Run artifacts stay at fixed paths, not in `output/` folders.** The code, the always-on runner and the LaunchAgents read and write `ideas.json`, `deployments.json`, `journal.db`, `reports/`, `logs/`, `data/events.csv` and `ideas_charts/` by those paths. Each contract names where its output lands.
+- **Step checks are files named `check-NN.md`**, not `check.md`, because several steps share one per-run folder, `reports/ideas/<date>/`.
+
+## The one rule
+
+Nothing moves to the next step until the last one's check passes. A `fail` stops the run and is reported as-is.
