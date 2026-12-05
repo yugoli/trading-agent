@@ -110,6 +110,7 @@ def run_paper(deployments: tuple[Deployment, ...]) -> None:
         spec = REGISTRY[deployment.strategy]
         symbol = deployment.symbol
         bars = completed_bars(minutes[symbol], spec.timeframe)
+        bars.attrs["symbol"] = symbol  # event-aware strategies filter by the symbol's own calendar
         if bars.empty or bars.index[-1] == last_bar[symbol]:
             return
         target = float(target_positions(spec, bars).iloc[-1]) * deployment.size

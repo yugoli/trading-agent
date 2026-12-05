@@ -34,12 +34,13 @@ class StrategySpec:
     timeframe: str  # bar size the rules were designed for, e.g. "5m"
     fn: SignalFn
     edge: str = ""  # why this should make money and who is on the other side
+    signed: bool = False  # True: output in [-1, 1], negative = hold the inverse ETF of a pair
 
 
 REGISTRY: dict[str, StrategySpec] = {}
 
 
-def register(name: str, source: str, timeframe: str, edge: str) -> Callable[[SignalFn], SignalFn]:
+def register(name: str, source: str, timeframe: str, edge: str, signed: bool = False) -> Callable[[SignalFn], SignalFn]:
     """Register a strategy. `edge` is mandatory: no stated edge, no trade."""
     if not edge.strip():
         raise StrategyError(f"strategy {name!r} must state its edge")
@@ -47,7 +48,7 @@ def register(name: str, source: str, timeframe: str, edge: str) -> Callable[[Sig
     def wrap(fn: SignalFn) -> SignalFn:
         if name in REGISTRY:
             raise StrategyError(f"strategy {name!r} already registered")
-        REGISTRY[name] = StrategySpec(name, source, timeframe, fn, edge)
+        REGISTRY[name] = StrategySpec(name, source, timeframe, fn, edge, signed)
         return fn
 
     return wrap
@@ -62,6 +63,7 @@ def target_positions(spec: StrategySpec, bars: pd.DataFrame) -> pd.Series:
     out = out.astype(float)
     if out.isna().any():
         raise StrategyError(f"{spec.name}: output contains NaN")
-    if not out.between(0.0, 1.0).all():
-        raise StrategyError(f"{spec.name}: output outside range [0, 1]")
+    low = -1.0 if spec.signed else 0.0
+    if not out.between(low, 1.0).all():
+        raise StrategyError(f"{spec.name}: output outside range [{low:g}, 1]")
     return out.rename("target")

@@ -32,6 +32,8 @@ def run_comparison(symbols: list[str], days: int, source: str, split: float, cos
     bars: dict[tuple[str, str], pd.DataFrame] = {}
     rows = []
     for spec in REGISTRY.values():
+        if spec.signed:  # pair strategies need two symbols; see `trader pair`
+            continue
         for symbol in symbols:
             key = (symbol, spec.timeframe)
             if key not in bars:

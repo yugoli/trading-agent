@@ -6,18 +6,22 @@ from trader.strategy import REGISTRY, StrategyError, StrategySpec, target_positi
 
 
 ALL = sorted(REGISTRY)
-INTRADAY = ["orb", "noise_breakout", "vwap_reversion", "gap_fade"]
+INTRADAY = ["orb", "noise_breakout", "vwap_reversion", "gap_fade", "late_day_gamma", "orb_pair"]
 
 
 def test_builtins_registered():
-    assert {"sma_cross", "orb", "noise_breakout", "vwap_reversion", "rsi2_pullback", "gap_fade"} <= set(REGISTRY)
+    assert {
+        "sma_cross", "orb", "noise_breakout", "vwap_reversion", "rsi2_pullback", "gap_fade", "late_day_gamma", "ibs_reversion",
+        "overnight_hold", "monday_intraday",
+    } <= set(REGISTRY)
 
 
 @pytest.mark.parametrize("name", ALL)
 def test_output_shape_and_range(name, bars):
-    out = target_positions(REGISTRY[name], bars)
+    spec = REGISTRY[name]
+    out = target_positions(spec, bars)
     assert out.index.equals(bars.index)
-    assert out.between(0.0, 1.0).all()
+    assert out.between(-1.0 if spec.signed else 0.0, 1.0).all()
 
 
 @pytest.mark.parametrize("name", ALL)

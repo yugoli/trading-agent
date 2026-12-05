@@ -1,0 +1,490 @@
+[
+  {
+    "id": "2026-11-16-a",
+    "created": "2026-11-16",
+    "title": "Late-day gamma momentum",
+    "source": "Baltussen, Da, Lammers, Martens (JFE 2021) 'Hedging demand and market intraday momentum'; OOS test of Gao et al. 2018 variant: https://github.com/nqedgelab/nq-h002-intraday-momentum",
+    "edge": "Flow: on big-move days, short-gamma dealers and leveraged-ETF rebalancers must buy into the close in the direction of the day's move, mechanically and price-insensitively; we front-run that forced flow. Breaks when dealer gamma is long (move dampened), when the move is small (costs exceed effect), or when the flow is pre-positioned by faster traders.",
+    "rules": "5m bars. At 15:30 ET, if return from prior regular-session close to the 15:25 bar close > +0.5%, go long (fill 15:30 bar open). Exit flat on the 15:50 bar close (fill 15:55 open). No stop, no target. Never hold overnight. Skip half-days. Long-only: down-move days are ignored. EVENT FILTER (needs data/events.csv, see below): skip FOMC decision days (14:00 statement + 14:30 presser overlap the window, flow is news not hedging); skip the ETF on days a top-10 constituent reports after the close (e.g. NVDA 2026-11-17 for SPY/QQQ: close flow is pre-earnings hedging, not gamma rebalancing); skip SPY/QQQ on mega-supply days (IPO/secondary >= $10B pricing or first trade, e.g. Anthropic ANT ~$60B pricing 2026-11-18, first trade 2026-11-19); 08:30 macro release days (CPI, NFP, PCE, GDP, retail sales) are allowed but backtest with and without them, since the paper finds the effect strongest on news days. News proxy: skip if |open gap| > 2x its 20-day median. Events file built from TradingView economic calendar (history since 2003) and constituent earnings dates.",
+    "symbols": [
+      "SPY",
+      "QQQ",
+      "IWM",
+      "DIA"
+    ],
+    "status": "rejected",
+    "note": "late_day_gamma, 480 sessions (2024-12..2026-11), 2bp/side: PASS on all 4. Holdout SPY -2.2% (29 tr, PF 0.16), QQQ -2.8% (33, 0.23), IWM -2.6% (34, 0.20), DIA -0.7% (22, 0.45); win 21-24%, exp -3 to -9 bp/trade. In-sample also negative everywhere. Unfiltered and macro-skip variants equally bad: the filter is not the problem, the edge is.",
+    "grades": {},
+    "rationale": ""
+  },
+  {
+    "id": "2026-11-16-b",
+    "created": "2026-11-16",
+    "title": "Overnight hold, intraday flat",
+    "source": "https://github.com/felixliu42/overnight-returns-futures (Lou, Polk & Skouras JFE 2019 replication)",
+    "edge": "Risk premium + clientele: holders demand pay for unhedgeable overnight gap risk, and institutions buy at the close while retail buys at the open, pushing the open up. We are the overnight risk bearer; intraday sellers at the open are the other side. Breaks if per-trade cost >= ~3bp (daily round trip) or on gap-down regimes (2020, 2022).",
+    "rules": "5m bars. Go long on the 15:50 bar close (fill 15:55 open). Exit on the 09:30 bar close (fill 09:35 open). Flat all regular session otherwise. No stop. Skip entry before market holidays/half-days. One round trip per day. EVENT FILTER (needs data/events.csv): no overnight hold into (1) an 08:30 high-impact US release next morning (CPI, NFP, PCE, GDP, retail sales) or an FOMC day; (2) a top-10 constituent's earnings that night (after-close today or before-open tomorrow), e.g. no QQQ/SPY/XLK hold on 2026-11-17 night (NVDA AMC); IWM unaffected; (3) a mega-supply first trading day (IPO/secondary >= $10B, e.g. Anthropic ANT first trade 2026-11-19: skip QQQ/SPY/XLK night of 2026-11-18). Backtest filtered vs unfiltered and report both: the announcement-premium literature (Savor-Wilson 2013) says part of the overnight premium may BE pay for these nights, so the filter may cut return as well as risk. Events file from TradingView economic calendar + constituent earnings dates.",
+    "symbols": [
+      "QQQ",
+      "SPY",
+      "IWM",
+      "XLK"
+    ],
+    "status": "rejected",
+    "note": "owner rejected 2026-11-17",
+    "grades": {},
+    "rationale": ""
+  },
+  {
+    "id": "2026-11-16-c",
+    "created": "2026-11-16",
+    "title": "IBS close-near-low reversion",
+    "source": "https://github.com/samedame/ibs-callout-bot (also https://github.com/toniker10/SPY-IBS-Mean-Reversion-Strategy)",
+    "edge": "Liquidity provision: an index ETF closing in the bottom 10% of its daily range reflects forced, price-insensitive selling (stop-outs, MOC imbalances, de-risking) that overshoots; we supply liquidity and get paid as it reverts in 1-3 days. Breaks in persistent crashes (2008, Mar 2020) where lows keep getting lower; 10-day time stop caps it.",
+    "rules": "1h bars, daily stats built from the session's bars. On the last bar of the session: IBS=(close-low)/(high-low) of the day; if IBS<0.10 go long (fill next open). Exit when a session closes above the prior session's high, or after 10 sessions held (fill next open). No intraday stop. Holds overnight. EVENT FILTER (needs data/events.csv): no NEW entry when the next session has FOMC, CPI or NFP, or a top-10 constituent of the ETF reports in between (e.g. no SPY/QQQ entry on 2026-11-17 close: NVDA AMC), or a mega-supply event (IPO/secondary >= $10B, e.g. Anthropic ANT 2026-11-18/19 for SPY/QQQ). Skip entries on news-proxy days (|open gap| > 2x 20-day median, or the low was set by a macro/earnings shock): news-driven selling is information, not liquidity, and does not revert. Open positions are held through events; 10-session time stop still applies. Events file from TradingView economic calendar + constituent earnings dates.",
+    "symbols": [
+      "SPY",
+      "QQQ",
+      "IWM",
+      "DIA"
+    ],
+    "status": "rejected",
+    "note": "ibs_reversion, 5m bars, 480 sessions, 2bp/side: PASS on all 4, mainly too few trades (4-10 holdout per symbol vs 30 needed). Holdout SPY +4.7% (6 tr, PF 9.7) but in-sample -2.7%; QQQ +4.6% (4) / IS -2.2%; IWM -0.9% (10, PF 0.91); DIA -2.9% (7, PF 0.47). Event filter cut holdout return in all 4 (unfiltered holdout SPY +8.2%, QQQ +7.3%, IWM +1.8%, DIA -0.7%). Sample too small to judge either way.",
+    "grades": {},
+    "rationale": ""
+  },
+  {
+    "id": "2026-12-03-a",
+    "created": "2026-12-03",
+    "title": "Pre-FOMC announcement drift",
+    "source": "Lucca & Moench, JF 2015 (NY Fed SR512): https://www.newyorkfed.org/medialibrary/media/research/staff_reports/sr512.pdf ; replication to 2024: https://www.quantseeker.com/p/trading-the-fed-the-pre-fomc-drift",
+    "edge": "Risk premium: equities rise in the 24h before scheduled FOMC statements as investors who hedged or de-risked into the event are paid for bearing uncertainty, and the premium is earned before the decision, not on it. The other side is the hedger who sells or shorts index exposure into the meeting. Breaks when the meeting is pre-signalled with no uncertainty, when positioning is already long into it, or in hike-risk regimes where the drift has been weaker; several post-2015 studies report decay.",
+    "rules": "5m bars, long-only. Entry: signal on the 14:00 ET bar close of the session BEFORE a scheduled FOMC decision (fill 14:05 open). Exit: 13:50 bar close on decision day (fill 13:55), always before the 14:00 statement. No stop, no target; time exit only. About 8 trades a year. EVENT FILTER: FOMC is the trigger, not a filter. Skip entry if an 08:30 high-impact release (CPI, NFP, PCE, GDP, retail sales) falls inside the hold (data surprise swamps the drift), if a top-10 ETF constituent reports AMC on the entry day (overnight gap risk unrelated to the Fed), on a mega-supply day (IPO/secondary >= $10B inside the window), or if the entry-day |open gap| > 2x 20-day median (news proxy). Next trigger: enter 2026-12-08 14:05, exit 2026-12-09 13:55 on all four ETFs; clean window (no 08:30 release, AVGO/ADBE report AMC 12-09 after exit, no mega-supply found). Backtest filtered vs unfiltered.",
+    "symbols": [
+      "SPY",
+      "QQQ",
+      "IWM",
+      "DIA"
+    ],
+    "status": "proposed",
+    "note": "",
+    "grades": {
+      "edge": 3,
+      "evidence": 5,
+      "testability": 4,
+      "asymmetry": 1,
+      "novelty": 5
+    },
+    "rationale": "Most-replicated event effect here, including published decay, and uncorrelated with every intraday rule tested; loser is vague and there is no stop. Weakest: asymmetry (time exit only), and ~13 trades in 700 days cannot reach the 30 holdout trades the PAPER gate requires."
+  },
+  {
+    "id": "2026-12-03-b",
+    "created": "2026-12-03",
+    "title": "Turn-of-the-month flow",
+    "source": "Lakonishok & Smidt RFS 1988; McConnell & Xu FAJ 2008 (35 countries, OOS); QuantConnect replication 2001-18: https://www.quantconnect.com/learning/articles/investment-strategy-library/turn-of-the-month-in-equity-indexes",
+    "edge": "Flow: payroll, 401k, pension and dividend-reinvestment cash arrives at month start and is invested price-insensitively in index funds over a few days; those forced buyers overpay and the liquidity provider who is long beforehand collects it. McConnell-Xu find essentially all of the US equity premium 1926-2005 in the 4-day window. Breaks if the flow is front-run earlier (window drifts), if month-start flows turn to outflows, or in crash months.",
+    "rules": "5m or 1h bars, long-only. Entry: 15:50 bar close on the last trading day of the month (fill 15:55). Exit: 15:50 bar close on the 3rd trading day of the new month (fill 15:55). No stop. Holds 3 nights. EVENT FILTER: trade THROUGH 08:30 macro days and FOMC (flows are calendar-driven and price-insensitive; NFP often lands on day +1..+3; report the NFP-skip variant as a check). Trade through constituent earnings (index flow dominates). SKIP entry if a mega-supply event (IPO/secondary >= $10B) prices inside the window: it absorbs the same cash. News proxy: no skip on |gap| > 2x median, log it. Current window ends today 2026-12-03 15:55 (ISM services 10:00 trade-through); flat 12-04..12-30; next entry 2026-12-31 15:55, exit 2027-01-06 15:55 (no high-impact US release scheduled inside, NFP expected 01-08).",
+    "symbols": [
+      "SPY",
+      "QQQ",
+      "IWM",
+      "DIA"
+    ],
+    "status": "proposed",
+    "note": "",
+    "grades": {
+      "edge": 4,
+      "evidence": 5,
+      "testability": 5,
+      "asymmetry": 1,
+      "novelty": 4
+    },
+    "rationale": "Named forced buyer, multi-decade OOS replication across countries, pure calendar rule on our bars. Weakest: asymmetry (no stop, time exit), plus ~24 trades in 700 days is under the 30-holdout PAPER gate and QuantConnect 2001-18 Sharpe was only 0.20."
+  },
+  {
+    "id": "2026-12-03-c",
+    "created": "2026-12-03",
+    "title": "Monthly OPEX week long",
+    "source": "Stivers & Sun, JBF 2013 37(11):4226 https://ideas.repec.org/a/eee/jbfina/v37y2013i11p4226-4240.html ; decay noted: https://quantifiedstrategies.substack.com/p/the-options-expiration-week-effect-aa2",
+    "edge": "Flow: option market makers unwind delta hedges as monthly options expire, and net customer put ownership makes that unwind equity buying in the expiration week. The loser is the hedge-unwinding dealer forced to buy into expiry. Breaks as 0DTE/weekly options spread expiry across every day (reported deterioration since ~2022), and on triple-witching index rebalances.",
+    "rules": "5m bars, long-only. Entry: 09:30 bar close Monday of the week containing the 3rd Friday (fill 09:35). Exit: 15:50 bar close on the 3rd Friday (fill 15:55). No stop. EVENT FILTER: skip the week if an FOMC decision falls inside it (rate news dominates hedge flow); trade through CPI/PPI/retail sales; skip entry if a top-10 constituent reports AMC on Monday; skip if a mega-supply event >= $10B prices that week; skip if Monday |open gap| > 2x 20-day median. Quarterly triple-witching weeks (Mar/Jun/Sep/Dec): exit Thursday close, because Friday carries the index rebalance. Next: Mon 2026-12-14 09:35 to Thu 2026-12-17 15:55 (Dec triple witching + index rebalance Fri 12-18); PPI 12-15 and retail sales 12-16 trade through; ORCL AMC 12-14 skips XLK only; MU AMC 12-17 inside hold, trade through for SPY/QQQ.",
+    "symbols": [
+      "SPY",
+      "QQQ",
+      "DIA",
+      "XLK"
+    ],
+    "status": "shelved",
+    "note": "",
+    "grades": {
+      "edge": 3,
+      "evidence": 4,
+      "testability": 5,
+      "asymmetry": 1,
+      "novelty": 4
+    },
+    "rationale": "Peer-reviewed with OOS years and independent decay reports; fully mechanical. Weakest: asymmetry (time exit only); edge mechanism is plausible but recent long-run SPY data (1990-2026) calls the week mostly normal."
+  },
+  {
+    "id": "2026-12-03-d",
+    "created": "2026-12-03",
+    "title": "Half-hour return periodicity",
+    "source": "Heston, Korajczyk & Sadka, JF 2010 https://arxiv.org/abs/1005.3535 ; OOS follow-up Haendler et al. 2025 https://papers.ssrn.com/abstract=5749704",
+    "edge": "Flow: institutions run VWAP and market-on-close schedules at the same clock times every day, so a half-hour slot that rose yesterday tends to rise again in the same slot for up to 40 days. The loser is the scheduled institutional trader paying impact on a predictable timetable. Breaks if execution algos randomize timing, and it is documented cross-sectionally (stock vs stock), so a single-ETF long-only version may not inherit it.",
+    "rules": "30m bars, long-only. For each of the 13 half-hour slots, compute the mean return of that slot over the prior 20 sessions; hold the ETF during slot k today only if that mean > 0 and at least 13 of 20 were positive. Flat at 16:00 every day. No stop. EVENT FILTER: on 08:30 release days (NFP 2026-12-04, CPI 12-10, PPI 12-15) skip the 09:30-10:30 slots; on FOMC day 12-09 skip 14:00-16:00; on a top-10 constituent AMC day skip the 15:30 slot (MOC imbalance is earnings hedging, not schedule): AVGO 12-09 (SPY/QQQ/XLK), COST 12-10 (QQQ), ORCL 12-14 (XLK); skip all slots on mega-supply days (none found in window) and news-proxy days (|open gap| > 2x 20-day median).",
+    "symbols": [
+      "SPY",
+      "QQQ",
+      "IWM",
+      "XLK"
+    ],
+    "status": "shelved",
+    "note": "",
+    "grades": {
+      "edge": 4,
+      "evidence": 4,
+      "testability": 3,
+      "asymmetry": 1,
+      "novelty": 5
+    },
+    "rationale": "Specific institutional-schedule mechanism with a 2025 OOS confirmation and no overlap with anything tested. Weakest: asymmetry (no stop); testability docked because porting a cross-sectional effect to one ETF is a heavy simplification and turnover will fight 2bp costs."
+  },
+  {
+    "id": "2026-12-03-e",
+    "created": "2026-12-03",
+    "title": "Pre-earnings run-up",
+    "source": "Frazzini & Lamont 2007 (NBER w13090) and Barber, De George, Lehavy & Trueman JFE 2013 announcement premium; practitioner test: https://epchan.blogspot.com/2016/11/pre-earnings-annoucement-strategies.html",
+    "edge": "Attention: retail and momentum buyers pile into a stock in the days before a scheduled report, lifting price before the number; we hold the run-up and exit before the release. The loser is the late attention buyer. Breaks if the run-up is already crowded (high pre-report IV), and much of the published premium sits on announcement day itself, which this rule deliberately skips.",
+    "rules": "1h bars, single stocks, long-only. Entry: 15:00 bar close 5 trading days before the report (fill 16:00 close bar open, i.e. next bar). Exit: last bar before the release (AMC: report-day 15:00 bar close; BMO: prior-day 15:00 bar close). Stop: close below entry-day low. EVENT FILTER: earnings are the trigger. No new entry on FOMC day or an 08:30 CPI/NFP day (shift entry one session later); holds through macro days already entered; skip if mega-supply >= $10B in the same sector prices in the window; skip entry if |open gap| > 2x 20-day median (news already out). Upcoming: COST reports 12-10 AMC (enter today 12-03, exit 12-10 15:00, holds through NFP 12-04, FOMC 12-09, CPI 12-10); ORCL 12-14 AMC (enter 12-07); MU 12-17 AMC (entry 12-10 is CPI day, shift to 12-11). Needs point-in-time earnings-date history.",
+    "symbols": [
+      "COST",
+      "ORCL",
+      "MU",
+      "AVGO",
+      "ADBE",
+      "LULU"
+    ],
+    "status": "shelved",
+    "note": "",
+    "grades": {
+      "edge": 3,
+      "evidence": 4,
+      "testability": 3,
+      "asymmetry": 2,
+      "novelty": 5
+    },
+    "rationale": "New event-driven bet with published evidence and honest negative practitioner reports. Weakest: testability (needs point-in-time earnings dates and gives ~4 trades per stock per year) and asymmetry (stop exists but no designed payoff skew)."
+  },
+  {
+    "id": "2026-12-03-f",
+    "created": "2026-12-03",
+    "title": "Earnings-gap continuation (intraday PEAD)",
+    "source": "Bernard & Thomas 1989 PEAD; decay for large caps: Martineau, Critical Finance Review 2022 (Rest in Peace PEAD); rule source: https://quantpedia.com/strategies/reversal-during-earnings-announcements (contrasting) and https://in.tradingview.com/script/YxVkbJhu-INVX-Post-Earnings-Announcement-Drift",
+    "edge": "Underreaction: after a large positive earnings gap, slow institutions rebuild positions over days while analysts revise, so a gap that holds its first 30 minutes keeps drifting. The losers are the early profit-takers and underweight funds who must chase. Breaks for mega caps where Martineau finds PEAD gone since ~2006, on market-wide shock days, and when the gap fails its opening range.",
+    "rules": "5m bars, single stocks, long-only. Day after an AMC report (or same day for BMO): require open gap >= +3% AND gap minus SPY gap >= +3%. Opening range = 09:30-10:00. Entry: first 5m close above the OR high after 10:00, no entries after 13:30. Stop: 5m close below OR low. Exit: 15:50 close on day 3 after entry, or on stop. EVENT FILTER: earnings are the trigger. 08:30 CPI/NFP/PPI days: trade through but the relative-gap test above must pass (macro moves everything). FOMC day: entries only 10:00-13:30, flatten at 13:55 if open profit < 1R. Mega-supply >= $10B in the same sector that day: skip. News proxy: skip if SPY |open gap| > 2x 20-day median. Upcoming: LULU 12-09 (FOMC day rule), AVGO and ADBE 12-10 (CPI day, relative gap), COST 12-11, ORCL 12-15 (PPI day, relative gap), MU 12-18 (triple witching: flatten 15:30).",
+    "symbols": [
+      "AVGO",
+      "ORCL",
+      "COST",
+      "ADBE",
+      "MU",
+      "LULU"
+    ],
+    "status": "proposed",
+    "note": "",
+    "grades": {
+      "edge": 4,
+      "evidence": 5,
+      "testability": 3,
+      "asymmetry": 3,
+      "novelty": 4
+    },
+    "rationale": "Best-documented anomaly in the pool with an honest published obituary for large caps, which is the main risk. Weakest: testability (needs earnings dates and one-symbol deploys of single stocks, few trades per symbol); asymmetry is a real stop with open-ended wins."
+  },
+  {
+    "id": "2026-12-03-g",
+    "created": "2026-12-03",
+    "title": "Month-end pension rebalancing",
+    "source": "Harvey, Mazzoleni & Melone 2025, The Unintended Consequences of Rebalancing (NBER/SSRN)",
+    "edge": "Flow: pensions and target-date funds rebalance to fixed stock/bond weights near month end on a known calendar; when stocks have lagged bonds month-to-date they must buy equities. The loser is the calendar rebalancer whose predictable buying we sit ahead of. Breaks if funds move to threshold or random-day rebalancing, or the gap is too small to force trades.",
+    "rules": "1h bars, long-only, reads SPY and TLT. On the 5th-last trading day of the month at 15:00: if SPY month-to-date return minus TLT month-to-date return < -2%, go long SPY (fill next bar). Exit 15:00 bar close on the last trading day. No stop. EVENT FILTER: trade through macro and FOMC (the flow is calendar-mandated); skip entry if a top-10 constituent reports AMC on entry day; skip if a mega-supply event >= $10B prices inside the window; skip entry on news-proxy days (|open gap| > 2x 20-day median). Next window 2026-12-24..12-31 (12-24 half day, 12-25 closed): no high-impact release scheduled inside per TradingView; flat for the next 9 sessions.",
+    "symbols": [
+      "SPY",
+      "QQQ",
+      "IWM",
+      "DIA"
+    ],
+    "status": "shelved",
+    "note": "",
+    "grades": {
+      "edge": 5,
+      "evidence": 4,
+      "testability": 3,
+      "asymmetry": 1,
+      "novelty": 4
+    },
+    "rationale": "Cleanest named forced counterparty in the pool with a recent published study. Weakest: asymmetry (no stop); testability docked because the signal needs TLT bars alongside the traded symbol and only fires a few times a year."
+  },
+  {
+    "id": "2026-12-03-h",
+    "created": "2026-12-03",
+    "title": "Pre-holiday session long",
+    "source": "Ariel JF 1990; Kim & Park JFQA 1994; decay: Vergin & McGinnis 1999; Pine: https://www.tradingview.com/scripts/ (pre-holiday effect)",
+    "edge": "Behavioral: shorts are covered and mood improves before market holidays, so the session before a holiday has historically returned several times an average day. Loser is vague (short sellers closing). Breaks as the effect gets arbitraged; large-cap decay published since the 1990s.",
+    "rules": "5m bars, long-only. Entry: 15:50 close two sessions before an NYSE holiday (fill 15:55). Exit: last bar of the pre-holiday session (half-days: 12:50 close). No stop. ~9 trades a year. EVENT FILTER: skip if an 08:30 CPI/NFP/PCE release or FOMC falls on the pre-holiday session; skip if a top-10 constituent reports AMC on entry day; skip mega-supply days; skip if entry-day |gap| > 2x median. Next: entry 2026-12-23, exit 2026-12-24 12:50 (half day); no high-impact release that day. Inactive for the next 9 sessions.",
+    "symbols": [
+      "SPY",
+      "QQQ",
+      "IWM",
+      "DIA"
+    ],
+    "status": "shelved",
+    "note": "",
+    "grades": {
+      "edge": 2,
+      "evidence": 4,
+      "testability": 5,
+      "asymmetry": 1,
+      "novelty": 3
+    },
+    "rationale": "Trivial to test and decay is honestly documented. Weakest: edge (mood story, no forced loser) and asymmetry; ~9 trades a year overlaps overnight_hold."
+  },
+  {
+    "id": "2026-12-03-i",
+    "created": "2026-12-03",
+    "title": "NR7 daily-range breakout",
+    "source": "Crabel 1990, Day Trading with Short Term Price Patterns; Pine: https://www.tradingview.com/script/Dln4aFaM-Narrow-Range-Inside-Day-Long-Only-Strategy-by-ChartArt ; test: https://quantifiedstrategies.substack.com/p/nr7-trading-strategy-the-narrow-range-b35",
+    "edge": "Volatility clustering: the narrowest range in 7 days precedes range expansion, and buying the upside break rides the expansion. The loser is unclear (whoever sold the range). Breaks in persistent chop where breaks fail, and the setup carries no directional information by itself.",
+    "rules": "1h bars, long-only. After a session whose high-low range is the smallest of the last 7: enter on the first 1h close above that day high during the next 2 sessions. Stop: 1h close below that day low. Target: +2x (high-low) from entry, else exit at the 15:00 bar close of the 2nd session after entry. EVENT FILTER: on 08:30 release days (NFP 12-04, CPI 12-10, PPI 12-15) no entries before 10:30 (release breaks are news, not compression); on FOMC 12-09 no entries after 13:00 and flatten at 13:55; flatten before close when a top-10 constituent reports AMC (AVGO 12-09 for SPY/QQQ/XLK, COST 12-10 for QQQ, ORCL 12-14 for XLK); skip mega-supply days and news-proxy days (|open gap| > 2x 20-day median).",
+    "symbols": [
+      "SPY",
+      "QQQ",
+      "IWM",
+      "XLK"
+    ],
+    "status": "shelved",
+    "note": "",
+    "grades": {
+      "edge": 2,
+      "evidence": 2,
+      "testability": 5,
+      "asymmetry": 4,
+      "novelty": 3
+    },
+    "rationale": "Good payoff design (fixed stop, 2R target) and fully testable. Weakest: evidence (in-sample blog backtests only) and edge (no named loser)."
+  },
+  {
+    "id": "2026-12-04-a",
+    "created": "2026-12-04",
+    "title": "Treasury auction concession rebound",
+    "source": "Lou, Yan & Zhang, RFS 2013 26(8):1891 'Anticipated and Repeated Shocks in Liquid Markets' https://ideas.repec.org/p/fmg/fmgdps/dp684.html ; euro-area replication Beetsma et al. JIMF 2016",
+    "edge": "Inventory: primary dealers with limited balance sheet must absorb each scheduled note/bond auction, so they and hedgers sell Treasuries in the days before and prices cheapen; once the supply is distributed to slow end investors the concession is repaid over 1-3 days. The loser is the issuer (Treasury pays ~9-18bp of auction size) and the pre-auction hedger who sold early. Breaks if dealer capacity is unconstrained (balance-sheet relief), if the auction tails on a genuine demand shift, or if a rate shock (FOMC, CPI) lands inside the hold.",
+    "rules": "1h bars, long-only, bond ETFs mapped by tenor (3y->IEI, 10y->IEF, 30y->TLT; GOVT on every auction). Entry: close of the first 1h bar ending after the 13:00 ET auction result (13:30 bar), fill next bar. Exit: 15:30 bar close two sessions after auction day. Stop: 1h close below the auction-day session low. Auction calendar from TreasuryDirect / TradingView economic calendar (history since 2003). EVENT FILTER: SKIP the auction if FOMC or an 08:30 CPI/NFP/PCE/GDP/retail-sales release falls inside the hold after entry (rate news swamps a 10-20bp concession); if one lands on exit day, flatten on the prior bar instead. A release before entry on auction day is already priced: trade. Equity earnings: trade through (no equity constituents). Equity mega-supply (SpaceX lockup 2026-12-08): trade through, different market. News proxy: skip entry if |open gap| > 2x 20-day median. Upcoming: 3y Mon 12-07 -> IEI/GOVT long 12-07 13:30 to 12-09 13:30 (flatten before FOMC 14:00); 10y Tue 12-08 SKIP (FOMC 12-09 and CPI 12-10 inside hold); 30y Thu 12-10 -> TLT/GOVT long 12-10 13:30 (CPI 08:30 already out) to 12-14 15:30, PPI 12-15 after exit.",
+    "symbols": [
+      "TLT",
+      "IEF",
+      "IEI",
+      "GOVT"
+    ],
+    "status": "proposed",
+    "note": "",
+    "grades": {
+      "edge": 5,
+      "evidence": 4,
+      "testability": 4,
+      "asymmetry": 2,
+      "novelty": 5
+    },
+    "rationale": "Named forced counterparty (dealers/issuer), peer-reviewed with an independent euro-area replication, and the first bond bet in the book. Weakest: asymmetry (stop at auction-day low, time exit, no designed skew); testability docked for needing the auction calendar, and much of the published effect is the pre-auction decline, which a long-only rule cannot harvest."
+  },
+  {
+    "id": "2026-12-04-b",
+    "created": "2026-12-04",
+    "title": "FOMC-cycle even weeks",
+    "source": "Cieslak, Morse & Vissing-Jorgensen, JF 2019 74(5):2201 'Stock Returns over the FOMC Cycle' https://papers.ssrn.com/abstract=2687614",
+    "edge": "Fed information flow: since 1994 essentially the whole US equity premium was earned in even weeks of the FOMC cycle (weeks 0, 2, 4, 6 counted from each meeting), which the authors tie to Board meetings and informal Fed communication that repeatedly eased policy after weak markets. The loser is the investor who holds through odd weeks and earns nothing for the risk; no forced counterparty. Breaks if the Fed stops leaning against market declines (hike regime, inflation priority) or if communication becomes evenly spread.",
+    "rules": "1h bars, long-only. Day 0 = FOMC decision day; week k covers trading days 5k-1..5k+3. Long from the 15:00 bar close on day -1 through the 15:00 bar close ending week 0, and likewise for weeks 2, 4, 6; flat in odd weeks. No stop. EVENT FILTER: trade THROUGH macro releases, FOMC and constituent earnings (the paper's premium includes them; skipping would remove the effect). Mega-supply: delay entry one session for an ETF whose constituent has a >=$10B unlock/secondary on entry day. News proxy: skip entry if |open gap| > 2x 20-day median. Upcoming: FOMC Wed 12-09 -> week 0 = 12-08..12-14: long 12-08 15:00 to 12-14 15:00 on SPY/IWM/DIA; SpaceX lockup expiry 12-08 (>$40B unlock) -> QQQ entry delayed to 12-09 if SPCX is a Nasdaq-100 member; holds through FOMC, CPI 12-10, AVGO AMC 12-09, COST AMC 12-10. Flat 12-07 and 12-15..12-17 (odd weeks).",
+    "symbols": [
+      "SPY",
+      "QQQ",
+      "IWM",
+      "DIA"
+    ],
+    "status": "shelved",
+    "note": "",
+    "grades": {
+      "edge": 3,
+      "evidence": 4,
+      "testability": 4,
+      "asymmetry": 1,
+      "novelty": 3
+    },
+    "rationale": "JF-published with the authors' own 2014-16 out-of-sample, but no independent post-2016 test found and the counterparty is vague. Weakest: asymmetry (no stop, half-time exposure); novelty docked because week 0 overlaps the proposed pre-FOMC drift idea."
+  },
+  {
+    "id": "2026-12-04-c",
+    "created": "2026-12-04",
+    "title": "Macro announcement-day premium (CPI/PPI/NFP)",
+    "source": "Savor & Wilson, JFQA 2013 48(2):343 'How Much Do Investors Care About Macroeconomic Risk? Evidence from Scheduled Economic Announcements'; Ai & Bansal, Econometrica 2018",
+    "edge": "Risk premium: investors demand pay for holding equities through scheduled inflation and jobs releases, so index returns on announcement days run several times a normal day while volatility is similar. The loser is the hedger who de-risks overnight into the print and buys back after. Breaks in regimes where surprises skew one way (2022 inflation shocks made CPI days negative) and if the premium migrates earlier, before our entry.",
+    "rules": "5m bars, long-only. Entry: 15:50 bar close on the session before a scheduled 08:30 CPI, PPI or NFP release (fill 15:55). Exit: 15:50 bar close on release day (fill 15:55). No stop. ~36 trades a year, so ~100 in 700 days. FOMC excluded (covered by 2026-12-03-a). EVENT FILTER: the release is the trigger. Skip the ETF if one of its top-10 constituents reports AMC on entry night (unrelated gap risk); skip if FOMC falls inside the hold; skip on mega-supply days (>=$10B unlock/IPO in the hold); skip entry if entry-day |open gap| > 2x 20-day median. Upcoming: CPI Thu 12-10 -> enter 12-09 15:55 (after the FOMC statement), exit 12-10 15:55 on IWM/DIA; SKIP SPY/QQQ (AVGO AMC 12-09). PPI Tue 12-15 -> enter 12-14 15:55, exit 12-15 15:55 on all four (ORCL AMC 12-14 is outside their top 10). Next NFP 2027-01-08.",
+    "symbols": [
+      "SPY",
+      "QQQ",
+      "IWM",
+      "DIA"
+    ],
+    "status": "proposed",
+    "note": "",
+    "grades": {
+      "edge": 3,
+      "evidence": 4,
+      "testability": 5,
+      "asymmetry": 1,
+      "novelty": 3
+    },
+    "rationale": "Peer-reviewed and theory-backed, fully mechanical, and enough trades to reach the 30-holdout PAPER gate. Weakest: asymmetry (time exit only); novelty 3 because it is the same announcement-premium family as pre-FOMC drift and overnight_hold."
+  },
+  {
+    "id": "2026-12-04-d",
+    "created": "2026-12-04",
+    "title": "Year-end tax-loss rebound in small caps",
+    "source": "Roll, JPM 1983 'Vas ist das? The turn-of-the-year effect and the return premia of small firms'; Haug & Hirschey, FAJ 2006 'The January Effect'; Pine: https://www.tradingview.com/script/ (Santa Clause Rally by dvangonen)",
+    "edge": "Tax flow: investors dump losing small caps in December to book capital losses, price-insensitively and on a deadline; the selling stops after the last tax day and prices recover into early January. The loser is the tax-loss seller. Breaks if loss harvesting is spread through the year (direct indexing, robo harvesting), and in years with few losers to harvest.",
+    "rules": "1h bars, long-only. Entry: 15:00 bar close on the session before the last 5 trading days of December. Exit: 15:00 bar close on the 2nd trading day of January. No stop. One trade a year. EVENT FILTER: trade THROUGH macro releases (the flow is tax-calendar driven); skip if a >=$10B IPO/unlock prices inside the window (competes for the same year-end cash); skip entry if entry-day |open gap| > 2x 20-day median. Next: enter 2026-12-23 15:00 (PCE, GDP final and durable goods at 08:30 that morning, already out at entry), exit 2027-01-05 15:00 (ISM 01-04 trade through, NFP 01-08 after exit). Flat for the next 9 sessions.",
+    "symbols": [
+      "IWM",
+      "IJR",
+      "SPY"
+    ],
+    "status": "shelved",
+    "note": "",
+    "grades": {
+      "edge": 4,
+      "evidence": 4,
+      "testability": 4,
+      "asymmetry": 1,
+      "novelty": 2
+    },
+    "rationale": "Named forced seller with decades of published evidence, including decay. Weakest: novelty (overlaps the proposed turn-of-the-month window on 12-31..01-06) and asymmetry; testability docked because one trade a year cannot pass any holdout gate."
+  },
+  {
+    "id": "2026-12-04-e",
+    "created": "2026-12-04",
+    "title": "IPO lockup-expiry rebound",
+    "source": "Field & Hanka, JF 2001 56(2):471 'The Expiration of IPO Share Lockups'; Ofek & Richardson, JF 2000",
+    "edge": "Supply shock: insiders sell into the 180-day lockup expiry, depressing price for a few days; once the unlock supply clears, the stock should recover. The loser would be the insider selling at the low. Breaks because the published evidence says the expiry drop is largely permanent (no documented rebound), and when the unlock is a fraction of float.",
+    "rules": "1h bars, single recent IPOs, long-only. Entry: 15:00 bar close on expiry day +2 if the stock closed below its pre-expiry 5-day average. Stop: 1h close below the expiry-window low. Target: back to the pre-expiry 5-day average, else time exit after 5 sessions. EVENT FILTER: the unlock is the trigger. Skip if the company reports earnings inside the hold; skip entries on FOMC/CPI days (shift one session); skip entry on news-proxy days (|open gap| > 2x 20-day median, unlock news is already the gap). Upcoming: SpaceX 180-day lockup expires 2026-12-08 (est. 340M-1.1B shares, >$40B) -> earliest entry 12-10 15:00 is CPI day, shifts to 12-11.",
+    "symbols": [
+      "SPCX",
+      "CBRS",
+      "ANT"
+    ],
+    "status": "shelved",
+    "note": "",
+    "grades": {
+      "edge": 2,
+      "evidence": 2,
+      "testability": 2,
+      "asymmetry": 3,
+      "novelty": 5
+    },
+    "rationale": "Uncorrelated event bet with a real stop and target. Weakest: evidence and edge (literature documents the drop, not a rebound) and testability (needs lockup dates, few events, short price histories)."
+  },
+  {
+    "id": "2026-12-04-f",
+    "created": "2026-12-04",
+    "title": "Turnaround Tuesday",
+    "source": "https://www.quantifiedstrategies.com/turnaround-tuesday/ (practitioner backtest); Larry Connors, Short Term Trading Strategies That Work 2008",
+    "edge": "Behavioral: a down Monday reflects weekend-news overreaction that reverts Tuesday. Loser vague (Monday panic sellers). Breaks in trending sell-offs.",
+    "rules": "5m bars, long-only. If SPY's Monday close is < -1% vs Friday close, buy 15:50 bar close (fill 15:55), exit 15:50 bar close Tuesday. No stop. EVENT FILTER: skip if Tuesday has an 08:30 CPI/NFP/PPI or FOMC; skip if a top-10 constituent reports Monday AMC; skip mega-supply days; skip if Monday's |open gap| > 2x 20-day median (news, not overreaction). Upcoming: Mon 12-07 -> Tue 12-08 SpaceX lockup (skip SPY/QQQ, IWM/DIA trade); Mon 12-14 -> Tue 12-15 PPI 08:30: skip all.",
+    "symbols": [
+      "SPY",
+      "QQQ",
+      "IWM",
+      "DIA"
+    ],
+    "status": "shelved",
+    "note": "",
+    "grades": {
+      "edge": 2,
+      "evidence": 2,
+      "testability": 5,
+      "asymmetry": 1,
+      "novelty": 2
+    },
+    "rationale": "Trivial to test. Weakest: evidence (in-sample blog only) and novelty (weekday family with monday_intraday, short-term reversal like ibs_reversion)."
+  },
+  {
+    "id": "2026-12-04-g",
+    "created": "2026-12-04",
+    "title": "SPY-to-IWM intraday lead-lag",
+    "source": "Lo & MacKinlay, RFS 1990 'When Are Contrarian Profits Due to Stock Market Overreaction?'; Chordia & Swaminathan, JF 2000; Hou, RFS 2007",
+    "edge": "Slow diffusion: large caps price market-wide news first and small-cap quotes catch up, so an SPY move not yet matched by IWM predicts IWM's next bar. The loser is the stale small-cap quote provider. Breaks because ETF and futures arbitrage now link SPY and IWM within seconds; the documented lag is daily/weekly and from pre-ETF data.",
+    "rules": "30m bars, long-only IWM. Signal: SPY 30m return > +0.30% and IWM same-bar return < 0.5 x SPY's. Entry next bar open; exit after 2 bars or 15:55; stop 0.30% below entry. EVENT FILTER: skip 09:30-10:30 on 08:30 release days (NFP, CPI 12-10, PPI 12-15, retail sales 12-16); no entries after 13:30 on FOMC 12-09; skip IWM entirely on days its top-10 constituent reports; skip mega-supply days (12-08 SpaceX lockup); skip news-proxy days (|open gap| > 2x 20-day median).",
+    "symbols": [
+      "IWM",
+      "IJR",
+      "SPY"
+    ],
+    "status": "shelved",
+    "note": "",
+    "grades": {
+      "edge": 3,
+      "evidence": 2,
+      "testability": 3,
+      "asymmetry": 3,
+      "novelty": 4
+    },
+    "rationale": "Clear mechanism and a stop, uncorrelated with tested rules. Weakest: evidence (the lag is documented on daily data decades ago and almost surely arbitraged at 30m); testability docked for needing SPY bars alongside IWM."
+  },
+  {
+    "id": "2026-12-04-h",
+    "created": "2026-12-04",
+    "title": "Dividend-month premium (pre-ex-date)",
+    "source": "Hartzmark & Solomon, JFE 2013 109(3):640 'The Dividend Month Premium'; Hartzmark & Solomon, JF 2019 'The Dividend Disconnect'",
+    "edge": "Clientele price pressure: dividend-seeking investors (retail, income funds) treat dividends as free income and buy before the ex-date regardless of price, lifting predicted-dividend stocks ~0.4%/month abnormal; the premium reverses after. The loser is the dividend chaser who overpays cum-dividend. Breaks if yields lose appeal (rising cash rates), and the premium is small after costs for liquid large caps.",
+    "rules": "1h bars, single stocks, long-only. Entry: 15:00 bar close 10 trading days before the declared (or predicted: last ex-date + one quarter) ex-dividend date. Exit: 15:00 bar close on the session BEFORE the ex-date (sell cum-dividend, avoid the ex-day drop). No stop. Ex-date history free from Yahoo. EVENT FILTER: skip if the company reports earnings inside the window (earnings swamp a 40bp effect); trade THROUGH macro and FOMC (the clientele flow is calendar-driven); skip if a >=$10B secondary/IPO in the same sector prices inside the window; skip entry on news-proxy days (|open gap| > 2x 20-day median). Upcoming (est. from quarterly cadence): MO ex ~12-15 -> window 12-01..12-14 active, holds through FOMC 12-09/CPI 12-10; VZ and T ex ~2027-01-08 -> entry ~12-23; ABBV ~01-14; PEP went ex today; PFE ~01-22.",
+    "symbols": [
+      "MO",
+      "VZ",
+      "T",
+      "ABBV",
+      "PEP",
+      "PFE"
+    ],
+    "status": "proposed",
+    "note": "",
+    "grades": {
+      "edge": 4,
+      "evidence": 4,
+      "testability": 3,
+      "asymmetry": 1,
+      "novelty": 5
+    },
+    "rationale": "Named clientele with two top-journal papers, and a bet unrelated to anything tested. Weakest: asymmetry (no stop); testability docked for needing ex-date history and single-stock deploys with ~4 trades per stock per year."
+  },
+  {
+    "id": "2026-12-04-i",
+    "created": "2026-12-04",
+    "title": "VIX stretch buy",
+    "source": "Connors & Alvarez, High Probability ETF Trading 2009 (VIX stretches); https://www.quantifiedstrategies.com/vix-trading-strategies/",
+    "edge": "Fear overshoot: when VIX closes well above its 10-day average for several days, hedgers are overpaying for protection and equities mean-revert as the panic fades. Loser: the panic hedger. Breaks in true crises where VIX keeps rising (2008, 2020).",
+    "rules": "1h bars, reads ^VIX daily close. Entry: 15:00 bar close after VIX closes >= 5% above its 10-day SMA for 3 straight sessions. Exit: SPY 2-day RSI > 65 at a daily close, or 10 sessions. No stop. EVENT FILTER: no new entry the session before CPI/NFP/FOMC (VIX is pricing the event, not panic: 12-08, 12-09, 12-14 entries blocked); skip entry if a top-10 constituent reports that night; skip mega-supply days (12-08); skip entry if |open gap| > 2x 20-day median; open positions hold through events.",
+    "symbols": [
+      "SPY",
+      "QQQ",
+      "IWM"
+    ],
+    "status": "shelved",
+    "note": "",
+    "grades": {
+      "edge": 3,
+      "evidence": 2,
+      "testability": 3,
+      "asymmetry": 1,
+      "novelty": 3
+    },
+    "rationale": "Plausible fear-premium story. Weakest: evidence (in-sample book and blog tests) and asymmetry (no stop); needs ^VIX bars and overlaps the rsi2/ibs mean-reversion family."
+  }
+]

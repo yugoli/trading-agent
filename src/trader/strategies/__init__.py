@@ -1,9 +1,13 @@
 """Importing this package registers every strategy module in it."""
 
 from trader.strategies import (  # noqa: F401
+    calendar_effects,
     gap_fade,
+    ibs_reversion,
+    late_day_gamma,
     noise_breakout,
     orb,
+    orb_pair,
     rsi2_pullback,
     sma_cross,
     vwap_reversion,

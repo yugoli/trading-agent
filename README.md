@@ -10,6 +10,7 @@ uv run trader list
 uv run trader backtest orb SPY            # Yahoo data, no keys needed
 uv run trader backtest sma_cross SPY --days 700
 uv run trader compare SPY,QQQ,TSLA --days 700 --cost-bps 2   # every strategy x every symbol, ranked by holdout
+uv run trader pair orb_pair TQQQ SQQQ                       # signed strategy on a long/inverse pair, 2 and 5 bps, charts
 uv run pytest --cov
 ```
 
@@ -33,27 +34,41 @@ launchctl bootout gui/$(id -u)/com.trading-agent.paper        # stop and unload
 
 ## Idea workflow
 
-`proposed -> approved -> backtested -> paper -> retired` (or `rejected`), tracked in `ideas.json`.
+```
+graded -> proposed (top 3 of the pool) -> approved -> backtested -> paper -> retired
+       -> shelved  (did not make the cut)      any owner-facing stage -> rejected
+```
+
+Tracked in `ideas.json`. Every idea is graded 0-5 on five criteria; the weighted total is a score out of 100.
+
+| Criterion | Weight | 5 means |
+|---|---|---|
+| edge | 5 | specific mechanism, named loser on the other side, stated break condition |
+| evidence | 5 | independent replication, or author reports failures honestly |
+| testability | 4 | fully mechanical on free 5m-1h bars, long-only, no extra data |
+| asymmetry | 3 | defined invalidation, wins designed to be 2x+ losses |
+| novelty | 3 | a bet uncorrelated with everything tested so far |
+
+`trader ideas promote` proposes at most the top 3 scoring 60+, shelves the rest, and draws two charts in
+`reports/ideas/`: the pool ranking and a scorecard per promoted idea. Fewer than 3 is normal on a thin day.
 
 ```bash
-uv run trader ideas list
+uv run trader ideas list                      # ranked, with scores
+uv run trader ideas add ... --grades "edge=4,evidence=3,testability=5,asymmetry=2,novelty=4" --rationale "..."
+uv run trader ideas promote --date 2026-11-17
 uv run trader ideas set <id> approved
+uv run trader chart orb TSLA                  # equity curve vs buy & hold, holdout shaded
 ```
 
 Three scheduled Claude tasks drive it on weekdays: ideas at 7:00 PT, midday report at 9:30 PT,
-EOD report at 13:10 PT. Only the owner approves ideas; approved ones get ported, backtested and,
+EOD report at 13:10 PT. Only the owner approves ideas; approved ones get ported, backtested, charted and,
 if the verdict is PAPER, deployed.
 
-`touch KILL` blocks new entries (exits still go through). Every decision is logged to `journal.db`.
+## Pair strategies
 
-## Adding a strategy from someone's repo
-
-1. Read the repo's entry/exit rules.
-2. Write one function in `src/trader/strategies/<name>.py`: bars in, target position (0..1) per bar out.
-   Decorate with `@register(name, source=<repo url>, timeframe=...)` and import it in `strategies/__init__.py`.
-3. Add the name to the parametrized tests in `tests/test_strategy.py`. The no-lookahead test catches
-   strategies that peek at future bars, the most common reason a public backtest looks good.
-4. `uv run trader backtest <name> <symbol>`. Judge on the **holdout** row.
+A strategy registered with `signed=True` outputs a target in [-1, 1] computed on the long ETF's bars:
++ holds the long ETF (TQQQ), - holds the inverse ETF (SQQQ), never both. `trader pair` backtests it
+(`pair.py`); `compare` skips it and `deploy` refuses it until the paper runner can trade a pair.
 
 ## PM discipline (ported from the hedge-fund-manager skill)
 
@@ -81,7 +96,8 @@ if the verdict is PAPER, deployed.
 | `verdict.py` | paper/pass gates, same-bet detection |
 | `report.py` | multi-symbol comparison table |
 | `live.py` | Alpaca stream -> strategies -> risk -> paper orders; report data gathering |
-| `ideas.py` | idea queue and status transitions |
+| `ideas.py` | idea queue, grading rubric, top-3 promotion |
+| `charts.py` | PNG charts: idea ranking, scorecards, equity curves |
 | `deploy.py` | which strategy runs on which symbol |
 | `status.py` | midday/EOD report rendering |
 | `journal.py` | SQLite log of decisions and equity |
@@ -90,6 +106,6 @@ if the verdict is PAPER, deployed.
 
 - Long-only, one strategy per symbol, whole-position entries and exits.
 - Stops and targets act on bar closes, not intrabar.
-- Yahoo gives ~59 days of minute bars; Alpaca keys give years.
+- Yahoo gives ~59 days of minute bars; Alpaca keys give years. Both loaders return split- and dividend-adjusted prices.
 - Backtest fills at next bar open with a flat cost per side. Real fills are worse.
 - `live.py` is paper-only by construction and has not been run against a real account yet.

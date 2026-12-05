@@ -39,7 +39,7 @@ def _from_yahoo(symbol: str, timeframe: str, days: int) -> pd.DataFrame:
 
 
 def _from_alpaca(symbol: str, timeframe: str, days: int) -> pd.DataFrame:
-    from alpaca.data.enums import DataFeed
+    from alpaca.data.enums import Adjustment, DataFeed
     from alpaca.data.historical import StockHistoricalDataClient
     from alpaca.data.requests import StockBarsRequest
     from alpaca.data.timeframe import TimeFrame, TimeFrameUnit
@@ -54,6 +54,7 @@ def _from_alpaca(symbol: str, timeframe: str, days: int) -> pd.DataFrame:
         timeframe=frame,
         start=dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=days),
         feed=DataFeed.IEX,
+        adjustment=Adjustment.ALL,  # raw prices turn splits into fake -50% / +400% overnight moves
     )
     raw = client.get_stock_bars(request).df
     if raw.empty:
@@ -72,5 +73,6 @@ def load_bars(symbol: str, timeframe: str, days: int, source: str = "auto") -> p
     loaders = {"alpaca": _from_alpaca, "yahoo": _from_yahoo}
     if source not in loaders:
         raise BarsError(f"unknown source {source!r}; expected one of {sorted(loaders)}")
-    bars = _regular_session(loaders[source](symbol.upper(), timeframe, days))
-    return validate_bars(bars.dropna())
+    bars = validate_bars(_regular_session(loaders[source](symbol.upper(), timeframe, days)).dropna())
+    bars.attrs["symbol"] = symbol.upper()  # event-aware strategies filter by the symbol's own calendar
+    return bars

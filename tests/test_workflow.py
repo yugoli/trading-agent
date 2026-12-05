@@ -1,11 +1,18 @@
 """Tests for the idea queue, deployments list and live status reports."""
 
+from dataclasses import replace
+
+import numpy as np
+import pandas as pd
 import pytest
 
+from trader.charts import equity_chart, ranking_chart, top_ideas_chart
 from trader.deploy import Deployment, DeployError, add_deployment, load_deployments, remove_deployment, save_deployments
-from trader.ideas import Idea, IdeaError, add_idea, load_ideas, save_ideas, set_status
+from trader.ideas import RUBRIC, Idea, IdeaError, add_idea, grade_idea, load_ideas, promote, save_ideas, score, set_status
 from trader.risk import RiskLimits
 from trader.status import AccountStatus, DeploymentStatus, Fill, day_pnl, render_report
+
+GRADES = {"edge": 4, "evidence": 3, "testability": 5, "asymmetry": 2, "novelty": 4}
 
 IDEA = Idea(
     id="2026-11-17-a",
@@ -15,7 +22,14 @@ IDEA = Idea(
     edge="Behavioral: gaps on volume continue.",
     rules="Buy gap-ups over 2% on a break of the first 5m high.",
     symbols=("TSLA", "NVDA"),
+    status="graded",
+    grades=GRADES,
+    rationale="Clear rules, thin evidence.",
 )
+
+
+def _idea(suffix: str, **grades: int) -> Idea:
+    return replace(IDEA, id=f"2026-11-17-{suffix}", source=f"https://example.com/{suffix}", grades={**GRADES, **grades})
 
 
 # --- ideas ------------------------------------------------------------------
@@ -28,22 +42,77 @@ def test_ideas_round_trip(tmp_path):
     assert load_ideas(path) == (IDEA,)
 
 
+def test_load_ideas_accepts_ungraded_legacy_rows(tmp_path):
+    path = tmp_path / "ideas.json"
+    path.write_text(
+        '[{"id": "old", "created": "2026-11-16", "title": "t", "source": "s", "edge": "e", "rules": "r",'
+        ' "symbols": ["SPY"], "status": "proposed", "note": ""}]'
+    )
+    (legacy,) = load_ideas(path)
+    assert legacy.grades == {} and score(legacy.grades) == 0.0
+
+
 def test_add_idea_rejects_duplicates():
     ideas = add_idea((), IDEA)
     with pytest.raises(IdeaError, match="already"):
         add_idea(ideas, IDEA)
-    same_source = Idea(**{**IDEA.__dict__, "id": "other"})
     with pytest.raises(IdeaError, match="source"):
-        add_idea(ideas, same_source)
+        add_idea(ideas, replace(IDEA, id="other"))
 
 
 def test_add_idea_requires_edge():
     with pytest.raises(IdeaError, match="edge"):
-        add_idea((), Idea(**{**IDEA.__dict__, "edge": " "}))
+        add_idea((), replace(IDEA, edge=" "))
+
+
+@pytest.mark.parametrize(
+    "grades",
+    [{}, {**GRADES, "edge": 6}, {**GRADES, "edge": -1}, {k: v for k, v in GRADES.items() if k != "novelty"}, {**GRADES, "vibes": 5}],
+)
+def test_add_idea_requires_complete_valid_grades(grades):
+    with pytest.raises(IdeaError, match="grade"):
+        add_idea((), replace(IDEA, grades=grades))
+
+
+def test_score_is_weighted_percentage():
+    assert score({name: 5 for name in RUBRIC}) == 100.0
+    assert score({name: 0 for name in RUBRIC}) == 0.0
+    # (4*5 + 3*5 + 5*4 + 2*3 + 4*3) / (20 * 5) = 73 / 100
+    assert score(GRADES) == pytest.approx(73.0)
+
+
+def test_promote_takes_top_three_and_shelves_the_rest():
+    pool = ()
+    for suffix, edge in (("a", 5), ("b", 1), ("c", 4), ("d", 3), ("e", 2)):
+        pool = add_idea(pool, _idea(suffix, edge=edge, evidence=4))
+    result = promote(pool)
+    by_status = {status: sorted(i.id[-1] for i in result if i.status == status) for status in ("proposed", "shelved")}
+    assert by_status == {"proposed": ["a", "c", "d"], "shelved": ["b", "e"]}
+    assert all(i.status == "graded" for i in pool)  # input untouched
+
+
+def test_promote_skips_ideas_below_minimum_score():
+    weak = {name: 2 for name in RUBRIC}  # 40/100
+    pool = add_idea(add_idea((), _idea("a")), replace(_idea("b"), grades=weak))
+    result = promote(pool)
+    assert [i.status for i in result] == ["proposed", "shelved"]
+
+
+def test_promote_leaves_decided_ideas_alone():
+    approved = set_status(promote(add_idea((), IDEA)), IDEA.id, "approved")
+    assert promote(approved) == approved
+
+
+def test_grade_idea_regrades_legacy_proposed_into_pool():
+    legacy = replace(IDEA, status="proposed", grades={}, rationale="")
+    regraded = grade_idea((legacy,), legacy.id, GRADES, "second look")
+    assert regraded[0].status == "graded" and regraded[0].grades == GRADES
+    with pytest.raises(IdeaError, match="already graded"):
+        grade_idea(promote(regraded), legacy.id, GRADES, "again")
 
 
 def test_status_flow_and_immutability():
-    ideas = add_idea((), IDEA)
+    ideas = promote(add_idea((), IDEA))
     approved = set_status(ideas, IDEA.id, "approved", "looks testable")
     assert ideas[0].status == "proposed"  # original untouched
     assert approved[0].status == "approved" and approved[0].note == "looks testable"
@@ -51,8 +120,8 @@ def test_status_flow_and_immutability():
     assert done[0].status == "paper"
 
 
-@pytest.mark.parametrize("target", ["paper", "backtested", "retired", "bogus"])
-def test_status_rejects_skipping_approval(target):
+@pytest.mark.parametrize("target", ["approved", "paper", "backtested", "retired", "bogus"])
+def test_status_rejects_skipping_promotion_and_approval(target):
     with pytest.raises(IdeaError):
         set_status(add_idea((), IDEA), IDEA.id, target)
 
@@ -67,6 +136,38 @@ def test_load_ideas_rejects_corrupt_file(tmp_path):
     path.write_text("{not json")
     with pytest.raises(IdeaError, match="read"):
         load_ideas(path)
+
+
+# --- charts -----------------------------------------------------------------
+
+
+def _is_png(path) -> bool:
+    return path.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n" and path.stat().st_size > 5000
+
+
+def test_idea_charts_written(tmp_path):
+    pool = ()
+    for suffix, edge in (("a", 5), ("b", 1), ("c", 4), ("d", 3)):
+        pool = add_idea(pool, _idea(suffix, edge=edge, evidence=4))
+    ranked = promote(pool)
+    ranking, top = tmp_path / "ranking.png", tmp_path / "top.png"
+    ranking_chart(ranked, ranking)
+    top_ideas_chart(ranked, top)
+    assert _is_png(ranking) and _is_png(top)
+
+
+def test_top_chart_needs_promoted_ideas(tmp_path):
+    with pytest.raises(ValueError, match="promoted"):
+        top_ideas_chart(add_idea((), IDEA), tmp_path / "top.png")
+
+
+def test_equity_chart_written(tmp_path):
+    days = pd.date_range("2026-01-01", periods=120, freq="D")
+    strategy = pd.Series(np.linspace(100, 112, 120), index=days)
+    benchmark = pd.Series(np.linspace(100, 105, 120), index=days)
+    out = tmp_path / "equity.png"
+    equity_chart(strategy, benchmark, days[84], "orb on TSLA", out)
+    assert _is_png(out)
 
 
 # --- deployments ------------------------------------------------------------

@@ -3,5 +3,10 @@
     "strategy": "orb",
     "symbol": "TSLA",
     "size": 0.47
+  },
+  {
+    "strategy": "monday_intraday",
+    "symbol": "QQQ",
+    "size": 0.5
   }
 ]

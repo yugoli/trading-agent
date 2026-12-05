@@ -10,6 +10,7 @@ dependencies = [
     "yfinance>=0.2.50",
     "alpaca-py>=0.30",
     "python-dotenv>=1.0",
+    "matplotlib>=3.11.2",
 ]
 
 [project.scripts]
