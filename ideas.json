@@ -90,7 +90,7 @@
       "IWM",
       "DIA"
     ],
-    "status": "backtested",
+    "status": "paper",
     "note": "POOLED PAPER (turn_of_month, 1d, 2500d, @core): 13/14 profitable, 322 HO trades; 2bp meanIS +8.76% meanHO +7.90%; 5bp meanIS +5.37% meanHO +6.40%. Top: DIA (+13.5% PF 2.34 sz 18%), IWM (+17.9% PF 2.24 sz 12%), XLF (+12.7% PF 1.91 sz 14%), XLV (+11.4% PF 2.06 sz 35%), SPY (+5.7% PF 1.44 sz 16%).",
     "grades": {
       "edge": 4,

@@ -8,5 +8,15 @@
     "strategy": "monday_intraday",
     "symbol": "QQQ",
     "size": 0.5
+  },
+  {
+    "strategy": "turn_of_month",
+    "symbol": "DIA",
+    "size": 0.18
+  },
+  {
+    "strategy": "turn_of_month",
+    "symbol": "XLV",
+    "size": 0.18
   }
 ]

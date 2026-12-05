@@ -219,3 +219,14 @@ def test_seconds_until_session_and_close():
     # Close countdown at 16:00 ET is 5 minutes (300s)
     assert seconds_until_session_close(ts("2026-12-03 16:00")) == pytest.approx(300.0)
     assert seconds_until_session_close(ts("2026-12-03 16:10")) == 0.0
+
+
+def test_completed_bars_daily_completes_at_1554():
+    from trader.bars import completed_bars
+
+    # Before 15:54 ET, today's daily bar is still partial and dropped
+    partial = pd.concat([minutes("2026-12-02 09:30", 390), minutes("2026-12-03 09:30", 384)])  # ends 15:53
+    assert len(completed_bars(partial, "1d")) == 1
+    # Once 15:54 arrives, today's daily bar is complete so live orders fill before 16:00 close
+    complete = pd.concat([minutes("2026-12-02 09:30", 390), minutes("2026-12-03 09:30", 385)])  # ends 15:54
+    assert len(completed_bars(complete, "1d")) == 2

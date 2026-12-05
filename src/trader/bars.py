@@ -50,8 +50,9 @@ def completed_bars(one_min: pd.DataFrame, timeframe: str) -> pd.DataFrame:
         .dropna(subset=["Open"])
     )
     if timeframe == "1d":
-        # A regular-session daily bar is complete once the 15:59 minute bar arrives.
-        last_minute_needed = out.index[-1] + pd.Timedelta(hours=15, minutes=59)
+        # Trigger daily strategies at 15:55 ET (once the 15:54 minute bar arrives) so orders
+        # fill during regular market hours instead of after the 16:00 close.
+        last_minute_needed = out.index[-1] + pd.Timedelta(hours=15, minutes=54)
     else:
         last_minute_needed = out.index[-1] + delta - pd.Timedelta("1min")
     if one_min.index[-1] < last_minute_needed:

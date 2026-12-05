@@ -144,7 +144,10 @@ def run_paper(deployments: tuple[Deployment, ...]) -> None:
         if bars.empty or bars.index[-1] == last_bar[symbol]:
             return
         target = float(target_positions(spec, bars).iloc[-1]) * deployment.size
-        closed_at = bars.index[-1] + timeframe_delta(spec.timeframe)
+        if spec.timeframe == "1d":
+            closed_at = bars.index[-1] + pd.Timedelta(hours=15, minutes=55)
+        else:
+            closed_at = bars.index[-1] + timeframe_delta(spec.timeframe)
         bar_age_s = (pd.Timestamp.now(tz=MARKET_TZ) - closed_at).total_seconds()
 
         # Read calls may fail; last_bar is only advanced once they succeed, so the next stream
