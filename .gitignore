@@ -8,5 +8,6 @@ KILL
 .coverage
 .pytest_cache/
 *.html
+!src/trader/dashboard_ui.html
 logs/
 reports/

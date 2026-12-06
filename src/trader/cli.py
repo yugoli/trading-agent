@@ -101,6 +101,13 @@ def _report(args: argparse.Namespace) -> int:
     return 0
 
 
+def _dashboard(args: argparse.Namespace) -> int:
+    from trader.dashboard import run_dashboard
+
+    run_dashboard(pathlib.Path("."), host=args.host, port=args.port)
+    return 0
+
+
 def _pair(args: argparse.Namespace) -> int:
     from trader.charts import equity_chart
     from trader.pair import run_pair_backtest, walk_forward_pair
@@ -268,6 +275,11 @@ def main() -> int:
     rep = sub.add_parser("report", help="status of every deployed strategy")
     rep.add_argument("kind", choices=["midday", "eod"])
     rep.set_defaults(run=_report)
+
+    dash = sub.add_parser("dashboard", help="run the local/VPN web dashboard")
+    dash.add_argument("--host", default="0.0.0.0", help="bind address (default 0.0.0.0 for LAN + VPN)")
+    dash.add_argument("--port", type=int, default=8787, help="HTTP port (default 8787)")
+    dash.set_defaults(run=_dashboard)
 
     dep = sub.add_parser("deploy", help="manage which strategies run on paper")
     dep_sub = dep.add_subparsers(dest="action", required=True)

@@ -22,14 +22,17 @@ uv run trader paper                             # runs every deployment on one d
 uv run trader report midday                     # or eod
 ```
 
-## Always-on runner
+## Always-on runner & dashboard
 
 A user LaunchAgent (`ops/com.trading-agent.paper.plist`, installed in `~/Library/LaunchAgents/`) starts
 `trader paper` at login and restarts it if it exits. Output goes to `logs/paper.log`.
+A second LaunchAgent (`ops/com.trading-agent.dashboard.plist`) serves the local/VPN web cockpit on port `8787`
+(`uv run trader dashboard --host 0.0.0.0 --port 8787`).
 
 ```bash
-launchctl kickstart -k gui/$(id -u)/com.trading-agent.paper   # restart, e.g. after `deploy add`
-launchctl bootout gui/$(id -u)/com.trading-agent.paper        # stop and unload
+launchctl kickstart -k gui/$(id -u)/com.trading-agent.paper       # restart paper runner
+launchctl kickstart -k gui/$(id -u)/com.trading-agent.dashboard   # restart dashboard
+launchctl bootout gui/$(id -u)/com.trading-agent.paper            # stop and unload
 ```
 
 ## Idea workflow
