@@ -75,6 +75,7 @@
 <header>
   <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
     <h1>Trading Agent Cockpit</h1>
+    <span id="phase-pill" class="pill warn">23/5</span>
     <span id="runner-pill" class="pill warn">Loading...</span>
     <span id="broker-pill" class="pill warn">Paper</span>
   </div>
@@ -293,6 +294,11 @@ function renderIdeas() {
 function render(s) {
   STATE = s;
   document.getElementById('updated-at').textContent = 'Updated ' + s.generated_at;
+  const pp = document.getElementById('phase-pill');
+  const phase = (s.market_phase || 'CLOSED').replace(/_/g, ' ');
+  pp.textContent = 'Market: ' + phase;
+  pp.className = 'pill ' + (s.market_phase === 'RTH' ? 'ok' : (['OVERNIGHT','PREMARKET','AFTERHOURS'].includes(s.market_phase) ? 'warn' : 'bad'));
+
   const rp = document.getElementById('runner-pill');
   rp.textContent = s.runner_alive ? (s.market_open ? 'Runner LIVE' : 'Runner SLEEPING') : 'Runner DOWN';
   rp.className = 'pill ' + (s.runner_alive ? (s.market_open ? 'ok' : 'warn') : 'bad');
@@ -338,6 +344,7 @@ function render(s) {
       <div style="font-size:12px;color:var(--muted);margin-top:5px">${esc(d.edge).slice(0, 155)}${d.edge.length > 155 ? '…' : ''}</div>
       <div class="meta-row">
         <span>TF: <strong>${esc(d.timeframe)}</strong></span>
+        <span>Session: <strong>${esc((d.session || 'rth').toUpperCase())}</strong></span>
         <span>Pos: <strong>${fmtUSD(d.position_usd)}</strong></span>
         <span>Bars today: <strong>${d.bars_today}</strong></span>
         <span>Gaps: <strong>${d.gaps_today} (${d.unfilled_today} unfill)</strong></span>

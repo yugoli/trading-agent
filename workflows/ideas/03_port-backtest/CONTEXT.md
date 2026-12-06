@@ -23,7 +23,8 @@ Do NOT load: the whole `src/` tree, `live.py`, past reports.
    - import it in `src/trader/strategies/__init__.py` and add to `INTRADAY` in `tests/test_strategy.py` if it must be flat overnight.
 3. Run `uv run pytest`, which includes the no-lookahead test. Fix the strategy, never the tests.
 4. For each strategy:
-   - Long-only intraday (`5m`/`15m`/`1h`): run `uv run trader compare <idea symbols + @core> --strategy <name> --days 700 --cost-bps 2` and stress-test at `--cost-bps 5`.
+   - Long-only intraday (`5m`/`15m`/`1h`, `session="rth"`): run `uv run trader compare <idea symbols + @core> --strategy <name> --days 700 --cost-bps 2` and stress-test at `--cost-bps 5`.
+   - Extended / `23x5` overnight strategies (`session="23x5"`): register with `session="23x5"` and stress-test at `--cost-bps 10` and `--cost-bps 15` (overnight spreads are wider; live runner automatically uses collared limit orders with `extended_hours=True`).
    - Daily (`1d`): run `uv run trader compare <idea symbols + @core> --strategy <name> --days 2500 --cost-bps 2` and `--cost-bps 5`.
    - Signed pair (`signed=True`): run `uv run trader pair <name> <long_sym> <short_sym> --days 700 --cost-bps 2 5`.
    - Read BOTH single-symbol `PAPER` verdicts and the `POOLED PAPER` basket verdict (for low-frequency event/calendar strategies).

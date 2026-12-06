@@ -61,8 +61,9 @@ def run_comparison(
     split: float,
     cost_bps: float,
     only_strategies: set[str] | None = None,
+    feed: str = "auto",
 ) -> list[Comparison]:
-    bars: dict[tuple[str, str], pd.DataFrame | None] = {}
+    bars: dict[tuple[str, str, str], pd.DataFrame | None] = {}
     rows = []
     for spec in REGISTRY.values():
         if spec.signed:  # pair strategies need two symbols; see `trader pair`
@@ -70,10 +71,10 @@ def run_comparison(
         if only_strategies is not None and spec.name not in only_strategies:
             continue
         for symbol in symbols:
-            key = (symbol, spec.timeframe)
+            key = (symbol, spec.timeframe, spec.session)
             if key not in bars:
                 try:
-                    bars[key] = load_bars(symbol, spec.timeframe, days, source)
+                    bars[key] = load_bars(symbol, spec.timeframe, days, source, session=spec.session, feed=feed)
                 except BarsError:
                     bars[key] = None
             frame = bars[key]

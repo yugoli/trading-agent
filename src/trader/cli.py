@@ -64,9 +64,10 @@ def _print_results(symbol: str, results: dict[str, BacktestResult]) -> None:
 def _backtest(args: argparse.Namespace) -> int:
     spec = REGISTRY[args.strategy]
     timeframe = args.tf or spec.timeframe
-    bars = load_bars(args.symbol, timeframe, args.days, args.source)
+    session = args.session or spec.session
+    bars = load_bars(args.symbol, timeframe, args.days, args.source, session=session, feed=args.feed)
     in_sample, holdout = walk_forward(spec, bars, args.split, cash=args.cash, cost_bps=args.cost_bps)
-    print(f"{spec.name} on {timeframe} bars, {args.cost_bps} bps/side, source: {spec.source}")
+    print(f"{spec.name} on {timeframe} bars [{session}], {args.cost_bps} bps/side, source: {spec.source}")
     _print_results(args.symbol.upper(), {"in-sample": in_sample, "holdout": holdout})
     return 0
 
@@ -77,13 +78,16 @@ def _compare(args: argparse.Namespace) -> int:
     symbols = resolve_symbols(args.symbols)
     only = {s.strip() for s in args.strategy.split(",") if s.strip()} if args.strategy else None
     print(f"{args.days} days, {args.cost_bps} bps/side, holdout = last {100 - args.split * 100:.0f}% of history ({len(symbols)} symbols)")
-    print_comparison(run_comparison(symbols, args.days, args.source, args.split, args.cost_bps, only_strategies=only), args.risk)
+    print_comparison(
+        run_comparison(symbols, args.days, args.source, args.split, args.cost_bps, only_strategies=only, feed=args.feed),
+        args.risk,
+    )
     return 0
 
 
 def _list(_: argparse.Namespace) -> int:
     for spec in REGISTRY.values():
-        print(f"{spec.name:<16}{spec.timeframe:<5}{spec.source}\n    edge: {spec.edge}")
+        print(f"{spec.name:<16}{spec.timeframe:<5}{spec.session:<9}{spec.source}\n    edge: {spec.edge}")
     return 0
 
 
@@ -253,6 +257,8 @@ def main() -> int:
     bt.add_argument("strategy", choices=sorted(REGISTRY))
     bt.add_argument("symbol")
     bt.add_argument("--tf", help="bar size; defaults to the strategy's own")
+    bt.add_argument("--session", choices=["rth", "extended", "23x5"], help="trading session filter")
+    bt.add_argument("--feed", default="auto", choices=["auto", "iex", "sip", "delayed_sip", "overnight", "boats"])
     bt.add_argument("--days", type=int, default=59)
     bt.add_argument("--source", default="auto", choices=["auto", "alpaca", "yahoo"])
     bt.add_argument("--split", type=float, default=0.7)
@@ -265,6 +271,7 @@ def main() -> int:
     cmp.add_argument("--strategy", default="", help="optional comma-separated strategy names to filter")
     cmp.add_argument("--days", type=int, default=365)
     cmp.add_argument("--source", default="auto", choices=["auto", "alpaca", "yahoo"])
+    cmp.add_argument("--feed", default="auto", choices=["auto", "iex", "sip", "delayed_sip", "overnight", "boats"])
     cmp.add_argument("--split", type=float, default=0.7)
     cmp.add_argument("--cost-bps", type=float, default=DEFAULT_COST_BPS)
     cmp.add_argument("--risk", type=float, default=0.01, help="fraction of equity risked per trade, for sizing")

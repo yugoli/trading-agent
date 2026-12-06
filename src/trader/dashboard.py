@@ -33,7 +33,7 @@ from trader.deploy import (
     save_deployments,
 )
 from trader.ideas import IDEAS_FILE, IdeaError, load_ideas, ranked, save_ideas, score, set_status
-from trader.live import seconds_until_session
+from trader.sessions import seconds_until_active, session_phase
 from trader.strategy import REGISTRY
 
 UI_FILE = Path(__file__).with_name("dashboard_ui.html")
@@ -300,7 +300,10 @@ def build_snapshot(root: Path, *, fetch_broker: bool = True) -> dict[str, Any]:
     today_local = dt.date.today().isoformat()
     today_utc = dt.datetime.now(dt.timezone.utc).date().isoformat()
 
-    wait_s = seconds_until_session(now_et)
+    deployments = load_deployments(root / DEPLOYMENTS_FILE)
+    deployed_sessions = {REGISTRY[d.strategy].session for d in deployments if d.strategy in REGISTRY} or {"rth"}
+    market_phase = session_phase(now_et)
+    wait_s = seconds_until_active(now_et, deployed_sessions)
     market_open = wait_s == 0.0
     pid = _runner_pid()
     kill_switch = (root / "KILL").exists()
@@ -315,7 +318,6 @@ def build_snapshot(root: Path, *, fetch_broker: bool = True) -> dict[str, Any]:
     day_pnl_usd = broker["day_pnl_usd"] if broker else 0.0
 
     max_pos_cap = float(os.getenv("MAX_POSITION_USD", "1000"))
-    deployments = load_deployments(root / DEPLOYMENTS_FILE)
     deployed_capital = sum(d.size * max_pos_cap for d in deployments)
     net_pnl_on_deployed_pct = (100.0 * net_pnl / deployed_capital) if deployed_capital > 0 else 0.0
 
@@ -338,6 +340,7 @@ def build_snapshot(root: Path, *, fetch_broker: bool = True) -> dict[str, Any]:
                 "size": d.size,
                 "allocation_usd": round(d.size * max_pos_cap, 2),
                 "timeframe": spec.timeframe if spec else "?",
+                "session": spec.session if spec else "rth",
                 "edge": spec.edge if spec else "",
                 "position_usd": round(pos["market_value"], 2),
                 "unrealized_pl": round(pos["unrealized_pl"], 2),
@@ -380,14 +383,15 @@ def build_snapshot(root: Path, *, fetch_broker: bool = True) -> dict[str, Any]:
     elif pid is None:
         headline = "Paper runner is DOWN — restart it from Health panel."
     elif market_open:
-        headline = f"Market OPEN · {len(dep_rows)} strategies active · {log_health['errors_today']} errors today."
+        headline = f"Session {market_phase} · {len(dep_rows)} strategies active · {log_health['errors_today']} errors today."
     else:
         hrs = wait_s / 3600.0
-        headline = f"Market CLOSED · Runner healthy & sleeping ({hrs:.1f}h until next session) · {len(dep_rows)} strategies armed."
+        headline = f"Market {market_phase} · Runner healthy & sleeping ({hrs:.1f}h until next active session) · {len(dep_rows)} strategies armed."
 
     return {
         "generated_at": dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "headline": headline,
+        "market_phase": market_phase,
         "market_open": market_open,
         "sleep_hours": round(wait_s / 3600.0, 2),
         "runner_alive": pid is not None,

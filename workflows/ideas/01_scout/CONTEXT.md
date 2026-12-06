@@ -12,7 +12,7 @@ Do NOT load: the source code, past `reports/`, `ideas.json` directly (use the CL
 
 ## Process
 1. Run `uv run trader ideas list` and `uv run trader list`. Never re-add one of those or a trivial variant.
-2. Search for rule-based strategies: `gh search repos` / `gh search code`, papers (SSRN/arXiv), and TradingView Pine script search tools if available. Deliberately spread across families: intraday momentum, intraday mean reversion, daily (`1d`) swing/mean-reversion, calendar/macro/earnings events, and long/inverse ETF pairs. Find 12 or more that qualify.
+2. Search for rule-based strategies: `gh search repos` / `gh search code`, papers (SSRN/arXiv), and TradingView Pine script search tools if available. Deliberately spread across families: intraday momentum, intraday mean reversion, daily (`1d`) swing/mean-reversion, calendar/macro/earnings events, long/inverse ETF pairs, and **23/5 overnight strategies** (US equities run 23/5 starting Dec 6, 2026: Overnight 21:00-04:00 ET, Pre-Market 04:00-09:30, RTH 09:30-16:00, After-Hours 16:00-20:00, Maintenance 20:00-21:00 ET — e.g. thin-liquidity overnight overreaction mean-reversion into RTH open, post-maintenance 21:00 ET reopen flow, Asia/Europe session drift). Find 12 or more that qualify.
 3. Pull the event calendar for the next ~10 trading days, per `_shared/event-filter.md`.
 4. Write `reports/ideas/<date>/candidates.md`:
    - `## Event calendar`: one line per date, what it is, which symbols it affects.

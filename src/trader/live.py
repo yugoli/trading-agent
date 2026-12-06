@@ -21,14 +21,14 @@ import pandas as pd
 from requests import RequestException
 
 from trader.bars import COLUMNS, MARKET_TZ, completed_bars, timeframe_delta
-from trader.data import SESSION_END, SESSION_START, load_bars
+from trader.data import SESSION_END, SESSION_START, _resolve_alpaca_feed, load_bars
 from trader.deploy import Deployment
 from trader.feed import ingest
 from trader.journal import Journal
 from trader.net import harden
 from trader.risk import OrderIntent, RiskLimits, RiskState, check, plan_order
+from trader.sessions import in_session, is_rth, seconds_until_active, seconds_until_pause, session_phase
 from trader.status import AccountStatus, DeploymentStatus, Fill, day_pnl, render_report
-from trader.strategies._calendar import is_trading_day, next_trading_day
 from trader.strategy import REGISTRY, target_positions
 
 log = logging.getLogger("trader.live")
@@ -39,34 +39,45 @@ SEED_DAYS = 5
 BACKFILL_DAYS = 1  # a gap is always inside today's session
 # A connected socket that delivers no bars for this long is treated as dead and reopened.
 STREAM_DATA_TIMEOUT_S = 300.0
-STREAM_OPEN_BUFFER_MIN = 5  # connect 5 minutes before 09:30 ET
-STREAM_CLOSE_BUFFER_MIN = 5  # disconnect 5 minutes after 16:00 ET
+STREAM_OPEN_BUFFER_MIN = 5  # connect 5 minutes before session open
+STREAM_CLOSE_BUFFER_MIN = 5  # disconnect 5 minutes after session close
+EXTENDED_LIMIT_COLLAR_BPS = 30.0  # +/-0.30% protective limit collar for extended/overnight fills
 
 
 def seconds_until_session(now: pd.Timestamp) -> float:
-    """Return 0.0 during the active stream window (09:25-16:05 ET on trading days),
-    otherwise seconds until the next window opens."""
-    local = now.tz_convert(MARKET_TZ)
-    day = local.normalize()
-    open_at = day + pd.Timedelta(hours=SESSION_START.hour, minutes=SESSION_START.minute - STREAM_OPEN_BUFFER_MIN)
-    close_at = day + pd.Timedelta(hours=SESSION_END.hour, minutes=SESSION_END.minute + STREAM_CLOSE_BUFFER_MIN)
-    if is_trading_day(day) and open_at <= local < close_at:
-        return 0.0
-    if is_trading_day(day) and local < open_at:
-        target = open_at
-    else:
-        nxt = next_trading_day(day).tz_localize(MARKET_TZ)
-        target = nxt + pd.Timedelta(hours=SESSION_START.hour, minutes=SESSION_START.minute - STREAM_OPEN_BUFFER_MIN)
-    return max(0.0, (target - local).total_seconds())
+    """Return 0.0 during the active RTH stream window (09:25-16:05 ET on trading days),
+    otherwise seconds until the next RTH window opens."""
+    return seconds_until_active(now, ("rth",), buffer_min=STREAM_OPEN_BUFFER_MIN)
 
 
 def seconds_until_session_close(now: pd.Timestamp) -> float:
-    """Seconds remaining until today's 16:05 ET stream cutoff (0.0 if already past)."""
-    local = now.tz_convert(MARKET_TZ)
-    close_at = local.normalize() + pd.Timedelta(
-        hours=SESSION_END.hour, minutes=SESSION_END.minute + STREAM_CLOSE_BUFFER_MIN
-    )
-    return max(0.0, (close_at - local).total_seconds())
+    """Seconds remaining until today's 16:05 ET RTH stream cutoff (0.0 if already past)."""
+    return seconds_until_pause(now, ("rth",), buffer_min=STREAM_CLOSE_BUFFER_MIN)
+
+
+def build_extended_limit_params(
+    side: str,
+    notional_usd: float,
+    ref_price: float,
+    position_qty: float = 0.0,
+    collar_bps: float = EXTENDED_LIMIT_COLLAR_BPS,
+) -> tuple[float, float]:
+    """Compute (qty, limit_price) for an extended-hours or 23/5 overnight limit order.
+
+    Alpaca forbids market orders outside RTH and requires limit orders (whole-share qty on
+    overnight/extended venues). A tight collar prevents paying thin-book spikes.
+    """
+    if ref_price <= 0:
+        raise ValueError(f"ref_price must be positive, got {ref_price}")
+    mult = 1.0 + collar_bps / 10_000.0 if side == "buy" else 1.0 - collar_bps / 10_000.0
+    limit_price = round(ref_price * mult, 2)
+    if side == "sell":
+        qty = float(int(position_qty)) if position_qty >= 1.0 else round(position_qty, 4)
+    else:
+        qty = float(int(notional_usd // ref_price))
+    if qty <= 0:
+        raise ValueError(f"order notional ${notional_usd:.2f} too small for 1 whole share at ${ref_price:.2f}")
+    return qty, limit_price
 
 
 def limits_from_env() -> RiskLimits:
@@ -105,9 +116,38 @@ def _open_position(client, symbol: str):
         return None
 
 
-def _submit(client, intent: OrderIntent) -> str:
+def _is_overnight_tradable(client, symbol: str) -> bool:
+    """Check Alpaca Assets API `overnight_tradable` flag before submitting overnight orders."""
+    try:
+        asset = client.get_asset(symbol)
+        return bool(getattr(asset, "overnight_tradable", False))
+    except Exception as error:
+        log.warning("could not check overnight_tradable for %s: %r", symbol, error)
+        return False
+
+
+def _submit(
+    client,
+    intent: OrderIntent,
+    *,
+    extended: bool = False,
+    ref_price: float = 0.0,
+    position_qty: float = 0.0,
+) -> str:
     from alpaca.trading.enums import OrderSide, TimeInForce
-    from alpaca.trading.requests import MarketOrderRequest
+    from alpaca.trading.requests import LimitOrderRequest, MarketOrderRequest
+
+    if extended:
+        qty, limit_price = build_extended_limit_params(intent.side, intent.notional_usd, ref_price, position_qty)
+        request = LimitOrderRequest(
+            symbol=intent.symbol,
+            qty=qty,
+            limit_price=limit_price,
+            side=OrderSide.BUY if intent.side == "buy" else OrderSide.SELL,
+            time_in_force=TimeInForce.DAY,
+            extended_hours=True,
+        )
+        return str(client.submit_order(order_data=request).id)
 
     if intent.side == "sell":
         return str(client.close_position(intent.symbol).id)
@@ -131,10 +171,20 @@ def run_paper(deployments: tuple[Deployment, ...]) -> None:
     journal = Journal()
 
     by_symbol = {d.symbol: d for d in deployments}
-    minutes = {d.symbol: load_bars(d.symbol, "1m", SEED_DAYS, "alpaca") for d in deployments}
+    deployed_sessions = {REGISTRY[d.strategy].session for d in deployments}
+    stream_session = "23x5" if "23x5" in deployed_sessions else ("extended" if "extended" in deployed_sessions else "rth")
+    stream_feed = _resolve_alpaca_feed("auto", stream_session)
+    minutes = {
+        d.symbol: load_bars(d.symbol, "1m", SEED_DAYS, "alpaca", session=REGISTRY[d.strategy].session)
+        for d in deployments
+    }
     last_bar: dict[str, pd.Timestamp | None] = {d.symbol: None for d in deployments}
     for d in deployments:
-        log.info("deployed %s on %s at %.0f%% size, %d seed bars (PAPER)", d.strategy, d.symbol, d.size * 100, len(minutes[d.symbol]))
+        spec = REGISTRY[d.strategy]
+        log.info(
+            "deployed %s on %s [%s] at %.0f%% size, %d seed bars (PAPER)",
+            d.strategy, d.symbol, spec.session, d.size * 100, len(minutes[d.symbol]),
+        )
 
     def step(deployment: Deployment) -> None:
         spec = REGISTRY[deployment.strategy]
@@ -162,13 +212,21 @@ def run_paper(deployments: tuple[Deployment, ...]) -> None:
             last_bar[symbol] = bars.index[-1]
             journal.record(symbol, spec.name, target, None, None, None)
             return
-        # Never send a regular DAY buy order after the 16:00 ET close (e.g., calendar strategies
+        # Never send a regular RTH DAY buy order after the 16:00 ET close (e.g., calendar strategies
         # that signal on the 15:55 closing bar); the strategy re-signals on the next session open.
-        if intent.side == "buy" and closed_at.time() >= SESSION_END:
+        if spec.session == "rth" and intent.side == "buy" and closed_at.time() >= SESSION_END:
             last_bar[symbol] = bars.index[-1]
             journal.record(symbol, spec.name, target, None, None, None)
             log.info("%s deferred post-close buy on %s until next session open", spec.name, symbol)
             return
+        now_et = pd.Timestamp.now(tz=MARKET_TZ)
+        use_extended = spec.session != "rth" and not is_rth(now_et)
+        if use_extended and session_phase(now_et) == "OVERNIGHT" and intent.side == "buy":
+            if not _is_overnight_tradable(client, symbol):
+                last_bar[symbol] = bars.index[-1]
+                journal.record(symbol, spec.name, target, intent, check(intent, RiskState(0, 0, position_usd, True), limits), None)
+                log.warning("%s skipped overnight buy on %s (asset not overnight_tradable)", spec.name, symbol)
+                return
         risk_state = RiskState(
             day_pnl_usd=equity - float(account.last_equity),
             orders_today=journal.orders_today(),
@@ -180,7 +238,13 @@ def run_paper(deployments: tuple[Deployment, ...]) -> None:
         # Marked before submitting: a failed submit may still have reached the broker, and
         # retrying it on the next bar could double the order.
         last_bar[symbol] = bars.index[-1]
-        order_id = _submit(client, intent) if decision.allowed else None
+        ref_price = float(bars["Close"].iloc[-1])
+        pos_qty = float(held.qty) if held else 0.0
+        order_id = (
+            _submit(client, intent, extended=use_extended, ref_price=ref_price, position_qty=pos_qty)
+            if decision.allowed
+            else None
+        )
         journal.record(symbol, spec.name, target, intent, decision, order_id)
         log.info(
             "%s %s %s $%.2f -> %s (%s)", spec.name, intent.side, symbol, intent.notional_usd,
@@ -191,8 +255,12 @@ def run_paper(deployments: tuple[Deployment, ...]) -> None:
         """Runs on the single worker thread, so all runner state is touched by one thread only."""
         if row.index[0] <= minutes[symbol].index[-1]:
             return
+        dep_session = REGISTRY[by_symbol[symbol].strategy].session
         minutes[symbol], gap = ingest(
-            symbol, minutes[symbol], row, lambda: load_bars(symbol, "1m", BACKFILL_DAYS, "alpaca")
+            symbol,
+            minutes[symbol],
+            row,
+            lambda: load_bars(symbol, "1m", BACKFILL_DAYS, "alpaca", session=dep_session),
         )
         if gap is not None:
             if gap.likely_iex_empty:
@@ -211,7 +279,10 @@ def run_paper(deployments: tuple[Deployment, ...]) -> None:
     async def on_bar(bar) -> None:
         symbol = bar.symbol
         ts = pd.Timestamp(bar.timestamp).tz_convert(MARKET_TZ)
-        if symbol not in by_symbol or not SESSION_START <= ts.time() < SESSION_END:
+        if symbol not in by_symbol:
+            return
+        dep_session = REGISTRY[by_symbol[symbol].strategy].session
+        if not in_session(ts, dep_session):
             return
         row = pd.DataFrame([[bar.open, bar.high, bar.low, bar.close, bar.volume]], columns=list(COLUMNS), index=[ts])
         try:
@@ -221,17 +292,20 @@ def run_paper(deployments: tuple[Deployment, ...]) -> None:
 
     try:
         while True:
-            wait_s = seconds_until_session(pd.Timestamp.now(tz=MARKET_TZ))
+            wait_s = seconds_until_active(pd.Timestamp.now(tz=MARKET_TZ), deployed_sessions, STREAM_OPEN_BUFFER_MIN)
             if wait_s > 0:
-                log.info("market closed; sleeping %.0f minutes until next session", wait_s / 60.0)
+                log.info("market closed (%s); sleeping %.0f minutes until next session", stream_session, wait_s / 60.0)
                 time.sleep(wait_s)
                 # Refresh recent bars right before the new session opens.
-                minutes.update({d.symbol: load_bars(d.symbol, "1m", SEED_DAYS, "alpaca") for d in deployments})
+                minutes.update({
+                    d.symbol: load_bars(d.symbol, "1m", SEED_DAYS, "alpaca", session=REGISTRY[d.strategy].session)
+                    for d in deployments
+                })
                 last_bar.update({d.symbol: None for d in deployments})
 
-            stream = StockDataStream(key, secret, feed=DataFeed.IEX, data_timeout=STREAM_DATA_TIMEOUT_S)
+            stream = StockDataStream(key, secret, feed=stream_feed, data_timeout=STREAM_DATA_TIMEOUT_S)
             stream.subscribe_bars(on_bar, *by_symbol)
-            close_in_s = seconds_until_session_close(pd.Timestamp.now(tz=MARKET_TZ))
+            close_in_s = seconds_until_pause(pd.Timestamp.now(tz=MARKET_TZ), deployed_sessions, STREAM_CLOSE_BUFFER_MIN)
             stop_timer = threading.Timer(close_in_s, stream.stop)
             stop_timer.daemon = True
             stop_timer.start()

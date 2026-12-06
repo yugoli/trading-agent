@@ -14,4 +14,4 @@ Grade each idea on its own merits before comparing them. Never nudge grades to c
 
 ## What qualifies as a candidate at all
 
-US stocks or ETFs; minute-to-daily (`1m`, `5m`, `15m`, `30m`, `1h`, `1d`) bars; explicit mechanical entry and exit rules; expressible as long-only `0..1` or signed long/inverse ETF pair `-1..1` after each completed bar; no options, futures, crypto, order-book or paid data.
+US stocks or ETFs; minute-to-daily (`1m`, `5m`, `15m`, `30m`, `1h`, `1d`) bars; regular (`rth`: 9:30-16:00 ET), extended (`4:00-20:00 ET`), or `23x5` overnight sessions (21:00-20:00 ET, daily maintenance pause 20:00-21:00 ET); explicit mechanical entry and exit rules; expressible as long-only `0..1` or signed long/inverse ETF pair `-1..1` after each completed bar; no options, futures, crypto, order-book or paid data. Overnight `23x5` candidates must survive 10-15 bps/side cost stress tests (limit orders only outside RTH).
