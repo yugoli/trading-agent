@@ -120,7 +120,8 @@ def _read_log_health(root: Path, today_local: str) -> dict[str, Any]:
 
 def _task_heartbeats(root: Path) -> list[dict[str, Any]]:
     tasks = [
-        ("Daily Research (7:00 AM PT)", "task-trading-ideas-daily.log"),
+        ("AM Research — Intraday/23x5 (7:00 AM PT)", "task-trading-ideas-daily.log"),
+        ("PM Research — Swing/Event (6:30 PM PT)", "task-trading-ideas-evening.log"),
         ("Midday Report (9:30 AM PT)", "task-trading-midday-report.log"),
         ("EOD Report (1:10 PM PT)", "task-trading-eod-report.log"),
     ]

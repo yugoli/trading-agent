@@ -164,8 +164,8 @@
       "ADBE",
       "LULU"
     ],
-    "status": "proposed",
-    "note": "",
+    "status": "rejected",
+    "note": "PASS (pre_earnings_runup, 1d, 1500d, 15 stocks): strong IS (+14.94%) failed HO (-0.96%, 6/15 prof, 60 HO tr).",
     "grades": {
       "edge": 3,
       "evidence": 4,
@@ -190,8 +190,8 @@
       "MU",
       "LULU"
     ],
-    "status": "proposed",
-    "note": "",
+    "status": "rejected",
+    "note": "PASS (earnings_pead, 5m, 700d, 15 stocks): only 3 pooled HO trades across 15 stocks (too sparse).",
     "grades": {
       "edge": 4,
       "evidence": 5,
@@ -286,8 +286,8 @@
       "IEI",
       "GOVT"
     ],
-    "status": "proposed",
-    "note": "",
+    "status": "rejected",
+    "note": "PASS (treasury_auction_rebound, 1d, 3200d, exact auction_date): 2bp pooled meanIS -6.29% meanHO -0.21% (67 HO tr, 1/4 prof); 5bp 0/4 prof (-1.19%).",
     "grades": {
       "edge": 5,
       "evidence": 4,
@@ -453,8 +453,8 @@
       "PEP",
       "PFE"
     ],
-    "status": "proposed",
-    "note": "",
+    "status": "rejected",
+    "note": "PASS (dividend_month_premium, 1d, 3200d): strong IS (+14.47%) collapsed in HO (-8.30%, 2/6 prof, 32 HO tr).",
     "grades": {
       "edge": 4,
       "evidence": 4,

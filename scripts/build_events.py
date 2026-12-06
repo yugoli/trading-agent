@@ -59,6 +59,16 @@ TOP_HOLDINGS = {
     "DIA": ["GS", "CAT", "MSFT", "HD", "SHW", "V", "AXP", "AMGN", "MCD", "JPM"],
     "XLK": ["NVDA", "AAPL", "MSFT", "AVGO", "ORCL", "PLTR", "AMD", "CSCO", "IBM", "CRM"],
 }
+# Extra single-stock watchlists for earnings and dividend-month strategies.
+SINGLE_STOCK_EARNINGS = ["AVGO", "ORCL", "COST", "ADBE", "MU", "LULU", "MO", "VZ", "T", "ABBV", "PEP", "PFE"]
+DIVIDEND_STOCKS = ["MO", "VZ", "T", "ABBV", "PEP", "PFE"]
+# Treasury tenor -> bond ETFs affected (Lou, Yan & Zhang 2013)
+AUCTION_TENOR_ETFS = {
+    "3-Year": "IEI|GOVT",
+    "10-Year": "IEF|GOVT",
+    "30-Year": "TLT|GOVT",
+}
+
 # (date, ETFs affected, label). Pricing day and first trading day both listed. Dates as reported in the press.
 SUPPLY = [
     ("2026-11-18", "SPY|QQQ|XLK", "ANT IPO prices (~$60B)"),
@@ -73,20 +83,87 @@ def _earnings_rows() -> list[dict[str, str]]:
     for etf, names in TOP_HOLDINGS.items():
         for name in names:
             owners.setdefault(name, set()).add(etf)
+            owners[name].add(name)  # also tag the stock itself for single-stock earnings strategies
+    for name in SINGLE_STOCK_EARNINGS:
+        owners.setdefault(name, set()).add(name)
+
     rows = []
-    for ticker, etfs in sorted(owners.items()):
+    for ticker, affects_set in sorted(owners.items()):
         try:
-            dates = yf.Ticker(ticker).get_earnings_dates(limit=16)
+            dates = yf.Ticker(ticker).get_earnings_dates(limit=24)
         except Exception as error:  # network or Yahoo schema change: fail the build, never write a partial file
             raise SystemExit(f"earnings dates for {ticker} failed: {error}") from error
         if dates is None or dates.empty:
-            raise SystemExit(f"no earnings dates returned for {ticker}")
+            continue
         for stamp in dates.index:
             local = pd.Timestamp(stamp).tz_convert("America/New_York")
-            if local.year < 2024:
+            if local.year < 2022:
                 continue
             kind = "earnings_bmo" if local.hour < 12 else "earnings_amc"
-            rows.append({"date": local.date().isoformat(), "kind": kind, "affects": "|".join(sorted(etfs)), "label": f"{ticker} earnings"})
+            rows.append({
+                "date": local.date().isoformat(),
+                "kind": kind,
+                "affects": "|".join(sorted(affects_set)),
+                "label": f"{ticker} earnings",
+            })
+    return rows
+
+
+def _dividend_rows() -> list[dict[str, str]]:
+    import yfinance as yf
+
+    rows = []
+    for ticker in DIVIDEND_STOCKS:
+        try:
+            divs = yf.Ticker(ticker).dividends
+        except Exception as error:
+            raise SystemExit(f"dividends for {ticker} failed: {error}") from error
+        if divs is None or divs.empty:
+            continue
+        for stamp in divs.index:
+            local = pd.Timestamp(stamp)
+            if local.year < 2016:
+                continue
+            rows.append({
+                "date": local.date().isoformat(),
+                "kind": "ex_dividend",
+                "affects": ticker,
+                "label": f"{ticker} ex-dividend",
+            })
+    return rows
+
+
+def _treasury_auction_rows() -> list[dict[str, str]]:
+    """Fetch 3y, 10y, and 30y US Treasury note/bond auction dates (new issues + reopenings) since 2016."""
+    import requests
+
+    url = (
+        "https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v1/accounting/od/auctions_query"
+        "?filter=auction_date:gte:2016-01-01,security_type:in:(Note,Bond)"
+        "&fields=auction_date,security_term,original_security_term,security_type"
+        "&page[size]=5000"
+    )
+    resp = requests.get(url, timeout=20)
+    resp.raise_for_status()
+    rows = []
+    seen: set[tuple[str, str]] = set()
+    for item in resp.json().get("data", []):
+        orig = item.get("original_security_term")
+        term = orig if orig and orig != "null" else item.get("security_term", "")
+        affects = AUCTION_TENOR_ETFS.get(term)
+        day = item.get("auction_date", "")
+        if not affects or not day or day == "null":
+            continue
+        key = (day, term)
+        if key in seen:
+            continue
+        seen.add(key)
+        rows.append({
+            "date": day,
+            "kind": "treasury_auction",
+            "affects": affects,
+            "label": f"{term} Treasury auction",
+        })
     return rows
 
 
@@ -99,6 +176,8 @@ def build() -> list[dict[str, str]]:
         rows += [{"date": d, "kind": kind, "affects": "*", "label": label} for d in days]
     rows += [{"date": d, "kind": "supply", "affects": etfs, "label": label} for d, etfs, label in SUPPLY]
     rows += _earnings_rows()
+    rows += _dividend_rows()
+    rows += _treasury_auction_rows()
     return sorted(rows, key=lambda r: (r["date"], r["kind"], r["label"]))
 
 

@@ -19,7 +19,10 @@ from pathlib import Path
 import pandas as pd
 
 EVENTS_FILE = Path(__file__).resolve().parents[2] / "data" / "events.csv"
-KINDS = frozenset({"fomc", "cpi", "nfp", "pce", "earnings_amc", "earnings_bmo", "supply", "holiday", "halfday"})
+KINDS = frozenset({
+    "fomc", "cpi", "nfp", "pce", "earnings_amc", "earnings_bmo",
+    "supply", "holiday", "halfday", "treasury_auction", "ex_dividend",
+})
 
 
 class EventsError(ValueError):
