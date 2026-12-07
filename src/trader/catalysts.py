@@ -180,6 +180,76 @@ class Catalyst:
 
 
 @dataclass(frozen=True)
+class CatalystAction:
+    target: float  # desired position fraction (0.0 or catalyst.size)
+    next_status: str | None = None  # status transition to persist after order (or immediately if no order)
+    reason: str = ""
+
+
+def _today_rth_bars(bars: "Any", today: dt.date) -> "Any":
+    """Slice today's RTH (09:30-16:00 ET) bars from an ET-localized OHLCV DataFrame."""
+    local = bars[bars.index.date == today]
+    if local.empty:
+        return local
+    times = local.index.time
+    return local[(times >= dt.time(9, 30)) & (times < dt.time(16, 0))]
+
+
+def evaluate_catalyst(
+    catalyst: Catalyst,
+    bars_15m: "Any",
+    *,
+    now_et: "Any",
+    position_qty: float,
+    avg_entry_price: float = 0.0,
+    last_price: float = 0.0,
+) -> CatalystAction:
+    """Pure, deterministic Track B signal + stop/target/expiry evaluator.
+
+    - For `approved` catalysts: enters (target = catalyst.size) during RTH 09:45-15:45 ET once
+      a completed 15m bar closes above BOTH today's opening-range high (09:30-09:45) and session VWAP.
+    - For `active` catalysts: exits flat (target = 0.0) on hard stop (-stop_pct%), take-profit
+      (+target_pct%), or expiry (after expires date, or >= 15:45 ET on expires date).
+    """
+    today = now_et.date()
+    expires = dt.date.fromisoformat(catalyst.expires)
+    now_t = now_et.time()
+
+    if catalyst.status == "active":
+        if position_qty <= 0:
+            return CatalystAction(0.0, "closed", "position closed externally")
+        px = last_price if last_price > 0 else (float(bars_15m["Close"].iloc[-1]) if not bars_15m.empty else 0.0)
+        pnl_pct = ((px / avg_entry_price) - 1.0) * 100.0 if (avg_entry_price > 0 and px > 0) else 0.0
+        if avg_entry_price > 0 and pnl_pct <= -catalyst.stop_pct:
+            return CatalystAction(0.0, "closed", f"stop hit ({pnl_pct:+.2f}% <= -{catalyst.stop_pct:g}%)")
+        if avg_entry_price > 0 and pnl_pct >= catalyst.target_pct:
+            return CatalystAction(0.0, "closed", f"target hit ({pnl_pct:+.2f}% >= +{catalyst.target_pct:g}%)")
+        if today > expires or (today == expires and now_t >= dt.time(15, 45)):
+            return CatalystAction(0.0, "expired", f"expiry exit ({pnl_pct:+.2f}%)")
+        return CatalystAction(catalyst.size, None, f"hold ({pnl_pct:+.2f}%)")
+
+    if catalyst.status == "approved":
+        if today > expires or (today == expires and now_t >= dt.time(15, 45)):
+            return CatalystAction(0.0, "expired", "expired before entry")
+        if position_qty > 0:
+            return CatalystAction(catalyst.size, "active", "position already open")
+        if not (dt.time(9, 45) <= now_t < dt.time(15, 45)):
+            return CatalystAction(0.0, None, "outside RTH entry window")
+        day_bars = _today_rth_bars(bars_15m, today)
+        if len(day_bars) < 2:
+            return CatalystAction(0.0, None, "waiting for opening range + confirmation bar")
+        orh = float(day_bars["High"].iloc[0])
+        vol = day_bars["Volume"].clip(lower=0.0)
+        vwap = float((day_bars["Close"] * vol).sum() / vol.sum()) if float(vol.sum()) > 0 else float(day_bars["Close"].mean())
+        close = float(day_bars["Close"].iloc[-1])
+        if close > orh and close > vwap:
+            return CatalystAction(catalyst.size, "active", f"breakout close {close:.2f} > ORH {orh:.2f} & VWAP {vwap:.2f}")
+        return CatalystAction(0.0, None, f"waiting (close {close:.2f}, ORH {orh:.2f}, VWAP {vwap:.2f})")
+
+    return CatalystAction(0.0, None, f"status {catalyst.status} inactive")
+
+
+@dataclass(frozen=True)
 class ScannedCatalyst:
     source_kind: str  # "alpaca_news" | "sec_edgar" | "polymarket" | "kalshi"
     timestamp: str

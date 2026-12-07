@@ -1,0 +1,38 @@
+[
+  {
+    "id": "2026-12-07-cat-a",
+    "created": "2026-12-07",
+    "symbol": "TSLA",
+    "instrument": "TSLQ",
+    "direction": "short_via_inverse",
+    "archetype": "deal_break",
+    "headline": "Tesla and SpaceX merger talks fail (Polymarket odds -37.2% in 24h)",
+    "source": "https://polymarket.com/event/tesla-and-spacex-merger-officially-announced-by-december-31",
+    "thesis": "Speculative merger-premium longs unwind as Tesla-SpaceX deal odds collapse -37.2% ($147k 24h vol); bearish repricing via inverse ETF TSLQ. Breaks if talks publicly resume.",
+    "entry_rule": "Buy TSLQ on 15m close below TSLA opening-range low on above-average volume.",
+    "stop_pct": 5.0,
+    "target_pct": 12.0,
+    "expires": "2026-12-11",
+    "size": 0.1,
+    "status": "approved",
+    "note": "owner approved 2026-12-07"
+  },
+  {
+    "id": "2026-12-07-cat-b",
+    "created": "2026-12-07",
+    "symbol": "TTD",
+    "instrument": "TTD",
+    "direction": "long",
+    "archetype": "buyback",
+    "headline": "The Trade Desk beats Q3 ($736M rev) and increases share repurchase authorization to $1B",
+    "source": "https://kalkinemedia.com/us/stocks/communication/the-trade-desk-nasdaqttd-stock-surges-as-streaming-deals-and-ai-tools-beat-expectations",
+    "thesis": "Earnings beat + expanded $1B buyback drives multi-session institutional accumulation and corporate bid support. Breaks if post-news gap fails below announcement-day low.",
+    "entry_rule": "Buy TTD on 30m close holding above post-news VWAP or first 30m high.",
+    "stop_pct": 6.0,
+    "target_pct": 15.0,
+    "expires": "2026-12-18",
+    "size": 0.1,
+    "status": "approved",
+    "note": "owner approved 2026-12-07"
+  }
+]

@@ -5,9 +5,12 @@ from __future__ import annotations
 import datetime as dt
 import json
 from dataclasses import replace
+from unittest.mock import patch
 
+import pandas as pd
 import pytest
 
+from trader.bars import MARKET_TZ
 from trader.catalysts import (
     MAX_TACTICAL_SIZE,
     Catalyst,
@@ -15,6 +18,7 @@ from trader.catalysts import (
     ScannedCatalyst,
     add_catalyst,
     classify_headline,
+    evaluate_catalyst,
     expire_catalysts,
     load_catalysts,
     render_scan_markdown,
@@ -178,12 +182,75 @@ def test_dashboard_exposes_and_updates_catalysts(tmp_path):
     assert snap["catalyst_counts"] == {"proposed": 1}
     assert snap["catalysts"][0]["instrument"] == "TSLQ"
 
-    status, _, raw = dispatch(
-        tmp_path,
-        "POST",
-        "/api/catalysts/status",
-        json.dumps({"id": SAMPLE.id, "status": "approved", "note": "owner ok"}).encode(),
-        fetch_broker=False,
-    )
+    with patch("trader.dashboard._restart_runner", return_value=(True, "ok")):
+        status, _, raw = dispatch(
+            tmp_path,
+            "POST",
+            "/api/catalysts/status",
+            json.dumps({"id": SAMPLE.id, "status": "approved", "note": "owner ok"}).encode(),
+            fetch_broker=False,
+        )
     assert status == 200 and json.loads(raw)["status"] == "approved"
     assert load_catalysts(tmp_path / "catalysts.json")[0].status == "approved"
+
+
+def _bars_15m(day: str, closes: list[float], highs: list[float] | None = None) -> pd.DataFrame:
+    idx = pd.date_range(f"{day} 09:30", periods=len(closes), freq="15min", tz=MARKET_TZ)
+    h = highs if highs is not None else [c + 0.2 for c in closes]
+    return pd.DataFrame(
+        {
+            "Open": closes,
+            "High": h,
+            "Low": [c - 0.2 for c in closes],
+            "Close": closes,
+            "Volume": [10_000.0] * len(closes),
+        },
+        index=idx,
+    )
+
+
+def test_evaluate_catalyst_entry_breakout_and_wait():
+    approved = replace(SAMPLE, status="approved")
+    now = pd.Timestamp("2026-12-07 10:15", tz=MARKET_TZ)
+
+    # Close below opening range high (10.5) -> stay flat
+    flat_bars = _bars_15m("2026-12-07", [10.0, 10.2, 10.4], highs=[10.5, 10.3, 10.45])
+    wait = evaluate_catalyst(approved, flat_bars, now_et=now, position_qty=0.0)
+    assert wait.target == 0.0 and wait.next_status is None
+
+    # Close above both ORH (10.5) and VWAP -> enter at catalyst.size & transition to active
+    bo_bars = _bars_15m("2026-12-07", [10.0, 10.4, 10.8], highs=[10.5, 10.5, 10.9])
+    enter = evaluate_catalyst(approved, bo_bars, now_et=now, position_qty=0.0)
+    assert enter.target == pytest.approx(approved.size) and enter.next_status == "active"
+
+    # Past expiry before entry -> expire without buying
+    late = pd.Timestamp("2026-12-11 15:46", tz=MARKET_TZ)
+    exp = evaluate_catalyst(approved, bo_bars, now_et=late, position_qty=0.0)
+    assert exp.target == 0.0 and exp.next_status == "expired"
+
+
+def test_evaluate_catalyst_active_stop_target_expiry_and_external_close():
+    active = replace(SAMPLE, status="active", stop_pct=5.0, target_pct=12.0, expires="2026-12-11")
+    bars = _bars_15m("2026-12-08", [10.0, 10.1])
+    mid = pd.Timestamp("2026-12-08 11:00", tz=MARKET_TZ)
+
+    # Inside bounds -> hold
+    hold = evaluate_catalyst(active, bars, now_et=mid, position_qty=10.0, avg_entry_price=10.0, last_price=10.3)
+    assert hold.target == pytest.approx(active.size) and hold.next_status is None
+
+    # Stop loss hit (-5.5% <= -5%)
+    stop = evaluate_catalyst(active, bars, now_et=mid, position_qty=10.0, avg_entry_price=10.0, last_price=9.45)
+    assert stop.target == 0.0 and stop.next_status == "closed" and "stop hit" in stop.reason
+
+    # Take profit hit (+12.5% >= +12%)
+    tp = evaluate_catalyst(active, bars, now_et=mid, position_qty=10.0, avg_entry_price=10.0, last_price=11.25)
+    assert tp.target == 0.0 and tp.next_status == "closed" and "target hit" in tp.reason
+
+    # Expiry time stop at 15:45 ET on expires date
+    exp_ts = pd.Timestamp("2026-12-11 15:45", tz=MARKET_TZ)
+    exp = evaluate_catalyst(active, bars, now_et=exp_ts, position_qty=10.0, avg_entry_price=10.0, last_price=10.2)
+    assert exp.target == 0.0 and exp.next_status == "expired"
+
+    # Position manually closed externally
+    ext = evaluate_catalyst(active, bars, now_et=mid, position_qty=0.0)
+    assert ext.target == 0.0 and ext.next_status == "closed"

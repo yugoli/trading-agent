@@ -345,10 +345,14 @@ def build_snapshot(root: Path, *, fetch_broker: bool = True) -> dict[str, Any]:
     deployed_capital = sum(d.size * max_pos_cap for d in deployments)
     net_pnl_on_deployed_pct = (100.0 * net_pnl / deployed_capital) if deployed_capital > 0 else 0.0
 
+    catalysts = load_catalysts(root / CATALYSTS_FILE)
     dep_by_symbol = {}
     for d in deployments:
         for sym in d.symbols:
             dep_by_symbol[sym] = d.strategy
+    for c in catalysts:
+        if c.status in ("approved", "active"):
+            dep_by_symbol.setdefault(c.instrument, f"catalyst:{c.id}")
     broker_positions = broker["positions"] if broker else {}
     broker_open_orders = broker.get("open_orders", []) if broker else []
 
@@ -428,7 +432,6 @@ def build_snapshot(root: Path, *, fetch_broker: bool = True) -> dict[str, Any]:
             }
         )
 
-    catalysts = load_catalysts(root / CATALYSTS_FILE)
     catalyst_counts: dict[str, int] = {}
     catalyst_rows = []
     for c in catalysts:
@@ -567,7 +570,8 @@ def dispatch(
                 note = str(body.get("note", ""))
                 cats = load_catalysts(root / CATALYSTS_FILE)
                 save_catalysts(root / CATALYSTS_FILE, set_catalyst_status(cats, cat_id, status, note))
-                return json_resp({"ok": True, "id": cat_id, "status": status})
+                restarted, msg = _restart_runner() if status == "approved" else (False, "")
+                return json_resp({"ok": True, "id": cat_id, "status": status, "restarted": restarted, "message": msg})
 
             if path == "/api/deployments/remove":
                 symbol = str(body["symbol"]).upper()

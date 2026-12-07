@@ -21,6 +21,14 @@ import pandas as pd
 from requests import RequestException
 
 from trader.bars import COLUMNS, MARKET_TZ, completed_bars, timeframe_delta
+from trader.catalysts import (
+    CATALYSTS_FILE,
+    Catalyst,
+    evaluate_catalyst,
+    load_catalysts,
+    save_catalysts,
+    set_catalyst_status,
+)
 from trader.data import SESSION_END, SESSION_START, _resolve_alpaca_feed, load_bars
 from trader.deploy import Deployment
 from trader.feed import ingest
@@ -163,28 +171,50 @@ def run_paper(deployments: tuple[Deployment, ...]) -> None:
     from alpaca.data.live import StockDataStream
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    if not deployments:
-        raise ValueError("nothing deployed; add one with: trader deploy add <strategy> <symbol> --size <fraction>")
+    live_catalysts = tuple(c for c in load_catalysts(CATALYSTS_FILE) if c.status in ("approved", "active"))
+    if not deployments and not live_catalysts:
+        raise ValueError("nothing deployed or approved; add a deployment or approve a catalyst first")
     key, secret = _require_keys()
     limits = limits_from_env()
     client = _paper_client()
     journal = Journal()
 
     by_symbol = {d.symbol: d for d in deployments}
+    deployed_all_symbols = {sym for d in deployments for sym in d.symbols}
+    catalyst_by_symbol: dict[str, Catalyst] = {}
+    for c in live_catalysts:
+        if c.instrument in deployed_all_symbols:
+            log.warning("skipping catalyst %s on %s: symbol already traded by a deployed strategy", c.id, c.instrument)
+            continue
+        if c.instrument in catalyst_by_symbol:
+            log.warning("skipping catalyst %s on %s: already armed by %s", c.id, c.instrument, catalyst_by_symbol[c.instrument].id)
+            continue
+        catalyst_by_symbol[c.instrument] = c
+
     deployed_sessions = {REGISTRY[d.strategy].session for d in deployments}
+    if catalyst_by_symbol:
+        deployed_sessions.add("rth")
     stream_session = "23x5" if "23x5" in deployed_sessions else ("extended" if "extended" in deployed_sessions else "rth")
     stream_feed = _resolve_alpaca_feed("auto", stream_session)
-    minutes = {
+    minutes: dict[str, pd.DataFrame] = {
         d.symbol: load_bars(d.symbol, "1m", SEED_DAYS, "alpaca", session=REGISTRY[d.strategy].session)
         for d in deployments
     }
-    last_bar: dict[str, pd.Timestamp | None] = {d.symbol: None for d in deployments}
+    for sym in catalyst_by_symbol:
+        minutes[sym] = load_bars(sym, "1m", SEED_DAYS, "alpaca", session="rth")
+    all_stream_symbols = sorted(set(by_symbol) | set(catalyst_by_symbol))
+    last_bar: dict[str, pd.Timestamp | None] = {sym: None for sym in all_stream_symbols}
     for d in deployments:
         spec = REGISTRY[d.strategy]
         pair_label = f"{d.symbol}/{d.short_symbol}" if d.short_symbol else d.symbol
         log.info(
             "deployed %s on %s [%s] at %.0f%% size, %d seed bars (PAPER)",
             d.strategy, pair_label, spec.session, d.size * 100, len(minutes[d.symbol]),
+        )
+    for sym, cat in catalyst_by_symbol.items():
+        log.info(
+            "armed catalyst %s (%s, %s) on %s [rth] at %.0f%% size, stop -%g%%, target +%g%%, exp %s, %d seed bars (PAPER)",
+            cat.id, cat.archetype, cat.status, sym, cat.size * 100, cat.stop_pct, cat.target_pct, cat.expires, len(minutes[sym]),
         )
 
     def _execute_leg(
@@ -288,11 +318,90 @@ def run_paper(deployments: tuple[Deployment, ...]) -> None:
         else:
             _execute_leg(symbol, max(raw_target, 0.0), spec, equity, last_equity, bar_age_s, closed_at, ref_price)
 
+    def _persist_catalyst_status(cat_id: str, next_status: str, note: str) -> Catalyst | None:
+        all_cats = load_catalysts(CATALYSTS_FILE)
+        updated = set_catalyst_status(all_cats, cat_id, next_status, note)
+        save_catalysts(CATALYSTS_FILE, updated)
+        return next((c for c in updated if c.id == cat_id), None)
+
+    def step_catalyst(symbol: str) -> None:
+        cat = catalyst_by_symbol.get(symbol)
+        if cat is None or cat.status not in ("approved", "active"):
+            return
+        bars_15m = completed_bars(minutes[symbol], "15m")
+        now_et = pd.Timestamp.now(tz=MARKET_TZ)
+        if cat.status == "approved":
+            if bars_15m.empty or bars_15m.index[-1] == last_bar[symbol]:
+                return
+            closed_at = bars_15m.index[-1] + timeframe_delta("15m")
+            eval_stamp = bars_15m.index[-1]
+        else:
+            # Active catalysts check stop/target/expiry on every 1m bar for fast protection.
+            closed_at = minutes[symbol].index[-1] + timeframe_delta("1m")
+            eval_stamp = minutes[symbol].index[-1]
+        bar_age_s = (now_et - closed_at).total_seconds()
+
+        account = client.get_account()
+        equity = float(account.equity)
+        last_equity = float(account.last_equity)
+        held = _open_position(client, symbol)
+        position_usd = float(held.market_value) if held else 0.0
+        pos_qty = float(held.qty) if held else 0.0
+        avg_entry = float(held.avg_entry_price) if held else 0.0
+        last_px = float(minutes[symbol]["Close"].iloc[-1])
+        journal.record_equity(equity)
+
+        action = evaluate_catalyst(
+            cat,
+            bars_15m,
+            now_et=now_et,
+            position_qty=pos_qty,
+            avg_entry_price=avg_entry,
+            last_price=last_px,
+        )
+        strat_label = f"catalyst:{cat.id}"
+        intent = plan_order(symbol, action.target, position_usd, equity, limits, bar_age_s)
+        last_bar[symbol] = eval_stamp
+
+        if intent is None:
+            journal.record(symbol, strat_label, action.target, None, None, None)
+            if action.next_status:
+                updated = _persist_catalyst_status(cat.id, action.next_status, action.reason)
+                if updated is not None:
+                    catalyst_by_symbol[symbol] = updated
+                log.info("%s %s -> %s (%s)", strat_label, symbol, action.next_status, action.reason)
+            return
+
+        if intent.side == "buy" and closed_at.time() >= SESSION_END:
+            journal.record(symbol, strat_label, action.target, None, None, None)
+            log.info("%s deferred post-close buy on %s until next session open", strat_label, symbol)
+            return
+
+        risk_state = RiskState(
+            day_pnl_usd=equity - last_equity,
+            orders_today=journal.orders_today(),
+            position_usd=position_usd,
+            kill_switch=KILL_FILE.exists(),
+            drawdown_usd=journal.drawdown_usd(equity),
+        )
+        decision = check(intent, risk_state, limits)
+        order_id = _submit(client, intent) if decision.allowed else None
+        journal.record(symbol, strat_label, action.target, intent, decision, order_id)
+        log.info(
+            "%s %s %s $%.2f -> %s (%s; %s)",
+            strat_label, intent.side, symbol, intent.notional_usd,
+            "SENT" if order_id else "BLOCKED", decision.reason, action.reason,
+        )
+        if order_id and action.next_status:
+            updated = _persist_catalyst_status(cat.id, action.next_status, action.reason)
+            if updated is not None:
+                catalyst_by_symbol[symbol] = updated
+
     def handle(symbol: str, row: pd.DataFrame) -> None:
         """Runs on the single worker thread, so all runner state is touched by one thread only."""
         if row.index[0] <= minutes[symbol].index[-1]:
             return
-        dep_session = REGISTRY[by_symbol[symbol].strategy].session
+        dep_session = REGISTRY[by_symbol[symbol].strategy].session if symbol in by_symbol else "rth"
         minutes[symbol], gap = ingest(
             symbol,
             minutes[symbol],
@@ -306,7 +415,10 @@ def run_paper(deployments: tuple[Deployment, ...]) -> None:
                 journal.record_gap(gap)
                 log.warning("feed gap on %s: %d minutes missing, %d backfilled", symbol, gap.missing, gap.filled)
         try:
-            step(by_symbol[symbol])
+            if symbol in by_symbol:
+                step(by_symbol[symbol])
+            elif symbol in catalyst_by_symbol:
+                step_catalyst(symbol)
         except (APIError, RequestException) as error:
             log.error("broker call failed for %s, will retry on the next bar: %r", symbol, error)
 
@@ -316,9 +428,9 @@ def run_paper(deployments: tuple[Deployment, ...]) -> None:
     async def on_bar(bar) -> None:
         symbol = bar.symbol
         ts = pd.Timestamp(bar.timestamp).tz_convert(MARKET_TZ)
-        if symbol not in by_symbol:
+        if symbol not in by_symbol and symbol not in catalyst_by_symbol:
             return
-        dep_session = REGISTRY[by_symbol[symbol].strategy].session
+        dep_session = REGISTRY[by_symbol[symbol].strategy].session if symbol in by_symbol else "rth"
         if not in_session(ts, dep_session):
             return
         row = pd.DataFrame([[bar.open, bar.high, bar.low, bar.close, bar.volume]], columns=list(COLUMNS), index=[ts])
@@ -338,10 +450,12 @@ def run_paper(deployments: tuple[Deployment, ...]) -> None:
                     d.symbol: load_bars(d.symbol, "1m", SEED_DAYS, "alpaca", session=REGISTRY[d.strategy].session)
                     for d in deployments
                 })
-                last_bar.update({d.symbol: None for d in deployments})
+                for sym in catalyst_by_symbol:
+                    minutes[sym] = load_bars(sym, "1m", SEED_DAYS, "alpaca", session="rth")
+                last_bar.update({sym: None for sym in all_stream_symbols})
 
             stream = StockDataStream(key, secret, feed=stream_feed, data_timeout=STREAM_DATA_TIMEOUT_S)
-            stream.subscribe_bars(on_bar, *by_symbol)
+            stream.subscribe_bars(on_bar, *all_stream_symbols)
             close_in_s = seconds_until_pause(pd.Timestamp.now(tz=MARKET_TZ), deployed_sessions, STREAM_CLOSE_BUFFER_MIN)
             stop_timer = threading.Timer(close_in_s, stream.stop)
             stop_timer.daemon = True
