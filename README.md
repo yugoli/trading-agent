@@ -55,19 +55,22 @@ uv run trader ideas list                      # ranked, with scores
 uv run trader ideas add ... --grades "edge=4,evidence=3,testability=5,asymmetry=2,novelty=4" --rationale "..."
 uv run trader ideas promote --date 2026-11-17 --top 10
 uv run trader ideas unshelve --min-score 60   # return high-scoring shelved ideas to graded
-uv run trader compare @core --strategy orb --days 700 --cost-bps 2
+uv run trader compare @expanded --strategy orb --days 700 --cost-bps 2
 uv run trader chart orb TSLA                  # equity curve vs buy & hold, holdout shaded
+uv run trader catalysts scan --symbols @expanded --hours 36   # Alpaca News + SEC EDGAR + Polymarket/Kalshi
+uv run trader catalysts list --status proposed                # Track B tactical breaking-event sleeve
+uv run python scripts/build_events.py --all-feeds             # enrich data/events.csv with EDGAR/news/analysts
 ```
 
-Three scheduled Claude tasks drive it on weekdays: autonomous research at 7:00 PT, midday report at 9:30 PT,
+Three scheduled Claude tasks drive it on weekdays: autonomous research at 7:00 PT (plus evening 18:30 PT), midday report at 9:30 PT,
 EOD report at 13:10 PT. Only the owner approves deployments to paper trading. Each step's instructions live in
 `workflows/`; start at [AGENTS.md](AGENTS.md). Adding a strategy by hand follows [03_port-backtest](workflows/ideas/03_port-backtest/CONTEXT.md).
 
 ## Pair strategies
 
 A strategy registered with `signed=True` outputs a target in [-1, 1] computed on the long ETF's bars:
-+ holds the long ETF (TQQQ), - holds the inverse ETF (SQQQ), never both. `trader pair` backtests it
-(`pair.py`); `compare` skips it and `deploy` refuses it until the paper runner can trade a pair.
++ holds the long ETF (e.g. `TSLA`, `QQQ`, `TQQQ`), - holds the inverse ETF (e.g. `TSLQ`, `PSQ`, `SQQQ`), never both.
+`trader pair` backtests it (`pair.py`); deploy with `trader deploy add <strategy> <long_sym> --short-symbol <inverse_sym> --size <frac>`.
 
 ## PM discipline
 

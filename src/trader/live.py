@@ -181,9 +181,70 @@ def run_paper(deployments: tuple[Deployment, ...]) -> None:
     last_bar: dict[str, pd.Timestamp | None] = {d.symbol: None for d in deployments}
     for d in deployments:
         spec = REGISTRY[d.strategy]
+        pair_label = f"{d.symbol}/{d.short_symbol}" if d.short_symbol else d.symbol
         log.info(
             "deployed %s on %s [%s] at %.0f%% size, %d seed bars (PAPER)",
-            d.strategy, d.symbol, spec.session, d.size * 100, len(minutes[d.symbol]),
+            d.strategy, pair_label, spec.session, d.size * 100, len(minutes[d.symbol]),
+        )
+
+    def _execute_leg(
+        leg_symbol: str,
+        leg_target: float,
+        spec,
+        equity: float,
+        last_equity: float,
+        bar_age_s: float,
+        closed_at: pd.Timestamp,
+        ref_price: float,
+    ) -> None:
+        held = _open_position(client, leg_symbol)
+        position_usd = float(held.market_value) if held else 0.0
+        intent = plan_order(leg_symbol, leg_target, position_usd, equity, limits, bar_age_s)
+        if intent is None:
+            journal.record(leg_symbol, spec.name, leg_target, None, None, None)
+            return
+        # Never send a regular RTH DAY buy order after the 16:00 ET close (e.g., calendar strategies
+        # that signal on the 15:55 closing bar); the strategy re-signals on the next session open.
+        if spec.session == "rth" and intent.side == "buy" and closed_at.time() >= SESSION_END:
+            journal.record(leg_symbol, spec.name, leg_target, None, None, None)
+            log.info("%s deferred post-close buy on %s until next session open", spec.name, leg_symbol)
+            return
+        now_et = pd.Timestamp.now(tz=MARKET_TZ)
+        use_extended = spec.session != "rth" and not is_rth(now_et)
+        if use_extended and session_phase(now_et) == "OVERNIGHT" and intent.side == "buy":
+            if not _is_overnight_tradable(client, leg_symbol):
+                journal.record(
+                    leg_symbol,
+                    spec.name,
+                    leg_target,
+                    intent,
+                    check(intent, RiskState(0, 0, position_usd, True), limits),
+                    None,
+                )
+                log.warning("%s skipped overnight buy on %s (asset not overnight_tradable)", spec.name, leg_symbol)
+                return
+        risk_state = RiskState(
+            day_pnl_usd=equity - last_equity,
+            orders_today=journal.orders_today(),
+            position_usd=position_usd,
+            kill_switch=KILL_FILE.exists(),
+            drawdown_usd=journal.drawdown_usd(equity),
+        )
+        decision = check(intent, risk_state, limits)
+        pos_qty = float(held.qty) if held else 0.0
+        leg_ref = float(held.current_price) if (held and leg_symbol != spec.name and ref_price <= 0) else ref_price
+        if use_extended and leg_ref <= 0:
+            latest = load_bars(leg_symbol, "1m", 1, "alpaca", session=spec.session)
+            leg_ref = float(latest["Close"].iloc[-1])
+        order_id = (
+            _submit(client, intent, extended=use_extended, ref_price=leg_ref, position_qty=pos_qty)
+            if decision.allowed
+            else None
+        )
+        journal.record(leg_symbol, spec.name, leg_target, intent, decision, order_id)
+        log.info(
+            "%s %s %s $%.2f -> %s (%s)", spec.name, intent.side, leg_symbol, intent.notional_usd,
+            "SENT" if order_id else "BLOCKED", decision.reason,
         )
 
     def step(deployment: Deployment) -> None:
@@ -193,7 +254,7 @@ def run_paper(deployments: tuple[Deployment, ...]) -> None:
         bars.attrs["symbol"] = symbol  # event-aware strategies filter by the symbol's own calendar
         if bars.empty or bars.index[-1] == last_bar[symbol]:
             return
-        target = float(target_positions(spec, bars).iloc[-1]) * deployment.size
+        raw_target = float(target_positions(spec, bars).iloc[-1]) * deployment.size
         if spec.timeframe == "1d":
             closed_at = bars.index[-1] + pd.Timedelta(hours=15, minutes=55)
         else:
@@ -204,52 +265,28 @@ def run_paper(deployments: tuple[Deployment, ...]) -> None:
         # bar re-evaluates this bucket instead of skipping it.
         account = client.get_account()
         equity = float(account.equity)
-        held = _open_position(client, symbol)
-        position_usd = float(held.market_value) if held else 0.0
+        last_equity = float(account.last_equity)
         journal.record_equity(equity)
-        intent = plan_order(symbol, target, position_usd, equity, limits, bar_age_s)
-        if intent is None:
-            last_bar[symbol] = bars.index[-1]
-            journal.record(symbol, spec.name, target, None, None, None)
-            return
-        # Never send a regular RTH DAY buy order after the 16:00 ET close (e.g., calendar strategies
-        # that signal on the 15:55 closing bar); the strategy re-signals on the next session open.
-        if spec.session == "rth" and intent.side == "buy" and closed_at.time() >= SESSION_END:
-            last_bar[symbol] = bars.index[-1]
-            journal.record(symbol, spec.name, target, None, None, None)
-            log.info("%s deferred post-close buy on %s until next session open", spec.name, symbol)
-            return
-        now_et = pd.Timestamp.now(tz=MARKET_TZ)
-        use_extended = spec.session != "rth" and not is_rth(now_et)
-        if use_extended and session_phase(now_et) == "OVERNIGHT" and intent.side == "buy":
-            if not _is_overnight_tradable(client, symbol):
-                last_bar[symbol] = bars.index[-1]
-                journal.record(symbol, spec.name, target, intent, check(intent, RiskState(0, 0, position_usd, True), limits), None)
-                log.warning("%s skipped overnight buy on %s (asset not overnight_tradable)", spec.name, symbol)
-                return
-        risk_state = RiskState(
-            day_pnl_usd=equity - float(account.last_equity),
-            orders_today=journal.orders_today(),
-            position_usd=position_usd,
-            kill_switch=KILL_FILE.exists(),
-            drawdown_usd=journal.drawdown_usd(equity),
-        )
-        decision = check(intent, risk_state, limits)
-        # Marked before submitting: a failed submit may still have reached the broker, and
+        ref_price = float(bars["Close"].iloc[-1])
+
+        # Mark before submitting: a failed submit may still have reached the broker, and
         # retrying it on the next bar could double the order.
         last_bar[symbol] = bars.index[-1]
-        ref_price = float(bars["Close"].iloc[-1])
-        pos_qty = float(held.qty) if held else 0.0
-        order_id = (
-            _submit(client, intent, extended=use_extended, ref_price=ref_price, position_qty=pos_qty)
-            if decision.allowed
-            else None
-        )
-        journal.record(symbol, spec.name, target, intent, decision, order_id)
-        log.info(
-            "%s %s %s $%.2f -> %s (%s)", spec.name, intent.side, symbol, intent.notional_usd,
-            "SENT" if order_id else "BLOCKED", decision.reason,
-        )
+
+        if deployment.short_symbol:
+            # Signed pair: + holds symbol, - holds short_symbol, 0 is flat. Close opposite leg first.
+            long_target = max(raw_target, 0.0)
+            short_target = max(-raw_target, 0.0)
+            legs = [
+                (symbol, long_target, ref_price),
+                (deployment.short_symbol, short_target, 0.0),
+            ]
+            # Order flat/exit leg before active buy leg so we never hold both simultaneously.
+            legs.sort(key=lambda item: item[1])
+            for leg_sym, leg_tgt, leg_ref in legs:
+                _execute_leg(leg_sym, leg_tgt, spec, equity, last_equity, bar_age_s, closed_at, leg_ref)
+        else:
+            _execute_leg(symbol, max(raw_target, 0.0), spec, equity, last_equity, bar_age_s, closed_at, ref_price)
 
     def handle(symbol: str, row: pd.DataFrame) -> None:
         """Runs on the single worker thread, so all runner state is touched by one thread only."""

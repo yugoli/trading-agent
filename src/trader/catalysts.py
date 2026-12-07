@@ -1,0 +1,527 @@
+"""Tactical event-driven catalyst sleeve & multi-source live catalyst scanner.
+
+Tracks breaking corporate/macro catalysts (M&A deal breaks, SEC 8-K/13D/Form 4 filings,
+lockup cliffs, prediction-market probability shocks, news bursts) in catalysts.json.
+Every tactical setup requires an explicit thesis, entry rule, hard stop %, target %,
+expiry date, and size capped at MAX_TACTICAL_SIZE. Owner approval is required before
+moving from proposed -> approved.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+import os
+import re
+from dataclasses import asdict, dataclass, replace
+from pathlib import Path
+from typing import Any
+
+CATALYSTS_FILE = Path("catalysts.json")
+MAX_TACTICAL_SIZE = 0.20  # hard cap on single tactical event bet (fraction of MAX_POSITION_USD)
+MAX_STOP_PCT = 25.0
+SEC_USER_AGENT = "trading-agent (li.liang1@gmail.com)"
+
+ARCHETYPES = frozenset({
+    "deal_break",
+    "ma_announcement",
+    "activist_13d",
+    "insider_cluster",
+    "lockup_expiry",
+    "spinoff",
+    "earnings_shock",
+    "regulatory_shock",
+    "buyback",
+    "exec_change",
+    "prediction_market_shift",
+    "news_shock",
+})
+
+DIRECTIONS = frozenset({"long", "short_via_inverse"})
+
+CATALYST_TRANSITIONS: dict[str, tuple[str, ...]] = {
+    "detected": ("proposed", "rejected", "expired"),
+    "proposed": ("approved", "rejected", "expired"),
+    "approved": ("active", "rejected", "expired"),
+    "active": ("closed", "expired"),
+    "closed": (),
+    "expired": (),
+    "rejected": (),
+}
+
+# Liquid inverse ETF proxies so bearish catalysts can be traded long-only on Alpaca paper.
+INVERSE_PROXIES: dict[str, str] = {
+    "TSLA": "TSLQ",
+    "NVDA": "NVDS",
+    "AAPL": "AAPD",
+    "AMZN": "AMZD",
+    "META": "METD",
+    "MSFT": "MSFD",
+    "GOOGL": "GGLS",
+    "COIN": "CONI",
+    "MSTR": "MSTZ",
+    "PLTR": "PLTZ",
+    "QQQ": "PSQ",
+    "SPY": "SH",
+    "IWM": "RWM",
+    "DIA": "DOG",
+    "TLT": "TBF",
+    "SMH": "SOXS",
+    "ARKK": "SARK",
+    "XLF": "FAZ",
+}
+
+_HEADLINE_RULES: tuple[tuple[str, str, re.Pattern[str]], ...] = (
+    (
+        "deal_break",
+        "short_via_inverse",
+        re.compile(
+            r"\b(merger talks? (fail|collaps|end|stall|halt|break)[a-z]*|deal (breaks?|collaps[a-z]*|terminat[a-z]*|scrapp[a-z]*|abandon[a-z]*|fail[a-z]*)|walk(s|ed|ing)? away from|calls? off (merger|deal|talks?)|blocks? (merger|acquisition|deal))\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "ma_announcement",
+        "long",
+        re.compile(
+            r"\b(agrees? to (acquire|buy)|to acquire|takeover bid|buyout offer|merger talks?|explores? sale|strategic alternatives)\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "activist_13d",
+        "long",
+        re.compile(r"\b(activist|13d|takes? \d+(\.\d+)?% stake|pushes? for (sale|breakup|board seats))\b", re.IGNORECASE),
+    ),
+    (
+        "lockup_expiry",
+        "short_via_inverse",
+        re.compile(r"\b(lock-?up expir[a-z]*|shares? unlock[a-z]*|insider selling cliff|secondary offering)\b", re.IGNORECASE),
+    ),
+    (
+        "spinoff",
+        "long",
+        re.compile(r"\b(spin-?off|carve-?out|splits? into two|divests? unit)\b", re.IGNORECASE),
+    ),
+    (
+        "buyback",
+        "long",
+        re.compile(r"\b(share repurchase|buyback|tender offer)\b", re.IGNORECASE),
+    ),
+    (
+        "exec_change",
+        "short_via_inverse",
+        re.compile(r"\b((ceo|cfo) (resign[a-z]*|steps? down|exits?|fired|ousted|departs?)|abrupt (ceo|cfo))\b", re.IGNORECASE),
+    ),
+    (
+        "regulatory_shock",
+        "short_via_inverse",
+        re.compile(
+            r"\b(doj (sues?|probe|antitrust)|ftc (sues?|blocks?|probe)|sec (probe|subpoena|charges?)|fda (rejects?|complete response|crl|approves?)|tariff (hike|exemption))\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "earnings_shock",
+        "long",
+        re.compile(r"\b(raises? guidance|cuts? guidance|slashes? outlook|preliminary revenue|earnings (beat|miss))\b", re.IGNORECASE),
+    ),
+)
+
+_FINANCE_MARKET_RE = re.compile(
+    r"\b(fed|fomc|rate cut|rate hike|cpi|inflation|recession|tariff|merger|acquire|acquisition|ipo|spacex|tesla|nvidia|apple|microsoft|openai|anthropic|s&p 500|nasdaq|treasury|oil|gold|antitrust|sec|fda)\b",
+    re.IGNORECASE,
+)
+
+_ENTITY_TICKER_HINTS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"\btesla\b", re.IGNORECASE), "TSLA"),
+    (re.compile(r"\bspacex\b", re.IGNORECASE), "SPCX"),
+    (re.compile(r"\bnvidia\b", re.IGNORECASE), "NVDA"),
+    (re.compile(r"\bapple\b", re.IGNORECASE), "AAPL"),
+    (re.compile(r"\bmicrosoft\b", re.IGNORECASE), "MSFT"),
+    (re.compile(r"\bamazon\b", re.IGNORECASE), "AMZN"),
+    (re.compile(r"\bmeta\b", re.IGNORECASE), "META"),
+    (re.compile(r"\b(google|alphabet)\b", re.IGNORECASE), "GOOGL"),
+    (re.compile(r"\b(fed|fomc|cpi|inflation|recession|s&p 500)\b", re.IGNORECASE), "SPY"),
+    (re.compile(r"\bnasdaq\b", re.IGNORECASE), "QQQ"),
+    (re.compile(r"\btreasury\b", re.IGNORECASE), "TLT"),
+    (re.compile(r"\bgold\b", re.IGNORECASE), "GLD"),
+    (re.compile(r"\boil\b", re.IGNORECASE), "USO"),
+)
+
+
+def _infer_tickers(text: str) -> tuple[str, ...]:
+    found = [ticker for pat, ticker in _ENTITY_TICKER_HINTS if pat.search(text)]
+    return tuple(dict.fromkeys(found))
+
+
+class CatalystError(ValueError):
+    pass
+
+
+@dataclass(frozen=True)
+class Catalyst:
+    id: str
+    created: str  # YYYY-MM-DD
+    symbol: str  # underlying symbol impacted by the event
+    instrument: str  # traded ticker (same as symbol for long, inverse ETF for short_via_inverse)
+    direction: str  # "long" or "short_via_inverse"
+    archetype: str
+    headline: str
+    source: str
+    thesis: str
+    entry_rule: str
+    stop_pct: float  # positive percent stop loss, e.g. 4.0
+    target_pct: float  # positive percent target, e.g. 10.0
+    expires: str  # YYYY-MM-DD mandatory time stop
+    size: float  # fraction of MAX_POSITION_USD, capped at MAX_TACTICAL_SIZE
+    status: str = "proposed"
+    note: str = ""
+
+
+@dataclass(frozen=True)
+class ScannedCatalyst:
+    source_kind: str  # "alpaca_news" | "sec_edgar" | "polymarket" | "kalshi"
+    timestamp: str
+    symbols: tuple[str, ...]
+    archetype: str
+    direction: str
+    headline: str
+    url: str
+    detail: str = ""
+
+
+def classify_headline(text: str) -> tuple[str, str] | None:
+    """Return (archetype, suggested_direction) if headline matches a high-impact catalyst pattern."""
+    if not text or not text.strip():
+        return None
+    for archetype, direction, pattern in _HEADLINE_RULES:
+        if pattern.search(text):
+            # FDA approval or guidance raise flips direction to long
+            if archetype == "regulatory_shock" and re.search(r"\b(fda approves?|tariff exemption)\b", text, re.IGNORECASE):
+                return archetype, "long"
+            if archetype == "earnings_shock" and re.search(r"\b(cuts? guidance|slashes? outlook|earnings miss)\b", text, re.IGNORECASE):
+                return archetype, "short_via_inverse"
+            return archetype, direction
+    return None
+
+
+def suggest_instrument(symbol: str, direction: str) -> str:
+    """Map (symbol, direction) to a tradable long-only ticker (inverse proxy when bearish)."""
+    sym = symbol.upper().strip()
+    if direction == "short_via_inverse":
+        return INVERSE_PROXIES.get(sym, sym)
+    return sym
+
+
+def _validate_catalyst(item: Catalyst) -> Catalyst:
+    if not item.id.strip() or not item.headline.strip():
+        raise CatalystError("catalyst needs an id and headline")
+    if not item.thesis.strip() or not item.entry_rule.strip():
+        raise CatalystError("catalyst must state thesis and mechanical entry_rule")
+    if item.direction not in DIRECTIONS:
+        raise CatalystError(f"direction must be one of {sorted(DIRECTIONS)}; got {item.direction!r}")
+    if item.archetype not in ARCHETYPES:
+        raise CatalystError(f"archetype must be one of {sorted(ARCHETYPES)}; got {item.archetype!r}")
+    if not 0 < item.stop_pct <= MAX_STOP_PCT:
+        raise CatalystError(f"stop_pct must be in (0, {MAX_STOP_PCT:g}]; got {item.stop_pct}")
+    if item.target_pct <= 0:
+        raise CatalystError(f"target_pct must be positive; got {item.target_pct}")
+    if not 0 < item.size <= MAX_TACTICAL_SIZE:
+        raise CatalystError(f"tactical size must be in (0, {MAX_TACTICAL_SIZE:.2f}]; got {item.size}")
+    if item.status not in CATALYST_TRANSITIONS:
+        raise CatalystError(f"unknown status {item.status!r}")
+    try:
+        created_d = dt.date.fromisoformat(item.created)
+        expires_d = dt.date.fromisoformat(item.expires)
+    except ValueError as error:
+        raise CatalystError(f"created and expires must be YYYY-MM-DD: {error}") from error
+    if expires_d < created_d:
+        raise CatalystError(f"expires ({item.expires}) cannot be before created ({item.created})")
+    return replace(
+        item,
+        symbol=item.symbol.upper().strip(),
+        instrument=item.instrument.upper().strip(),
+    )
+
+
+def load_catalysts(path: Path = CATALYSTS_FILE) -> tuple[Catalyst, ...]:
+    if not path.exists():
+        return ()
+    try:
+        raw = json.loads(path.read_text())
+        return tuple(Catalyst(**item) for item in raw)
+    except (json.JSONDecodeError, KeyError, TypeError) as error:
+        raise CatalystError(f"cannot read {path}: {error}") from error
+
+
+def save_catalysts(path: Path, catalysts: tuple[Catalyst, ...]) -> None:
+    path.write_text(json.dumps([asdict(c) for c in catalysts], indent=2) + "\n")
+
+
+def add_catalyst(catalysts: tuple[Catalyst, ...], item: Catalyst) -> tuple[Catalyst, ...]:
+    clean = _validate_catalyst(item)
+    if any(existing.id == clean.id for existing in catalysts):
+        raise CatalystError(f"catalyst {clean.id!r} already exists")
+    return (*catalysts, clean)
+
+
+def set_catalyst_status(
+    catalysts: tuple[Catalyst, ...], catalyst_id: str, status: str, note: str = ""
+) -> tuple[Catalyst, ...]:
+    current = next((c for c in catalysts if c.id == catalyst_id), None)
+    if current is None:
+        raise CatalystError(f"no catalyst with id {catalyst_id!r}")
+    allowed = CATALYST_TRANSITIONS.get(current.status, ())
+    if status not in allowed:
+        raise CatalystError(
+            f"catalyst {catalyst_id!r} is {current.status}; allowed transitions: {', '.join(allowed) or 'none'}"
+        )
+    updated = replace(current, status=status, note=note or current.note)
+    return tuple(updated if c.id == catalyst_id else c for c in catalysts)
+
+
+def expire_catalysts(
+    catalysts: tuple[Catalyst, ...], today: dt.date | None = None
+) -> tuple[tuple[Catalyst, ...], list[str]]:
+    """Mark any open catalyst past its `expires` date as `expired`."""
+    ref = today or dt.date.today()
+    expired_ids: list[str] = []
+    out: list[Catalyst] = []
+    for c in catalysts:
+        if c.status in ("detected", "proposed", "approved", "active") and dt.date.fromisoformat(c.expires) < ref:
+            expired_ids.append(c.id)
+            out.append(replace(c, status="expired", note=c.note or f"expired on {ref.isoformat()}"))
+        else:
+            out.append(c)
+    return tuple(out), expired_ids
+
+
+# --- live free-feed scanners ------------------------------------------------
+
+
+def scan_alpaca_news(symbols: list[str] | None = None, hours: int = 24, limit: int = 50) -> list[ScannedCatalyst]:
+    """Scan Alpaca NewsClient (free with paper keys) for high-impact corporate catalysts."""
+    api_key = os.getenv("ALPACA_API_KEY")
+    secret_key = os.getenv("ALPACA_SECRET_KEY")
+    if not (api_key and secret_key):
+        return []
+    from alpaca.data.historical.news import NewsClient
+    from alpaca.data.requests import NewsRequest
+
+    client = NewsClient(api_key, secret_key)
+    start = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=hours)
+    batches: list[list[str] | None] = (
+        [symbols[i : i + 25] for i in range(0, len(symbols), 25)] if symbols else [None]
+    )
+    hits: list[ScannedCatalyst] = []
+    seen_ids: set[str] = set()
+    for batch in batches:
+        req_kwargs: dict[str, Any] = {"start": start, "limit": limit, "sort": "desc"}
+        if batch:
+            req_kwargs["symbols"] = ",".join(batch)
+        resp = client.get_news(NewsRequest(**req_kwargs))
+        items = resp.data.get("news", []) if hasattr(resp, "data") else []
+        for item in items:
+            nid = str(getattr(item, "id", "") or getattr(item, "headline", ""))
+            if nid in seen_ids:
+                continue
+            seen_ids.add(nid)
+            headline = str(getattr(item, "headline", "") or "")
+            classified = classify_headline(headline)
+            if classified is None:
+                continue
+            archetype, direction = classified
+            syms = tuple(sorted({s.upper() for s in (getattr(item, "symbols", None) or []) if s}))
+            created = getattr(item, "created_at", None)
+            ts = created.isoformat() if created is not None else ""
+            url = str(getattr(item, "url", "") or "")
+            summary = str(getattr(item, "summary", "") or "")[:140]
+            hits.append(ScannedCatalyst("alpaca_news", ts, syms, archetype, direction, headline, url, summary))
+    return hits
+
+
+def scan_edgar_filings(days: int = 3, limit: int = 20) -> list[ScannedCatalyst]:
+    """Scan SEC EDGAR full-text search for recent SC 13D activist stakes and 8-K deal/termination filings."""
+    import requests
+
+    headers = {"User-Agent": SEC_USER_AGENT, "Accept": "application/json"}
+    end = dt.date.today()
+    start = end - dt.timedelta(days=days)
+    queries = [
+        ("SC 13D", "", "activist_13d", "long"),
+        ("8-K", '"1.02" OR "merger agreement" OR "termination of a material"', "deal_break", "short_via_inverse"),
+    ]
+    hits: list[ScannedCatalyst] = []
+    seen: set[tuple[str, str, str]] = set()
+    for form, q, default_arch, default_dir in queries:
+        params = {
+            "q": q or "*",
+            "forms": form,
+            "dateRange": "custom",
+            "startdt": start.isoformat(),
+            "enddt": end.isoformat(),
+            "from": "0",
+            "size": str(limit),
+        }
+        resp = requests.get("https://efts.sec.gov/LATEST/search-index", params=params, headers=headers, timeout=15)
+        resp.raise_for_status()
+        for hit in resp.json().get("hits", {}).get("hits", []):
+            src = hit.get("_source", {})
+            names = src.get("display_names") or []
+            label = str(names[0]) if names else form
+            file_date = str(src.get("file_date") or "")
+            cik = str((src.get("ciks") or [""])[0]).lstrip("0")
+            dedupe_key = (form, cik or label, file_date)
+            if dedupe_key in seen:
+                continue
+            seen.add(dedupe_key)
+            tickers: list[str] = []
+            for group in re.findall(r"\(([A-Z0-9,\-\s]+)\)", " ".join(str(n) for n in names)):
+                if group.startswith("CIK"):
+                    continue
+                for tok in group.split(","):
+                    t = tok.strip()
+                    if 1 <= len(t) <= 5 and t.isalpha() and t not in tickers:
+                        tickers.append(t)
+            url = f"https://www.sec.gov/edgar/browse/?CIK={cik}" if cik else "https://www.sec.gov/edgar/search/"
+            headline = f"SEC {form}: {label}"
+            classified = classify_headline(headline)
+            arch, direction = classified if classified else (default_arch, default_dir)
+            hits.append(ScannedCatalyst("sec_edgar", file_date, tuple(tickers[:3]), arch, direction, headline, url, form))
+    return hits
+
+
+def scan_polymarket(limit: int = 50, min_move: float = 0.05) -> list[ScannedCatalyst]:
+    """Scan Polymarket public Gamma API for finance/M&A/macro markets with notable 24h odds shifts."""
+    import requests
+
+    resp = requests.get(
+        "https://gamma-api.polymarket.com/markets",
+        params={"active": "true", "closed": "false", "order": "volume24hr", "ascending": "false", "limit": str(limit)},
+        timeout=15,
+    )
+    resp.raise_for_status()
+    markets = resp.json()
+    if not isinstance(markets, list):
+        return []
+    scored: list[tuple[float, ScannedCatalyst]] = []
+    for m in markets:
+        question = str(m.get("question") or "")
+        if not _FINANCE_MARKET_RE.search(question):
+            continue
+        move = float(m.get("oneDayPriceChange") or 0.0)
+        vol24 = float(m.get("volume24hr") or 0.0)
+        if abs(move) < min_move and vol24 < 500_000:
+            continue
+        slug = str(m.get("slug") or "")
+        url = f"https://polymarket.com/event/{slug}" if slug else "https://polymarket.com"
+        direction = "long" if move >= 0 else "short_via_inverse"
+        detail = f"24h odds move {move:+.1%}, 24h vol ${vol24:,.0f}"
+        scored.append(
+            (
+                abs(move),
+                ScannedCatalyst(
+                    "polymarket",
+                    str(m.get("updatedAt") or ""),
+                    _infer_tickers(question),
+                    "prediction_market_shift",
+                    direction,
+                    question,
+                    url,
+                    detail,
+                ),
+            )
+        )
+    scored.sort(key=lambda pair: pair[0], reverse=True)
+    return [item for _, item in scored]
+
+
+def scan_kalshi(limit: int = 40) -> list[ScannedCatalyst]:
+    """Scan Kalshi public open markets for macro/corporate finance event pricing."""
+    import requests
+
+    resp = requests.get(
+        "https://api.elections.kalshi.com/trade-api/v2/markets",
+        params={"status": "open", "limit": str(limit)},
+        timeout=15,
+    )
+    resp.raise_for_status()
+    markets = resp.json().get("markets", [])
+    hits: list[ScannedCatalyst] = []
+    for m in markets:
+        title = str(m.get("title") or "")
+        if not _FINANCE_MARKET_RE.search(title):
+            continue
+        yes_bid = m.get("yes_bid")
+        vol = m.get("volume_24h") or m.get("volume") or 0
+        ticker = str(m.get("ticker") or "")
+        detail = f"yes_bid={yes_bid}c vol={vol}"
+        hits.append(
+            ScannedCatalyst(
+                "kalshi",
+                str(m.get("open_time") or ""),
+                (),
+                "prediction_market_shift",
+                "long",
+                title,
+                f"https://kalshi.com/markets/{ticker}" if ticker else "https://kalshi.com",
+                detail,
+            )
+        )
+    return hits
+
+
+def scan_all_sources(
+    symbols: list[str] | None = None,
+    *,
+    hours: int = 24,
+    edgar_days: int = 3,
+    include_polymarket: bool = True,
+    include_kalshi: bool = True,
+) -> tuple[list[ScannedCatalyst], list[str]]:
+    """Run all free catalyst scanners; never crash if one upstream source is down."""
+    results: list[ScannedCatalyst] = []
+    warnings: list[str] = []
+    scanners: list[tuple[str, Any]] = [
+        ("alpaca_news", lambda: scan_alpaca_news(symbols, hours=hours)),
+        ("sec_edgar", lambda: scan_edgar_filings(days=edgar_days)),
+    ]
+    if include_polymarket:
+        scanners.append(("polymarket", scan_polymarket))
+    if include_kalshi:
+        scanners.append(("kalshi", scan_kalshi))
+    for name, fn in scanners:
+        try:
+            results.extend(fn())
+        except Exception as error:
+            warnings.append(f"{name}: {error}")
+    return results, warnings
+
+
+def render_scan_markdown(items: list[ScannedCatalyst], warnings: list[str], today: str) -> str:
+    lines = [f"# Catalyst Scan {today}", ""]
+    if warnings:
+        lines.append("## Feed warnings")
+        lines.extend(f"- {w}" for w in warnings)
+        lines.append("")
+    if not items:
+        lines.append("No high-impact catalysts matched in this window.")
+        return "\n".join(lines) + "\n"
+    lines.append("| Source | Archetype | Dir | Symbols (Proxy) | Headline | Detail |")
+    lines.append("|---|---|---|---|---|---|")
+    for item in items:
+        if item.symbols:
+            sym_str = ", ".join(
+                f"{s}->{suggest_instrument(s, item.direction)}" if item.direction == "short_via_inverse" else s
+                for s in item.symbols[:4]
+            )
+        else:
+            sym_str = "macro/multi"
+        hl = item.headline.replace("|", "/").strip()
+        if item.url:
+            hl = f"[{hl}]({item.url})"
+        lines.append(
+            f"| {item.source_kind} | `{item.archetype}` | {item.direction} | {sym_str} | {hl} | {item.detail.replace('|', '/')} |"
+        )
+    return "\n".join(lines) + "\n"

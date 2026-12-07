@@ -16,8 +16,11 @@ Do NOT load: strategy source, past reports, `.env`.
 2. For each approved id:
    - `uv run trader ideas set <id> approved`
    - For each PAPER symbol whose slot in `deployments.json` is free:
-     - `uv run trader deploy add <strategy> <symbol> --size <fraction from backtest sizing>`
+     - For long-only strategies: `uv run trader deploy add <strategy> <symbol> --size <fraction from backtest sizing>`
+     - For signed long/inverse pair strategies: `uv run trader deploy add <strategy> <long_symbol> --short-symbol <inverse_symbol> --size <fraction>`
      - `uv run trader ideas set <id> paper`
+   - For any owner-approved Track B catalyst ids:
+     - `uv run trader catalysts set <id> approved --note "owner approved"`
    - Skip a symbol that is already deployed and say so.
    - Set any unapproved `backtested` winners from the same batch to `rejected` if the owner said to drop the rest.
 3. Restart the runner so it picks up the deployments: `launchctl kickstart -k gui/$(id -u)/com.trading-agent.paper`

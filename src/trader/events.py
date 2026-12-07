@@ -22,6 +22,8 @@ EVENTS_FILE = Path(__file__).resolve().parents[2] / "data" / "events.csv"
 KINDS = frozenset({
     "fomc", "cpi", "nfp", "pce", "earnings_amc", "earnings_bmo",
     "supply", "holiday", "halfday", "treasury_auction", "ex_dividend",
+    "ma_event", "sec_8k", "activist_13d", "insider_buy",
+    "lockup_expiry", "index_change", "news_shock", "analyst_revision",
 })
 
 
@@ -43,9 +45,14 @@ class Calendar:
 
     def days(self, kinds: frozenset[str], symbol: str | None) -> frozenset[dt.date]:
         """Dates with an event of one of `kinds` that applies to `symbol`."""
-        return frozenset(
-            e.day for e in self.events
-            if e.kind in kinds and (e.affects is None or symbol is None or symbol.upper() in e.affects)
+        return frozenset(e.day for e in self.matching(kinds, symbol))
+
+    def matching(self, kinds: frozenset[str], symbol: str | None) -> tuple[Event, ...]:
+        """Events of one of `kinds` that apply to `symbol`."""
+        sym = symbol.upper() if symbol else None
+        return tuple(
+            e for e in self.events
+            if e.kind in kinds and (e.affects is None or sym is None or sym in e.affects)
         )
 
     def next_session(self, day: dt.date) -> dt.date:

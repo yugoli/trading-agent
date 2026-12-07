@@ -11,6 +11,22 @@ from dotenv import load_dotenv
 from trader import strategies  # noqa: F401  (registers built-ins)
 from trader.backtest import DEFAULT_CASH, DEFAULT_COST_BPS, BacktestResult, walk_forward
 from trader.bars import BarsError
+from trader.catalysts import (
+    ARCHETYPES,
+    CATALYST_TRANSITIONS,
+    CATALYSTS_FILE,
+    DIRECTIONS,
+    Catalyst,
+    CatalystError,
+    add_catalyst,
+    expire_catalysts,
+    load_catalysts,
+    render_scan_markdown,
+    save_catalysts,
+    scan_all_sources,
+    set_catalyst_status,
+    suggest_instrument,
+)
 from trader.data import load_bars
 from trader.deploy import (
     DEPLOYMENTS_FILE,
@@ -149,19 +165,100 @@ def _pair(args: argparse.Namespace) -> int:
 def _deploy(args: argparse.Namespace) -> int:
     current = load_deployments()
     if args.action == "add":
-        if REGISTRY[args.strategy].signed:
-            raise DeployError(f"{args.strategy} trades a long/inverse pair; the paper runner only handles one long-only symbol so far")
-        current = add_deployment(current, Deployment(args.strategy, args.symbol, args.size), set(REGISTRY))
+        spec = REGISTRY[args.strategy]
+        short_symbol = getattr(args, "short_symbol", None)
+        if spec.signed and not short_symbol:
+            raise DeployError(f"{args.strategy} is a signed pair strategy; pass --short-symbol <inverse_etf> (e.g. TSLQ, PSQ, SH)")
+        if not spec.signed and short_symbol:
+            raise DeployError(f"{args.strategy} is long-only; omit --short-symbol")
+        current = add_deployment(current, Deployment(args.strategy, args.symbol, args.size, short_symbol), set(REGISTRY))
         save_deployments(DEPLOYMENTS_FILE, current)
     elif args.action == "remove":
         current = remove_deployment(current, args.symbol)
         save_deployments(DEPLOYMENTS_FILE, current)
     for d in current:
-        print(f"{d.strategy:<16}{d.symbol:<7}{d.size:.0%}")
+        sym_label = f"{d.symbol}/{d.short_symbol}" if d.short_symbol else d.symbol
+        print(f"{d.strategy:<16}{sym_label:<12}{d.size:.0%}")
     if not current:
         print("nothing deployed")
     elif args.action != "list":
         print("restart the paper runner to apply")
+    return 0
+
+
+def _print_catalysts(items: tuple[Catalyst, ...]) -> None:
+    for c in items:
+        route = f"{c.symbol} -> {c.instrument}" if c.instrument != c.symbol else c.symbol
+        print(f"[{c.status}] {c.id}  {c.archetype}  {route} ({c.direction}, size {c.size:.0%}, stop -{c.stop_pct:g}%, target +{c.target_pct:g}%, exp {c.expires})")
+        print(f"    headline: {c.headline}")
+        print(f"    source:   {c.source}")
+        print(f"    thesis:   {c.thesis}")
+        print(f"    entry:    {c.entry_rule}")
+        if c.note:
+            print(f"    note:     {c.note}")
+    if not items:
+        print("no catalysts")
+
+
+def _catalysts(args: argparse.Namespace) -> int:
+    if args.action == "scan":
+        import datetime as dt
+        from trader.report import resolve_symbols
+
+        symbols = resolve_symbols(args.symbols) if args.symbols else None
+        items, warnings = scan_all_sources(
+            symbols,
+            hours=args.hours,
+            edgar_days=args.edgar_days,
+            include_polymarket=not args.no_prediction_markets,
+            include_kalshi=not args.no_prediction_markets,
+        )
+        today = dt.date.today().isoformat()
+        md = render_scan_markdown(items, warnings, today)
+        print(md)
+        if args.out:
+            out_path = pathlib.Path(args.out)
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            out_path.write_text(md)
+            print(f"wrote: {out_path.resolve()}")
+        return 0
+
+    catalysts = load_catalysts()
+    if args.action == "add":
+        instrument = args.instrument or suggest_instrument(args.symbol, args.direction)
+        new = Catalyst(
+            id=args.id,
+            created=args.created,
+            symbol=args.symbol,
+            instrument=instrument,
+            direction=args.direction,
+            archetype=args.archetype,
+            headline=args.headline,
+            source=args.source,
+            thesis=args.thesis,
+            entry_rule=args.entry_rule,
+            stop_pct=args.stop_pct,
+            target_pct=args.target_pct,
+            expires=args.expires,
+            size=args.size,
+            status=args.status,
+            note=args.note,
+        )
+        save_catalysts(CATALYSTS_FILE, add_catalyst(catalysts, new))
+        print(f"added catalyst {new.id} ({new.symbol} -> {new.instrument}, {new.archetype}, size {new.size:.0%})")
+    elif args.action == "set":
+        save_catalysts(CATALYSTS_FILE, set_catalyst_status(catalysts, args.id, args.status, args.note))
+        print(f"{args.id} -> {args.status}")
+    elif args.action == "expire":
+        import datetime as dt
+
+        ref = dt.date.fromisoformat(args.today) if args.today else dt.date.today()
+        updated, expired_ids = expire_catalysts(catalysts, ref)
+        save_catalysts(CATALYSTS_FILE, updated)
+        print(f"expired {len(expired_ids)} catalyst(s): {', '.join(expired_ids) or 'none'}")
+    else:
+        filtered = tuple(c for c in catalysts if not args.status or c.status == args.status)
+        _print_catalysts(filtered)
     return 0
 
 
@@ -267,7 +364,7 @@ def main() -> int:
     bt.set_defaults(run=_backtest)
 
     cmp = sub.add_parser("compare", help="walk-forward every strategy across several symbols")
-    cmp.add_argument("symbols", help="comma-separated or @core / @mega / @all, e.g. SPY,QQQ or @core")
+    cmp.add_argument("symbols", help="comma-separated or @core/@mega/@sectors/@macro/@highbeta/@midcap/@all/@expanded")
     cmp.add_argument("--strategy", default="", help="optional comma-separated strategy names to filter")
     cmp.add_argument("--days", type=int, default=365)
     cmp.add_argument("--source", default="auto", choices=["auto", "alpaca", "yahoo"])
@@ -294,9 +391,38 @@ def main() -> int:
     dep_add = dep_sub.add_parser("add")
     dep_add.add_argument("strategy", choices=sorted(REGISTRY))
     dep_add.add_argument("symbol")
+    dep_add.add_argument("--short-symbol", default=None, help="inverse ETF for signed pair strategies (e.g. TSLQ, PSQ, SH)")
     dep_add.add_argument("--size", type=float, required=True, help="fraction of MAX_POSITION_USD, from compare")
     dep_sub.add_parser("remove").add_argument("symbol")
     dep.set_defaults(run=_deploy)
+
+    cat = sub.add_parser("catalysts", help="live catalyst scanner & tactical event-driven sleeve")
+    cat_sub = cat.add_subparsers(dest="action", required=True)
+    cat_scan = cat_sub.add_parser("scan", help="scan Alpaca News, SEC EDGAR 8-K/13D, Polymarket & Kalshi")
+    cat_scan.add_argument("--symbols", default="", help="optional comma-separated symbols or @universe filter for news")
+    cat_scan.add_argument("--hours", type=int, default=24, help="news lookback hours (default 24)")
+    cat_scan.add_argument("--edgar-days", type=int, default=3, help="SEC EDGAR lookback days (default 3)")
+    cat_scan.add_argument("--no-prediction-markets", action="store_true", help="skip Polymarket/Kalshi scan")
+    cat_scan.add_argument("--out", default="", help="optional path to save markdown report")
+    cat_sub.add_parser("list").add_argument("--status", choices=sorted(CATALYST_TRANSITIONS))
+    cat_add = cat_sub.add_parser("add", help="add a structured tactical event setup (requires stop, target, expiry)")
+    for flag in ("id", "created", "symbol", "headline", "source", "thesis", "entry-rule", "expires"):
+        cat_add.add_argument(f"--{flag}", required=True)
+    cat_add.add_argument("--instrument", default="", help="traded ticker; defaults to symbol or inverse proxy")
+    cat_add.add_argument("--direction", required=True, choices=sorted(DIRECTIONS))
+    cat_add.add_argument("--archetype", required=True, choices=sorted(ARCHETYPES))
+    cat_add.add_argument("--stop-pct", type=float, required=True)
+    cat_add.add_argument("--target-pct", type=float, required=True)
+    cat_add.add_argument("--size", type=float, default=0.10, help="fraction of MAX_POSITION_USD (capped at 0.20)")
+    cat_add.add_argument("--status", default="proposed", choices=["detected", "proposed"])
+    cat_add.add_argument("--note", default="")
+    cat_set = cat_sub.add_parser("set", help="update catalyst status")
+    cat_set.add_argument("id")
+    cat_set.add_argument("status", choices=sorted(CATALYST_TRANSITIONS))
+    cat_set.add_argument("--note", default="")
+    cat_exp = cat_sub.add_parser("expire", help="mark catalysts past their expiry date as expired")
+    cat_exp.add_argument("--today", default="", help="override reference date YYYY-MM-DD")
+    cat.set_defaults(run=_catalysts)
 
     idea = sub.add_parser("ideas", help="idea queue: proposed -> approved -> backtested -> paper")
     idea_sub = idea.add_subparsers(dest="action", required=True)
@@ -341,7 +467,7 @@ def main() -> int:
     args = parser.parse_args()
     try:
         return args.run(args)
-    except (BarsError, StrategyError, DeployError, IdeaError, ValueError) as error:  # PairError is a ValueError
+    except (BarsError, StrategyError, DeployError, IdeaError, CatalystError, ValueError) as error:  # PairError is a ValueError
         print(f"error: {error}", file=sys.stderr)
         return 1
 

@@ -141,8 +141,12 @@
   </section>
 
   <section id="tab-research" class="hidden">
+    <div class="card" style="margin-bottom:14px">
+      <h2>Tactical Catalysts (Track B — Breaking Events) <span id="cat-summary" style="font-size:12px;font-weight:500;color:var(--muted)"></span></h2>
+      <div id="catalysts-list"></div>
+    </div>
     <div class="card" style="margin-bottom:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-      <strong style="font-size:12.5px">Filter:</strong>
+      <strong style="font-size:12.5px">Systematic Ideas Filter:</strong>
       <button onclick="setIdeaFilter('backtested')">Winners (Backtested)</button>
       <button onclick="setIdeaFilter('paper')">In Paper</button>
       <button onclick="setIdeaFilter('proposed')">Proposed</button>
@@ -263,6 +267,36 @@ function renderCovChart(cov) {
     <text x="${P.l - 4}" y="${y(50)}" font-size="9.5" fill="#64748b" text-anchor="end">50%</text>
     ${bars}
   </svg>`;
+}
+
+function renderCatalysts() {
+  const host = document.getElementById('catalysts-list');
+  const sum = document.getElementById('cat-summary');
+  const rows = STATE?.catalysts || [];
+  const openCount = rows.filter(c => ['proposed', 'approved', 'active'].includes(c.status)).length;
+  sum.textContent = rows.length ? `${openCount} open · ${rows.length} total` : 'none logged (run: trader catalysts scan)';
+  if (!rows.length) {
+    host.innerHTML = '<div style="color:var(--muted);font-size:12.5px">No breaking-event catalysts in catalysts.json yet.</div>';
+    return;
+  }
+  host.innerHTML = rows.map(c => {
+    const route = c.instrument !== c.symbol ? `${c.symbol} → ${c.instrument}` : c.symbol;
+    const actions = c.status === 'proposed' ? `
+      <div class="deploy-form">
+        <button class="primary" onclick="setCatalyst('${esc(c.id)}','approved')">Approve</button>
+        <button class="danger" onclick="setCatalyst('${esc(c.id)}','rejected')">Reject</button>
+      </div>` : (c.status === 'active' ? `<div class="deploy-form"><button onclick="setCatalyst('${esc(c.id)}','closed')">Mark Closed</button></div>` : '');
+    return `<div class="idea-card" style="margin-bottom:8px">
+      <div class="strat-head">
+        <div><strong>${esc(route)}</strong> · <span style="font-family:monospace">${esc(c.archetype)}</span> <span style="color:var(--muted);font-size:12px">(${esc(c.id)} · ${esc(c.direction)} · ${Math.round(c.size*100)}% size · stop -${c.stop_pct}% / target +${c.target_pct}% · exp ${esc(c.expires)})</span></div>
+        <span class="badge ${esc(c.status)}">${esc(c.status.toUpperCase())}</span>
+      </div>
+      <div style="margin-top:4px;font-size:12.5px"><strong>${esc(c.headline)}</strong></div>
+      <div style="margin-top:4px;font-size:12px;color:#334155">${esc(c.thesis)}</div>
+      <div style="margin-top:4px;font-size:12px;color:var(--muted)"><strong>Entry:</strong> ${esc(c.entry_rule)}</div>
+      ${actions}
+    </div>`;
+  }).join('');
 }
 
 function renderIdeas() {
@@ -460,6 +494,7 @@ function render(s) {
     <td><span class="badge ${t.status === 'ok' ? 'paper' : 'rejected'}">${esc(t.status)}</span></td></tr>`).join('');
 
   document.getElementById('log-tail').textContent = (s.log_health.tail || []).join('\n');
+  renderCatalysts();
   renderIdeas();
 }
 
@@ -492,6 +527,14 @@ async function removeDep(symbol) {
   try {
     await post('/api/deployments/remove', {symbol});
     toast(`Removed ${symbol}`);
+    await load();
+  } catch (e) { toast('Error: ' + e.message); }
+}
+
+async function setCatalyst(id, status) {
+  try {
+    await post('/api/catalysts/status', {id, status, note: `${status} via dashboard`});
+    toast(`Catalyst ${id} -> ${status}`);
     await load();
   } catch (e) { toast('Error: ' + e.message); }
 }

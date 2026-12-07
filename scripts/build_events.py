@@ -9,17 +9,28 @@ Sources:
   - Earnings dates and times: Yahoo Finance (yfinance get_earnings_dates) for top-10 ETF holdings
   - NYSE holidays and early closes: NYSE published calendar
   - Mega-supply events (IPOs/secondaries >= $10B): entered by hand, see SUPPLY
+  - Lockups & major M&A/deal-break milestones: LOCKUPS, MA_EVENTS
+  - Optional event-driven history flags (all $0 free feeds):
+      --edgar     SEC EDGAR 8-K (Item 1.02 terminations / M&A) & SC 13D activist filings
+      --news      Alpaca NewsClient historical catalyst headlines (M&A, deal breaks, buybacks, FDA, CEO)
+      --analysts  Yahoo Finance upgrades/downgrades for watchlist tickers
+      --all-feeds enable --edgar, --news, and --analysts
 
-Run from the repo root:  uv run python scripts/build_events.py
+Run from the repo root:  uv run python scripts/build_events.py [--all-feeds]
 """
 
 from __future__ import annotations
 
+import argparse
 import csv
+import datetime as dt
+import os
+import re
 import sys
 from pathlib import Path
 
 import pandas as pd
+from dotenv import load_dotenv
 
 OUT = Path("data/events.csv")
 
@@ -74,6 +85,29 @@ SUPPLY = [
     ("2026-11-18", "SPY|QQQ|XLK", "ANT IPO prices (~$60B)"),
     ("2026-11-19", "SPY|QQQ|XLK", "ANT IPO first trade"),
 ]
+# Known major IPO lockup cliffs (date, affected symbols, label)
+LOCKUPS = [
+    ("2026-12-08", "SPCX|SPY|QQQ", "SpaceX 180-day lockup expiry (~342M-798M shares)"),
+]
+# Known high-profile M&A announcements / deal breaks (date, affected symbols, label)
+MA_EVENTS = [
+    ("2026-12-07", "TSLA|SPCX", "Tesla-SpaceX merger talks break"),
+]
+# Broad liquid single-stock watchlist for optional EDGAR / Alpaca News / analyst-revision backfills
+CATALYST_WATCHLIST = [
+    "AAPL", "MSFT", "NVDA", "AMZN", "META", "GOOGL", "TSLA", "AVGO", "AMD", "COST",
+    "ORCL", "NFLX", "JPM", "XOM", "UNH", "PLTR", "COIN", "MSTR", "CRWD", "SNOW",
+    "SHOP", "UBER", "HOOD", "RIVN", "ARM", "LULU", "ADBE", "MU",
+]
+SEC_USER_AGENT = "trading-agent (li.liang1@gmail.com)"
+_MA_RE = re.compile(
+    r"\b(merger|acquire[a-z]*|acquisition|takeover|buyout|deal talks?|talks? fail[a-z]*|talks? collaps[a-z]*|terminat[a-z]*|walk[a-z]* away|abandon[a-z]*)\b",
+    re.IGNORECASE,
+)
+_SHOCK_RE = re.compile(
+    r"\b(activist|13d|spin-?off|buyback|repurchase|ceo (resign[a-z]*|step[a-z]*|exit[a-z]*|fired|ousted)|doj|ftc|antitrust|fda (approv[a-z]*|reject[a-z]*|crl)|lock-?up|guidance cut|raises? guidance|sec probe|subpoena)\b",
+    re.IGNORECASE,
+)
 
 
 def _earnings_rows() -> list[dict[str, str]]:
@@ -167,7 +201,151 @@ def _treasury_auction_rows() -> list[dict[str, str]]:
     return rows
 
 
-def build() -> list[dict[str, str]]:
+def _edgar_rows(tickers: list[str] = CATALYST_WATCHLIST, start: str = "2023-01-01") -> list[dict[str, str]]:
+    """Fetch dated SEC EDGAR SC 13D (activist) and 8-K Item 1.02 (material termination/deal break) filings."""
+    import requests
+
+    headers = {"User-Agent": SEC_USER_AGENT, "Accept": "application/json"}
+    end = dt.date.today().isoformat()
+    rows: list[dict[str, str]] = []
+    seen: set[tuple[str, str, str]] = set()
+    queries = [
+        ("SC 13D", "activist_13d", ""),
+        ("8-K", "sec_8k", '"1.02" OR "merger" OR "termination"'),
+    ]
+    for ticker in tickers:
+        for form, kind, q in queries:
+            params = {
+                "q": f'"{ticker}" {q}'.strip(),
+                "forms": form,
+                "dateRange": "custom",
+                "startdt": start,
+                "enddt": end,
+                "from": "0",
+                "size": "15",
+            }
+            try:
+                resp = requests.get(
+                    "https://efts.sec.gov/LATEST/search-index",
+                    params=params,
+                    headers=headers,
+                    timeout=15,
+                )
+                resp.raise_for_status()
+                hits = resp.json().get("hits", {}).get("hits", [])
+            except Exception as error:
+                print(f"warn: EDGAR {form} for {ticker} skipped: {error}", file=sys.stderr)
+                continue
+            for hit in hits:
+                src = hit.get("_source", {})
+                day = (src.get("file_date") or "")[:10]
+                if not day:
+                    continue
+                desc = (src.get("display_names") or [ticker])[0]
+                key = (day, kind, ticker)
+                if key in seen:
+                    continue
+                seen.add(key)
+                rows.append({
+                    "date": day,
+                    "kind": kind,
+                    "affects": ticker,
+                    "label": f"{ticker} {form}: {str(desc)[:80]}",
+                })
+    return rows
+
+
+def _alpaca_news_rows(tickers: list[str] = CATALYST_WATCHLIST, days: int = 365) -> list[dict[str, str]]:
+    """Fetch historical breaking corporate-event headlines from Alpaca NewsClient (free with paper keys)."""
+    api_key = os.getenv("ALPACA_API_KEY")
+    secret_key = os.getenv("ALPACA_SECRET_KEY")
+    if not (api_key and secret_key):
+        print("warn: skipping --news (ALPACA_API_KEY / ALPACA_SECRET_KEY not set)", file=sys.stderr)
+        return []
+    from alpaca.data.historical.news import NewsClient
+    from alpaca.data.requests import NewsRequest
+
+    client = NewsClient(api_key, secret_key)
+    start = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=days)
+    rows: list[dict[str, str]] = []
+    seen: set[tuple[str, str, str]] = set()
+    # Query in batches of 10 symbols to stay well under query limits
+    for i in range(0, len(tickers), 10):
+        batch = tickers[i : i + 10]
+        try:
+            req = NewsRequest(symbols=",".join(batch), start=start, limit=50, sort="desc")
+            resp = client.get_news(req)
+            items = resp.data.get("news", []) if hasattr(resp, "data") else []
+        except Exception as error:
+            print(f"warn: Alpaca news batch {batch} skipped: {error}", file=sys.stderr)
+            continue
+        for item in items:
+            headline = str(getattr(item, "headline", "") or "")
+            if _MA_RE.search(headline):
+                kind = "ma_event"
+            elif _SHOCK_RE.search(headline):
+                kind = "news_shock"
+            else:
+                continue
+            created = getattr(item, "created_at", None)
+            if created is None:
+                continue
+            day = pd.Timestamp(created).tz_convert("America/New_York").date().isoformat()
+            syms = [s.upper() for s in (getattr(item, "symbols", None) or []) if s.upper() in batch]
+            if not syms:
+                continue
+            affects = "|".join(sorted(set(syms)))
+            key = (day, kind, affects)
+            if key in seen:
+                continue
+            seen.add(key)
+            rows.append({
+                "date": day,
+                "kind": kind,
+                "affects": affects,
+                "label": headline.replace(",", " ")[:120],
+            })
+    return rows
+
+
+def _analyst_revision_rows(tickers: list[str] = CATALYST_WATCHLIST) -> list[dict[str, str]]:
+    """Fetch major analyst upgrades/downgrades via yfinance (free)."""
+    import yfinance as yf
+
+    rows: list[dict[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    for ticker in tickers:
+        try:
+            df = yf.Ticker(ticker).upgrades_downgrades
+        except Exception as error:
+            print(f"warn: analyst revisions for {ticker} skipped: {error}", file=sys.stderr)
+            continue
+        if df is None or df.empty:
+            continue
+        for stamp, rec in df.iterrows():
+            local = pd.Timestamp(stamp)
+            if local.year < 2023:
+                continue
+            action = str(rec.get("Action", "")).lower()
+            if action not in ("up", "down", "upgrade", "downgrade"):
+                continue
+            day = local.date().isoformat()
+            key = (day, ticker)
+            if key in seen:
+                continue
+            seen.add(key)
+            firm = str(rec.get("Firm", "Analyst")).replace(",", " ")
+            to_grade = str(rec.get("ToGrade", "")).replace(",", " ")
+            rows.append({
+                "date": day,
+                "kind": "analyst_revision",
+                "affects": ticker,
+                "label": f"{ticker} {action} {to_grade} ({firm})"[:100],
+            })
+    return rows
+
+
+def build(*, include_edgar: bool = False, include_news: bool = False, include_analysts: bool = False) -> list[dict[str, str]]:
     rows = []
     for kind, days, label in [
         ("fomc", FOMC, "FOMC decision"), ("cpi", CPI, "CPI"), ("nfp", NFP, "jobs report"), ("pce", PCE, "PCE"),
@@ -175,14 +353,33 @@ def build() -> list[dict[str, str]]:
     ]:
         rows += [{"date": d, "kind": kind, "affects": "*", "label": label} for d in days]
     rows += [{"date": d, "kind": "supply", "affects": etfs, "label": label} for d, etfs, label in SUPPLY]
+    rows += [{"date": d, "kind": "lockup_expiry", "affects": syms, "label": label} for d, syms, label in LOCKUPS]
+    rows += [{"date": d, "kind": "ma_event", "affects": syms, "label": label} for d, syms, label in MA_EVENTS]
     rows += _earnings_rows()
     rows += _dividend_rows()
     rows += _treasury_auction_rows()
+    if include_edgar:
+        rows += _edgar_rows()
+    if include_news:
+        rows += _alpaca_news_rows()
+    if include_analysts:
+        rows += _analyst_revision_rows()
     return sorted(rows, key=lambda r: (r["date"], r["kind"], r["label"]))
 
 
 def main() -> int:
-    rows = build()
+    load_dotenv()
+    parser = argparse.ArgumentParser(description="Build data/events.csv from scheduled + corporate event sources")
+    parser.add_argument("--edgar", action="store_true", help="include SEC EDGAR 8-K & SC 13D filings")
+    parser.add_argument("--news", action="store_true", help="include Alpaca historical catalyst headlines")
+    parser.add_argument("--analysts", action="store_true", help="include Yahoo analyst upgrades/downgrades")
+    parser.add_argument("--all-feeds", action="store_true", help="enable --edgar, --news, and --analysts")
+    args = parser.parse_args()
+    rows = build(
+        include_edgar=args.edgar or args.all_feeds,
+        include_news=args.news or args.all_feeds,
+        include_analysts=args.analysts or args.all_feeds,
+    )
     OUT.parent.mkdir(parents=True, exist_ok=True)
     with OUT.open("w", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=["date", "kind", "affects", "label"])

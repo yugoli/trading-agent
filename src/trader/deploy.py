@@ -19,6 +19,11 @@ class Deployment:
     strategy: str
     symbol: str
     size: float  # fraction of MAX_POSITION_USD, from the sizing table
+    short_symbol: str | None = None  # optional inverse ETF for signed pair strategies (e.g. TSLQ, PSQ, SH)
+
+    @property
+    def symbols(self) -> tuple[str, ...]:
+        return (self.symbol, self.short_symbol) if self.short_symbol else (self.symbol,)
 
 
 def load_deployments(path: Path = DEPLOYMENTS_FILE) -> tuple[Deployment, ...]:
@@ -31,25 +36,35 @@ def load_deployments(path: Path = DEPLOYMENTS_FILE) -> tuple[Deployment, ...]:
 
 
 def save_deployments(path: Path, deployments: tuple[Deployment, ...]) -> None:
-    path.write_text(json.dumps([asdict(d) for d in deployments], indent=2) + "\n")
+    rows = []
+    for d in deployments:
+        row = asdict(d)
+        if row["short_symbol"] is None:
+            del row["short_symbol"]
+        rows.append(row)
+    path.write_text(json.dumps(rows, indent=2) + "\n")
 
 
 def add_deployment(
     deployments: tuple[Deployment, ...], new: Deployment, known: set[str]
 ) -> tuple[Deployment, ...]:
-    new = Deployment(new.strategy, new.symbol.upper(), new.size)
+    short_sym = new.short_symbol.upper().strip() if new.short_symbol else None
+    new = Deployment(new.strategy, new.symbol.upper().strip(), new.size, short_sym)
     if new.strategy not in known:
         raise DeployError(f"unknown strategy {new.strategy!r}")
     if not 0 < new.size <= 1:
         raise DeployError(f"size must be in (0, 1], got {new.size}")
-    taken = next((d for d in deployments if d.symbol == new.symbol), None)
-    if taken:
-        raise DeployError(f"{new.symbol} is already traded by {taken.strategy}; remove it first")
+    if short_sym and short_sym == new.symbol:
+        raise DeployError(f"short_symbol {short_sym} must differ from symbol {new.symbol}")
+    for sym in new.symbols:
+        taken = next((d for d in deployments if sym in d.symbols), None)
+        if taken:
+            raise DeployError(f"{sym} is already traded by {taken.strategy}; remove it first")
     return (*deployments, new)
 
 
 def remove_deployment(deployments: tuple[Deployment, ...], symbol: str) -> tuple[Deployment, ...]:
     symbol = symbol.upper()
-    if not any(d.symbol == symbol for d in deployments):
+    if not any(symbol in d.symbols for d in deployments):
         raise DeployError(f"nothing deployed on {symbol}")
-    return tuple(d for d in deployments if d.symbol != symbol)
+    return tuple(d for d in deployments if symbol not in d.symbols)

@@ -32,6 +32,8 @@ from trader.deploy import (
     remove_deployment,
     save_deployments,
 )
+from dataclasses import asdict
+from trader.catalysts import CATALYSTS_FILE, CatalystError, load_catalysts, save_catalysts, set_catalyst_status
 from trader.ideas import IDEAS_FILE, IdeaError, load_ideas, ranked, save_ideas, score, set_status
 from trader.sessions import seconds_until_active, session_phase
 from trader.strategy import REGISTRY
@@ -343,7 +345,10 @@ def build_snapshot(root: Path, *, fetch_broker: bool = True) -> dict[str, Any]:
     deployed_capital = sum(d.size * max_pos_cap for d in deployments)
     net_pnl_on_deployed_pct = (100.0 * net_pnl / deployed_capital) if deployed_capital > 0 else 0.0
 
-    dep_by_symbol = {d.symbol: d.strategy for d in deployments}
+    dep_by_symbol = {}
+    for d in deployments:
+        for sym in d.symbols:
+            dep_by_symbol[sym] = d.strategy
     broker_positions = broker["positions"] if broker else {}
     broker_open_orders = broker.get("open_orders", []) if broker else []
 
@@ -380,6 +385,7 @@ def build_snapshot(root: Path, *, fetch_broker: bool = True) -> dict[str, Any]:
             {
                 "strategy": d.strategy,
                 "symbol": d.symbol,
+                "short_symbol": d.short_symbol,
                 "size": d.size,
                 "allocation_usd": round(d.size * max_pos_cap, 2),
                 "timeframe": spec.timeframe if spec else "?",
@@ -421,6 +427,13 @@ def build_snapshot(root: Path, *, fetch_broker: bool = True) -> dict[str, Any]:
                 "charts": _idea_charts(root, idea.id, idea.note),
             }
         )
+
+    catalysts = load_catalysts(root / CATALYSTS_FILE)
+    catalyst_counts: dict[str, int] = {}
+    catalyst_rows = []
+    for c in catalysts:
+        catalyst_counts[c.status] = catalyst_counts.get(c.status, 0) + 1
+        catalyst_rows.append(asdict(c))
 
     # Plain-English headline
     if kill_switch:
@@ -465,6 +478,8 @@ def build_snapshot(root: Path, *, fetch_broker: bool = True) -> dict[str, Any]:
         "tasks": _task_heartbeats(root),
         "ideas": idea_rows,
         "idea_counts": status_counts,
+        "catalysts": catalyst_rows,
+        "catalyst_counts": catalyst_counts,
     }
 
 
@@ -524,13 +539,16 @@ def dispatch(
                 idea_id = str(body["id"])
                 strategy = str(body["strategy"])
                 symbol = str(body["symbol"]).upper()
+                short_symbol = str(body["short_symbol"]).upper() if body.get("short_symbol") else None
                 size = float(body["size"])
                 if strategy not in REGISTRY:
                     raise DeployError(f"unknown strategy {strategy!r}")
-                if REGISTRY[strategy].signed:
-                    raise DeployError(f"{strategy} is a pair strategy; not yet supported in paper runner")
+                if REGISTRY[strategy].signed and not short_symbol:
+                    raise DeployError(f"{strategy} is a signed pair strategy; provide short_symbol (e.g. TSLQ, PSQ, SH)")
+                if not REGISTRY[strategy].signed and short_symbol:
+                    raise DeployError(f"{strategy} is long-only; omit short_symbol")
                 deps = load_deployments(root / DEPLOYMENTS_FILE)
-                deps = add_deployment(deps, Deployment(strategy, symbol, size), set(REGISTRY))
+                deps = add_deployment(deps, Deployment(strategy, symbol, size, short_symbol), set(REGISTRY))
                 save_deployments(root / DEPLOYMENTS_FILE, deps)
                 ideas = load_ideas(root / IDEAS_FILE)
                 cur = next((i for i in ideas if i.id == idea_id), None)
@@ -542,6 +560,14 @@ def dispatch(
                         save_ideas(root / IDEAS_FILE, ideas)
                 restarted, msg = _restart_runner()
                 return json_resp({"ok": True, "restarted": restarted, "message": msg})
+
+            if path == "/api/catalysts/status":
+                cat_id = str(body["id"])
+                status = str(body["status"])
+                note = str(body.get("note", ""))
+                cats = load_catalysts(root / CATALYSTS_FILE)
+                save_catalysts(root / CATALYSTS_FILE, set_catalyst_status(cats, cat_id, status, note))
+                return json_resp({"ok": True, "id": cat_id, "status": status})
 
             if path == "/api/deployments/remove":
                 symbol = str(body["symbol"]).upper()
@@ -555,7 +581,7 @@ def dispatch(
                 return json_resp({"ok": ok, "message": msg}, HTTPStatus.OK if ok else HTTPStatus.INTERNAL_SERVER_ERROR)
 
             return json_resp({"error": "unknown action"}, HTTPStatus.NOT_FOUND)
-        except (KeyError, ValueError, IdeaError, DeployError) as error:
+        except (KeyError, ValueError, IdeaError, DeployError, CatalystError) as error:
             return json_resp({"ok": False, "error": str(error)}, HTTPStatus.BAD_REQUEST)
 
     return json_resp({"error": "method not allowed"}, HTTPStatus.METHOD_NOT_ALLOWED)

@@ -19,8 +19,31 @@ ROW = "{:<16}{:<6}{:>8}{:>8}{:>8}{:>7}{:>7}{:>7}{:>8}{:>8}  {}"
 UNIVERSES: dict[str, tuple[str, ...]] = {
     "core": ("SPY", "QQQ", "IWM", "DIA", "TLT", "IEF", "GLD", "XLK", "XLF", "XLE", "XLV", "XLI", "XLU", "SMH"),
     "mega": ("AAPL", "MSFT", "NVDA", "AMZN", "META", "GOOGL", "TSLA", "AVGO", "AMD", "COST", "ORCL", "NFLX", "JPM", "XOM", "UNH"),
+    "sectors": (
+        "XLK", "XLF", "XLE", "XLV", "XLI", "XLU", "XLY", "XLP", "XLB", "XLRE", "XLC",
+        "SMH", "XBI", "KRE", "XHB", "ITB", "ARKK",
+    ),
+    "macro": ("TLT", "IEF", "SHY", "HYG", "LQD", "GLD", "SLV", "USO", "UNG", "UUP", "EEM", "EFA", "FXI", "EWJ"),
+    "highbeta": (
+        "TSLA", "NVDA", "AMD", "PLTR", "COIN", "MSTR", "CRWD", "SNOW",
+        "SHOP", "UBER", "APP", "HOOD", "SOFI", "RIVN", "ARM", "SMCI",
+    ),
+    "midcap": (
+        "CELH", "DUOL", "TOST", "CAVA", "ONON", "ELF", "DKNG", "RBLX",
+        "NET", "DDOG", "MDB", "TTD", "AXON", "DECK", "LULU", "HIMS",
+    ),
 }
 UNIVERSES["all"] = UNIVERSES["core"] + UNIVERSES["mega"]
+UNIVERSES["expanded"] = tuple(
+    dict.fromkeys(
+        UNIVERSES["core"]
+        + UNIVERSES["mega"]
+        + UNIVERSES["sectors"]
+        + UNIVERSES["macro"]
+        + UNIVERSES["highbeta"]
+        + UNIVERSES["midcap"]
+    )
+)
 
 
 def resolve_symbols(spec: str) -> list[str]:
