@@ -35,8 +35,11 @@ from trader.deploy import (
 from dataclasses import asdict
 from trader.catalysts import CATALYSTS_FILE, CatalystError, load_catalysts, save_catalysts, set_catalyst_status
 from trader.ideas import IDEAS_FILE, IdeaError, load_ideas, ranked, save_ideas, score, set_status
+from trader.rails import RAILS_HASH_PATH, RAILS_PATH, RailsTampered, load_rails, rails_hash
 from trader.sessions import seconds_until_active, session_phase
+from trader.slippage import summarize as summarize_slippage
 from trader.strategy import REGISTRY
+from trader.verifier import TRIAL_LEDGER_PATH, VERIFIER_RULES_PATH, TrialLedger, load_verifier_rules
 
 UI_FILE = Path(__file__).with_name("dashboard_ui.html")
 DEFAULT_HOST = "0.0.0.0"
@@ -173,6 +176,7 @@ def _read_journal(root: Path, today_utc: str) -> dict[str, Any]:
         "daily_coverage": [],
         "feed_stats": {"events": 0, "missing": 0, "filled": 0, "unfilled": 0},
         "last_order_by_symbol": {},
+        "slippage": {"count": 0, "mean_bps": None, "median_bps": None, "exceeds_assumed": False, "assumed_bps": 5.0},
     }
     if not db_path.exists():
         return empty
@@ -298,9 +302,74 @@ def _read_journal(root: Path, today_utc: str) -> dict[str, Any]:
                 )
                 slot["gaps"] = int(cnt)
                 slot["unfilled"] = int(unfill)
+
+        if "fills" in tables:
+            fill_rows = conn.execute(
+                """
+                SELECT slip_vs_open_bps, slip_vs_signal_bps
+                FROM fills WHERE fill_price IS NOT NULL
+                """
+            ).fetchall()
+            vals = [float(o if o is not None else s) for o, s in fill_rows if o is not None or s is not None]
+            summary = summarize_slippage(vals)
+            if summary is not None:
+                empty["slippage"] = {
+                    "count": summary.count,
+                    "mean_bps": summary.mean_bps,
+                    "median_bps": summary.median_bps,
+                    "std_bps": summary.std_bps,
+                    "ci95_bps": summary.ci95_bps,
+                    "assumed_bps": summary.assumed_bps,
+                    "exceeds_assumed": summary.exceeds_assumed,
+                }
     finally:
         conn.close()
     return empty
+
+
+def _read_verification_health(root: Path) -> dict[str, Any]:
+    """Read hash-locked rails status and verifier trial/holdout-touch state (never raises)."""
+    rails_info: dict[str, Any] = {"status": "missing", "hash": None}
+    rp = root / RAILS_PATH
+    hp = root / RAILS_HASH_PATH
+    if rp.exists():
+        try:
+            r = load_rails(rp, hp, verify=True)
+            rails_info = {
+                "status": "ok",
+                "hash": rails_hash(rp)[:12],
+                "paper_only": r.paper_only,
+                "max_position_usd": r.max_position_usd,
+                "max_daily_loss_usd": r.max_daily_loss_usd,
+                "max_drawdown_usd": r.max_drawdown_usd,
+            }
+        except RailsTampered as err:
+            rails_info = {"status": "tampered", "hash": rails_hash(rp)[:12], "error": str(err)}
+        except Exception as err:
+            rails_info = {"status": "error", "hash": None, "error": str(err)}
+
+    verifier_info: dict[str, Any] = {"status": "missing"}
+    vp = root / VERIFIER_RULES_PATH
+    if vp.exists():
+        try:
+            rules = load_verifier_rules(vp)
+            ledger = TrialLedger(root / TRIAL_LEDGER_PATH)
+            counts = ledger.trial_count(rules, ideas_path=root / IDEAS_FILE)
+            t30, tever = ledger.holdout_touches()
+            verifier_info = {
+                "status": "ok",
+                "holdout_start": str(rules["holdout_start"]),
+                "total_trials": counts["total"],
+                "ledger_trials": counts["ledger"],
+                "ideas_trials": counts["ideas"],
+                "holdout_touches_30d": t30,
+                "holdout_touches_limit": int(rules["holdout_touches_per_30d"]),
+                "holdout_touches_ever": tever,
+            }
+        except Exception as err:
+            verifier_info = {"status": "error", "error": str(err)}
+
+    return {"rails": rails_info, "verifier": verifier_info}
 
 
 def _idea_charts(root: Path, idea_id: str, note: str) -> list[str]:
@@ -476,6 +545,8 @@ def build_snapshot(root: Path, *, fetch_broker: bool = True) -> dict[str, Any]:
         "equity_curve": journal["equity_curve"],
         "daily_coverage": journal["daily_coverage"],
         "orders": journal["orders"],
+        "slippage": journal["slippage"],
+        "verification": _read_verification_health(root),
         "feed_stats": journal["feed_stats"],
         "log_health": log_health,
         "tasks": _task_heartbeats(root),
@@ -617,8 +688,12 @@ def make_handler(root: Path, *, fetch_broker: bool = True):
     return Handler
 
 
+class _ReusableHTTPServer(ThreadingHTTPServer):
+    allow_reuse_address = True
+
+
 def run_dashboard(root: Path = Path("."), host: str = DEFAULT_HOST, port: int = DEFAULT_PORT) -> None:
-    server = ThreadingHTTPServer((host, port), make_handler(root.resolve()))
+    server = _ReusableHTTPServer((host, port), make_handler(root.resolve()))
     print(f"trading-agent dashboard listening on http://{host}:{port}")
     try:
         server.serve_forever()

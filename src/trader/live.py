@@ -34,8 +34,10 @@ from trader.deploy import Deployment
 from trader.feed import ingest
 from trader.journal import Journal
 from trader.net import harden
+from trader.rails import check_account_config, check_broker_login, load_rails, resolve_limits
 from trader.risk import OrderIntent, RiskLimits, RiskState, check, plan_order
 from trader.sessions import in_session, is_rth, seconds_until_active, seconds_until_pause, session_phase
+from trader.slippage import reconcile_fills, summarize as summarize_slippage
 from trader.status import AccountStatus, DeploymentStatus, Fill, day_pnl, render_report
 from trader.strategy import REGISTRY, target_positions
 
@@ -44,12 +46,29 @@ log = logging.getLogger("trader.live")
 KILL_FILE = Path("KILL")
 REPORTS_DIR = Path("reports")
 SEED_DAYS = 5
+DAILY_SEED_DAYS = 400  # ~270 trading days so 200-day SMA strategies warm up cleanly in live paper
 BACKFILL_DAYS = 1  # a gap is always inside today's session
 # A connected socket that delivers no bars for this long is treated as dead and reopened.
 STREAM_DATA_TIMEOUT_S = 300.0
 STREAM_OPEN_BUFFER_MIN = 5  # connect 5 minutes before session open
 STREAM_CLOSE_BUFFER_MIN = 5  # disconnect 5 minutes after session close
 EXTENDED_LIMIT_COLLAR_BPS = 30.0  # +/-0.30% protective limit collar for extended/overnight fills
+
+
+def merge_daily_history(history: pd.DataFrame, recent: pd.DataFrame) -> pd.DataFrame:
+    """Prepend prior daily bars before live-aggregated daily bars so long-lookback indicators (e.g. SMA200) warm up."""
+    if history.empty:
+        return recent
+    hist = history[list(COLUMNS)].copy()
+    hist.index = hist.index.tz_convert(MARKET_TZ).normalize()
+    hist = hist[~hist.index.duplicated(keep="last")]
+    if recent.empty:
+        return hist
+    cutoff = recent.index[0].tz_convert(MARKET_TZ).normalize()
+    older = hist[hist.index < cutoff]
+    if older.empty:
+        return recent
+    return pd.concat([older, recent[list(COLUMNS)]]).sort_index()
 
 
 def seconds_until_session(now: pd.Timestamp) -> float:
@@ -165,6 +184,19 @@ def _submit(
     return str(client.submit_order(order_data=request).id)
 
 
+def _resolve_startup_limits() -> tuple[RiskLimits, object]:
+    """Verify hash-locked rails and combine with optional `.env` overrides (strictest cap wins)."""
+    rails = load_rails(verify=True)
+    try:
+        env_limits: RiskLimits | None = limits_from_env()
+    except ValueError:
+        env_limits = None
+    limits, warnings = resolve_limits(rails, env_limits)
+    for msg in warnings:
+        log.warning("rails: %s", msg)
+    return limits, rails
+
+
 def run_paper(deployments: tuple[Deployment, ...]) -> None:
     from alpaca.common.exceptions import APIError
     from alpaca.data.enums import DataFeed
@@ -175,8 +207,17 @@ def run_paper(deployments: tuple[Deployment, ...]) -> None:
     if not deployments and not live_catalysts:
         raise ValueError("nothing deployed or approved; add a deployment or approve a catalyst first")
     key, secret = _require_keys()
-    limits = limits_from_env()
+    limits, rails = _resolve_startup_limits()
+    mode = check_account_config(rails)
     client = _paper_client()
+    acct = client.get_account()
+    check_broker_login(
+        mode,
+        rails,
+        account_number=str(getattr(acct, "account_number", "")),
+        base_url=str(getattr(client, "_base_url", "")),
+    )
+    log.info("account guard OK: mode=%s account=%s", mode, getattr(acct, "account_number", "?"))
     journal = Journal()
 
     by_symbol = {d.symbol: d for d in deployments}
@@ -200,6 +241,11 @@ def run_paper(deployments: tuple[Deployment, ...]) -> None:
         d.symbol: load_bars(d.symbol, "1m", SEED_DAYS, "alpaca", session=REGISTRY[d.strategy].session)
         for d in deployments
     }
+    daily_history: dict[str, pd.DataFrame] = {
+        d.symbol: load_bars(d.symbol, "1d", DAILY_SEED_DAYS, "alpaca")
+        for d in deployments
+        if REGISTRY[d.strategy].timeframe == "1d"
+    }
     for sym in catalyst_by_symbol:
         minutes[sym] = load_bars(sym, "1m", SEED_DAYS, "alpaca", session="rth")
     all_stream_symbols = sorted(set(by_symbol) | set(catalyst_by_symbol))
@@ -207,9 +253,10 @@ def run_paper(deployments: tuple[Deployment, ...]) -> None:
     for d in deployments:
         spec = REGISTRY[d.strategy]
         pair_label = f"{d.symbol}/{d.short_symbol}" if d.short_symbol else d.symbol
+        hist_note = f", {len(daily_history[d.symbol])} daily seed bars" if d.symbol in daily_history else ""
         log.info(
-            "deployed %s on %s [%s] at %.0f%% size, %d seed bars (PAPER)",
-            d.strategy, pair_label, spec.session, d.size * 100, len(minutes[d.symbol]),
+            "deployed %s on %s [%s] at %.0f%% size, %d 1m seed bars%s (PAPER)",
+            d.strategy, pair_label, spec.session, d.size * 100, len(minutes[d.symbol]), hist_note,
         )
     for sym, cat in catalyst_by_symbol.items():
         log.info(
@@ -272,6 +319,10 @@ def run_paper(deployments: tuple[Deployment, ...]) -> None:
             else None
         )
         journal.record(leg_symbol, spec.name, leg_target, intent, decision, order_id)
+        if order_id:
+            journal.record_order_ref(
+                order_id, leg_symbol, spec.name, intent.side, closed_at.isoformat(), leg_ref if leg_ref > 0 else None
+            )
         log.info(
             "%s %s %s $%.2f -> %s (%s)", spec.name, intent.side, leg_symbol, intent.notional_usd,
             "SENT" if order_id else "BLOCKED", decision.reason,
@@ -281,6 +332,8 @@ def run_paper(deployments: tuple[Deployment, ...]) -> None:
         spec = REGISTRY[deployment.strategy]
         symbol = deployment.symbol
         bars = completed_bars(minutes[symbol], spec.timeframe)
+        if spec.timeframe == "1d" and symbol in daily_history:
+            bars = merge_daily_history(daily_history[symbol], bars)
         bars.attrs["symbol"] = symbol  # event-aware strategies filter by the symbol's own calendar
         if bars.empty or bars.index[-1] == last_bar[symbol]:
             return
@@ -387,6 +440,10 @@ def run_paper(deployments: tuple[Deployment, ...]) -> None:
         decision = check(intent, risk_state, limits)
         order_id = _submit(client, intent) if decision.allowed else None
         journal.record(symbol, strat_label, action.target, intent, decision, order_id)
+        if order_id:
+            journal.record_order_ref(
+                order_id, symbol, strat_label, intent.side, closed_at.isoformat(), last_px if last_px > 0 else None
+            )
         log.info(
             "%s %s %s $%.2f -> %s (%s; %s)",
             strat_label, intent.side, symbol, intent.notional_usd,
@@ -450,6 +507,11 @@ def run_paper(deployments: tuple[Deployment, ...]) -> None:
                     d.symbol: load_bars(d.symbol, "1m", SEED_DAYS, "alpaca", session=REGISTRY[d.strategy].session)
                     for d in deployments
                 })
+                daily_history.update({
+                    d.symbol: load_bars(d.symbol, "1d", DAILY_SEED_DAYS, "alpaca")
+                    for d in deployments
+                    if REGISTRY[d.strategy].timeframe == "1d"
+                })
                 for sym in catalyst_by_symbol:
                     minutes[sym] = load_bars(sym, "1m", SEED_DAYS, "alpaca", session="rth")
                 last_bar.update({sym: None for sym in all_stream_symbols})
@@ -493,11 +555,36 @@ def _prior_close(symbol: str) -> float:
         return 0.0
 
 
+def reconcile_paper_slippage(journal: Journal | None = None, fetch_bar_open: bool = True) -> int:
+    """Pull filled prices from Alpaca paper account for any unreconciled orders in journal.db."""
+    client = _paper_client()
+    j = journal or Journal()
+    bar_cache: dict[tuple[str, str], pd.DataFrame | None] = {}
+
+    def _bar_loader(symbol: str, ref_ts: pd.Timestamp) -> pd.DataFrame | None:
+        if not fetch_bar_open:
+            return None
+        key = (symbol, ref_ts.strftime("%Y-%m-%d"))
+        if key not in bar_cache:
+            try:
+                days = max(2, int((pd.Timestamp.now(tz="UTC") - ref_ts.tz_convert("UTC")).days) + 2)
+                bar_cache[key] = load_bars(symbol, "1m", min(days, 30), "alpaca")
+            except Exception:
+                bar_cache[key] = None
+        return bar_cache[key]
+
+    return reconcile_fills(j, client, bar_loader=_bar_loader if fetch_bar_open else None)
+
+
 def build_report(kind: str, deployments: tuple[Deployment, ...]) -> str:
     """Gather live numbers from the paper account and journal, render and save the report."""
     client = _paper_client()
-    limits = limits_from_env()
+    limits, _ = _resolve_startup_limits()
     journal = Journal()
+    try:
+        reconcile_fills(journal, client)
+    except Exception as error:
+        log.warning("slippage reconciliation skipped during report: %r", error)
     account = client.get_account()
     equity = float(account.equity)
 
@@ -544,8 +631,23 @@ def build_report(kind: str, deployments: tuple[Deployment, ...]) -> str:
         drawdown_usd=journal.drawdown_usd(equity),
         kill_switch=KILL_FILE.exists(),
     )
+    slip_vals = [
+        r.slip_vs_open_bps if r.slip_vs_open_bps is not None else r.slip_vs_signal_bps
+        for r in journal.slippage_records()
+        if r.fill_price is not None
+    ]
+    slip_summary = summarize_slippage([v for v in slip_vals if v is not None])
+    slippage_line = ""
+    if slip_summary is not None:
+        tag = "EXCEEDS ASSUMED" if slip_summary.exceeds_assumed else "OK"
+        slippage_line = (
+            f"Slippage (n={slip_summary.count}): mean {slip_summary.mean_bps:+.1f} bp, "
+            f"median {slip_summary.median_bps:+.1f} bp vs {slip_summary.assumed_bps:g} bp assumed [{tag}]"
+        )
     now = dt.datetime.now(dt.timezone.utc).astimezone(pd.Timestamp.now(tz=MARKET_TZ).tzinfo)
-    text = render_report(kind, f"{now:%Y-%m-%d %H:%M} ET", status, limits, tuple(rows))
+    text = render_report(
+        kind, f"{now:%Y-%m-%d %H:%M} ET", status, limits, tuple(rows), slippage_line=slippage_line
+    )
     REPORTS_DIR.mkdir(exist_ok=True)
     (REPORTS_DIR / f"{now:%Y-%m-%d}-{kind}.md").write_text(text + "\n")
     return text

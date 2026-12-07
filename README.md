@@ -10,7 +10,10 @@ uv run trader list
 uv run trader backtest orb SPY            # Yahoo data, no keys needed
 uv run trader backtest sma_cross SPY --days 700
 uv run trader compare SPY,QQQ,TSLA --days 700 --cost-bps 2   # every strategy x every symbol, ranked by holdout
+uv run trader verify rsi2_swing QQQ --days 2500 --cost-bps 2 # two-stage verifier: DSR, trial ledger, folds, locked holdout
 uv run trader pair orb_pair TQQQ SQQQ                       # signed strategy on a long/inverse pair, 2 and 5 bps, charts
+uv run trader slippage --reconcile                          # audit actual Alpaca paper fills vs backtest assumptions
+uv run trader rails check                                   # verify SHA-256 lock on config/rails.json
 uv run pytest --cov
 ```
 
@@ -84,8 +87,11 @@ How each principle is enforced in code: [_shared/pm-discipline.md](_shared/pm-di
 | `strategies/` | one file per strategy |
 | `bars.py` | bar validation, 1m -> N-minute aggregation |
 | `data.py` | historical bars (Alpaca if keys, else Yahoo) |
-| `backtest.py` | backtesting.py adapter, walk-forward split |
+| `backtest.py` | backtesting.py adapter, walk-forward + fixed-date locked split |
+| `verifier.py` | Deflated Sharpe, trial ledger, 5-fold stability, cost stress, locked holdout |
 | `risk.py` | deterministic risk gate and order planning |
+| `rails.py` | SHA-256 hash-locked risk rails (`config/rails.json`) + paper/live account guard |
+| `slippage.py` | realized paper fill slippage audit + Alpaca order reconciliation |
 | `sizing.py` | half-Kelly and risk-based position size |
 | `verdict.py` | paper/pass gates, same-bet detection |
 | `report.py` | multi-symbol comparison table |

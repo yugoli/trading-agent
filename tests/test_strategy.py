@@ -11,8 +11,8 @@ INTRADAY = ["orb", "noise_breakout", "vwap_reversion", "gap_fade", "late_day_gam
 
 def test_builtins_registered():
     assert {
-        "sma_cross", "orb", "noise_breakout", "vwap_reversion", "rsi2_pullback", "gap_fade", "late_day_gamma", "ibs_reversion",
-        "overnight_hold", "monday_intraday",
+        "sma_cross", "orb", "noise_breakout", "vwap_reversion", "rsi2_pullback", "rsi2_swing",
+        "gap_fade", "late_day_gamma", "ibs_reversion", "overnight_hold", "monday_intraday",
     } <= set(REGISTRY)
 
 
@@ -109,3 +109,38 @@ def test_gap_fade_buys_gap_down_and_exits_on_fill():
     assert out.iloc[-1] == 0.0
     filled = shifted.loc[day2, "Close"] >= prior_close
     assert (out[filled] == 0.0).all()
+
+
+def test_rsi2_swing_enters_on_dip_and_enforces_10_session_time_stop():
+    # 210 steady uptrend bars -> sharp 3-day dip (RSI2 < 10 while still > SMA200) -> flat below SMA5 for 15 days
+    idx = pd.bdate_range("2025-01-02", periods=230, tz="America/New_York")
+    closes = [100.0 + i * 0.5 for i in range(210)]  # ends at 204.5, SMA200 ~ 154.75
+    # 3 sharp down days -> RSI(2) collapses below 10, price ~190 still well above SMA200
+    closes += [200.0, 195.0, 190.0]
+    # Stay gently drifting lower/flat below 5-day SMA so exit_sma doesn't trigger before 10 sessions
+    closes += [189.5 - 0.1 * k for k in range(17)]
+    df = pd.DataFrame(
+        {"Open": closes, "High": closes, "Low": closes, "Close": closes, "Volume": 1_000_000},
+        index=idx,
+    )
+    out = target_positions(REGISTRY["rsi2_swing"], df)
+    assert out.max() == 1.0
+    first_in = int(out.to_numpy().argmax())
+    # Must hold at most 10 bars (entry bar through entry+9) and exit on bar entry+10
+    assert out.iloc[first_in] == 1.0
+    assert out.iloc[first_in + 9] == 1.0
+    assert out.iloc[first_in + 10] == 0.0
+
+
+def test_merge_daily_history_prepends_warmup_without_overlap():
+    from trader.live import merge_daily_history
+
+    idx = pd.bdate_range("2025-01-02", periods=220, tz="America/New_York")
+    vals = [100.0 + i * 0.2 for i in range(220)]
+    hist = pd.DataFrame({"Open": vals[:218], "High": vals[:218], "Low": vals[:218], "Close": vals[:218], "Volume": 1000}, index=idx[:218])
+    recent = pd.DataFrame({"Open": vals[-5:], "High": vals[-5:], "Low": vals[-5:], "Close": vals[-5:], "Volume": 2000}, index=idx[-5:])
+    merged = merge_daily_history(hist, recent)
+    assert len(merged) == 220
+    assert merged.index.is_monotonic_increasing and not merged.index.has_duplicates
+    # Live-aggregated recent bars take precedence over overlapping history rows
+    assert merged.iloc[-5]["Volume"] == 2000

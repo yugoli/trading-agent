@@ -1,0 +1,158 @@
+"""Tests for two-stage verifier: DSR, trial ledger, locked holdout, fold & neighbour checks."""
+
+from __future__ import annotations
+
+import json
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from tests.conftest import make_bars
+from trader import strategies  # noqa: F401
+from trader.backtest import split_locked, walk_forward_locked
+from trader.strategy import REGISTRY, StrategySpec
+from trader.verifier import (
+    TrialLedger,
+    VerifierError,
+    coach_view,
+    deflated_sharpe,
+    fold_sharpes,
+    load_verifier_rules,
+    render_verification,
+    rules_fingerprint,
+    verify_strategy,
+)
+
+
+def test_deflated_sharpe_penalizes_multiple_trials():
+    rng = np.random.default_rng(42)
+    # Modest positive edge (~1.0 annualized Sharpe)
+    r = pd.Series(rng.normal(0.0007, 0.01, size=252))
+    dsr_1 = deflated_sharpe(r, n_trials=1)
+    dsr_50 = deflated_sharpe(r, n_trials=50)
+    dsr_500 = deflated_sharpe(r, n_trials=500)
+    assert 0.0 <= dsr_500 < dsr_50 < dsr_1 <= 1.0
+
+
+def test_deflated_sharpe_edge_cases():
+    assert deflated_sharpe(pd.Series([0.0] * 30), n_trials=1) == 0.0
+    assert deflated_sharpe(pd.Series([0.01, -0.01, 0.01]), n_trials=1) == 0.0
+    # Overwhelmingly strong edge stays near 1.0 even after many trials
+    strong = pd.Series([0.01, 0.012, 0.008, 0.011] * 80)
+    assert deflated_sharpe(strong, n_trials=200) > 0.99
+
+
+def test_fold_sharpes_splits_chronologically():
+    r = pd.Series([0.01, 0.02] * 10 + [-0.02, -0.01] * 10)
+    folds = fold_sharpes(r, k=2)
+    assert len(folds) == 2
+    assert folds[0] > 0 and folds[1] < 0
+
+
+def test_locked_split_is_immutable_when_new_data_arrives():
+    bars_full = make_bars(days=40, seed=3)
+    dates = sorted(set(bars_full.index.normalize()))
+    cutoff = str(dates[25].date())
+    bars_earlier = bars_full[bars_full.index < dates[35]]
+
+    dev1, ho1 = split_locked(bars_earlier, cutoff)
+    dev2, ho2 = split_locked(bars_full, cutoff)
+    # Adding 5 more days grows holdout without touching a single bar of dev
+    pd.testing.assert_frame_equal(dev1, dev2)
+    assert len(ho2) > len(ho1)
+
+    is1, _ = walk_forward_locked(REGISTRY["sma_cross"], bars_earlier, cutoff, cost_bps=2.0)
+    is2, _ = walk_forward_locked(REGISTRY["sma_cross"], bars_full, cutoff, cost_bps=2.0)
+    assert is1.return_pct == is2.return_pct and is1.trades == is2.trades
+
+
+def test_locked_split_warms_up_long_lookback_before_holdout():
+    # 210-bar uptrend -> 3-bar dip inside a 20-bar locked holdout (< 200 bars) must still trigger rsi2_swing
+    idx = pd.bdate_range("2025-01-02", periods=230, tz="America/New_York")
+    closes = [100.0 + i * 0.5 for i in range(212)] + [200.0, 195.0, 190.0, 196.0, 202.0] + [203.0] * 13
+    df = pd.DataFrame(
+        {"Open": closes, "High": closes, "Low": closes, "Close": closes, "Volume": 1_000_000},
+        index=idx,
+    )
+    cutoff = str(idx[210].date())  # only 20 bars in holdout, far shorter than 200-bar SMA
+    _, ho = walk_forward_locked(REGISTRY["rsi2_swing"], df, cutoff, cost_bps=0.0)
+    assert ho.trades >= 1
+
+
+def _rules(holdout_start: str, **overrides) -> dict:
+    base = {
+        "holdout_start": holdout_start,
+        "holdout_touches_per_30d": 1,
+        "external_trials": 5,
+        "dev": {
+            "min_trades": 1,
+            "min_sharpe": -10.0,
+            "folds": 2,
+            "min_positive_folds": 0,
+            "min_deflated_sharpe": 0.0,
+            "cost_stress_mult": 2.0,
+            "min_neighbour_share": 0.5,
+        },
+        "holdout": {
+            "min_trades": 1,
+            "min_sharpe": -10.0,
+            "min_profit_factor": 0.0,
+            "min_deflated_sharpe": 0.0,
+            "worst_day_pct": -50.0,
+        },
+    }
+    base.update(overrides)
+    return base
+
+
+def test_verifier_two_stage_touch_budget_and_coach_view(tmp_path):
+    bars = make_bars(days=30, drift=0.04, seed=1)
+    cutoff = str(sorted(set(bars.index.normalize()))[20].date())
+    rules_path = tmp_path / "verifier.json"
+    rules_path.write_text(json.dumps(_rules(cutoff)))
+    rules = load_verifier_rules(rules_path)
+    ledger = TrialLedger(tmp_path / "trials.jsonl")
+    ideas_path = tmp_path / "ideas.json"
+    ideas_path.write_text("[]")
+
+    always_long = StrategySpec("always_long", "test", "5m", lambda b: pd.Series(1.0, index=b.index), edge="test")
+
+    # 1) Dev-only check does not spend a holdout touch
+    rep1 = verify_strategy(
+        always_long, bars, rules, ledger, symbol="SPY", cost_bps=1.0,
+        ideas_path=ideas_path, check_holdout=False, rules_path=rules_path,
+    )
+    assert rep1.dev_passed is True
+    assert rep1.holdout is None
+    assert rep1.n_trials == 6  # 5 external + 1 current
+    assert ledger.holdout_touches() == (0, 0)
+
+    # 2) Holdout check spends the 1 allowed touch and hides holdout from coach_view
+    rep2 = verify_strategy(
+        always_long, bars, rules, ledger, symbol="SPY", cost_bps=1.0,
+        ideas_path=ideas_path, check_holdout=True, rules_path=rules_path,
+    )
+    assert rep2.holdout is not None
+    assert rep2.holdout_passed is True
+    assert ledger.holdout_touches() == (1, 1)
+    cv = coach_view(rep2.record)
+    assert "holdout" not in cv and "dsr_holdout" not in cv and cv["went_to_holdout"] is True
+    assert "Locked Holdout" in render_verification(rep2)
+
+    # 3) Second holdout request within 30d is blocked by rolling touch budget
+    rep3 = verify_strategy(
+        always_long, bars, rules, ledger, symbol="SPY", cost_bps=1.0,
+        ideas_path=ideas_path, check_holdout=True, rules_path=rules_path,
+    )
+    assert rep3.holdout is None
+    assert rep3.holdout_passed is False
+    assert any("budget exhausted" in f for f in rep3.holdout_fails)
+
+
+def test_load_verifier_rules_validates_schema(tmp_path):
+    bad = tmp_path / "bad.json"
+    bad.write_text("{}")
+    with pytest.raises(VerifierError, match="missing required keys"):
+        load_verifier_rules(bad)
+    assert len(rules_fingerprint(bad)) == 12

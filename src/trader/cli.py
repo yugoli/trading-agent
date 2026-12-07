@@ -9,7 +9,7 @@ import sys
 from dotenv import load_dotenv
 
 from trader import strategies  # noqa: F401  (registers built-ins)
-from trader.backtest import DEFAULT_CASH, DEFAULT_COST_BPS, BacktestResult, walk_forward
+from trader.backtest import DEFAULT_CASH, DEFAULT_COST_BPS, BacktestResult, walk_forward, walk_forward_locked
 from trader.bars import BarsError
 from trader.catalysts import (
     ARCHETYPES,
@@ -54,7 +54,9 @@ from trader.ideas import (
     set_status,
     unshelve,
 )
+from trader.rails import AccountGuardError, RailsTampered
 from trader.strategy import REGISTRY, StrategyError
+from trader.verifier import VerifierError
 
 ROW = "{:<12}{:>11}{:>11}{:>8}{:>9}{:>8}{:>8}{:>10}"
 
@@ -82,8 +84,13 @@ def _backtest(args: argparse.Namespace) -> int:
     timeframe = args.tf or spec.timeframe
     session = args.session or spec.session
     bars = load_bars(args.symbol, timeframe, args.days, args.source, session=session, feed=args.feed)
-    in_sample, holdout = walk_forward(spec, bars, args.split, cash=args.cash, cost_bps=args.cost_bps)
-    print(f"{spec.name} on {timeframe} bars [{session}], {args.cost_bps} bps/side, source: {spec.source}")
+    if args.holdout_start:
+        in_sample, holdout = walk_forward_locked(spec, bars, args.holdout_start, cash=args.cash, cost_bps=args.cost_bps)
+        split_label = f"locked holdout >= {args.holdout_start}"
+    else:
+        in_sample, holdout = walk_forward(spec, bars, args.split, cash=args.cash, cost_bps=args.cost_bps)
+        split_label = f"split {args.split:.0%}"
+    print(f"{spec.name} on {timeframe} bars [{session}], {args.cost_bps} bps/side ({split_label}), source: {spec.source}")
     _print_results(args.symbol.upper(), {"in-sample": in_sample, "holdout": holdout})
     return 0
 
@@ -93,9 +100,13 @@ def _compare(args: argparse.Namespace) -> int:
 
     symbols = resolve_symbols(args.symbols)
     only = {s.strip() for s in args.strategy.split(",") if s.strip()} if args.strategy else None
-    print(f"{args.days} days, {args.cost_bps} bps/side, holdout = last {100 - args.split * 100:.0f}% of history ({len(symbols)} symbols)")
+    hold_label = f"locked holdout >= {args.holdout_start}" if args.holdout_start else f"holdout = last {100 - args.split * 100:.0f}% of history"
+    print(f"{args.days} days, {args.cost_bps} bps/side, {hold_label} ({len(symbols)} symbols)")
     print_comparison(
-        run_comparison(symbols, args.days, args.source, args.split, args.cost_bps, only_strategies=only, feed=args.feed),
+        run_comparison(
+            symbols, args.days, args.source, args.split, args.cost_bps,
+            only_strategies=only, feed=args.feed, holdout_start=args.holdout_start,
+        ),
         args.risk,
     )
     return 0
@@ -326,6 +337,8 @@ def _ideas(args: argparse.Namespace) -> int:
 
 
 def _chart(args: argparse.Namespace) -> int:
+    import pandas as pd
+
     from trader.backtest import run_backtest
     from trader.charts import equity_chart
 
@@ -336,10 +349,79 @@ def _chart(args: argparse.Namespace) -> int:
     strategy = (1 + result.daily_returns).cumprod() * 100
     closes = bars["Close"].tz_localize(None).resample("1D").last().dropna()
     benchmark = closes / closes.iloc[0] * 100
-    holdout_start = bars.index[int(len(bars) * args.split)].tz_localize(None)
+    holdout_start = (
+        pd.Timestamp(args.holdout_start)
+        if args.holdout_start
+        else bars.index[int(len(bars) * args.split)].tz_localize(None)
+    )
     out = pathlib.Path("reports") / "charts" / f"{spec.name}-{symbol}.png"
     equity_chart(strategy, benchmark, holdout_start, f"{spec.name} on {symbol}, {args.cost_bps:g} bps/side", out)
     print(f"chart: {out.resolve()}")
+    return 0
+
+
+def _slippage(args: argparse.Namespace) -> int:
+    from trader.journal import Journal
+    from trader.slippage import render_slippage_report
+
+    journal = Journal()
+    if args.reconcile:
+        from trader.live import reconcile_paper_slippage
+
+        n = reconcile_paper_slippage(journal=journal, fetch_bar_open=not args.no_bars)
+        print(f"reconciled {n} paper fill(s) from Alpaca\n")
+    records = journal.slippage_records(symbol=args.symbol or None, strategy=args.strategy or None)
+    print(render_slippage_report(records, assumed_bps=args.assumed_bps))
+    return 0
+
+
+def _verify(args: argparse.Namespace) -> int:
+    from trader.verifier import (
+        TRIAL_LEDGER_PATH,
+        TrialLedger,
+        load_verifier_rules,
+        render_verification,
+        verify_strategy,
+    )
+
+    spec = REGISTRY[args.strategy]
+    timeframe = args.tf or spec.timeframe
+    session = args.session or spec.session
+    rules_path = pathlib.Path(args.rules)
+    rules = load_verifier_rules(rules_path)
+    ledger = TrialLedger(TRIAL_LEDGER_PATH)
+    bars = load_bars(args.symbol, timeframe, args.days, args.source, session=session, feed=args.feed)
+    rep = verify_strategy(
+        spec,
+        bars,
+        rules,
+        ledger,
+        symbol=args.symbol,
+        cash=args.cash,
+        cost_bps=args.cost_bps,
+        check_holdout=args.check_holdout,
+        record=not args.dry_run,
+        rules_path=rules_path,
+    )
+    print(render_verification(rep))
+    return 0 if (rep.holdout_passed if args.check_holdout else rep.dev_passed) else 2
+
+
+def _rails(args: argparse.Namespace) -> int:
+    from trader.rails import RAILS_HASH_PATH, RAILS_PATH, load_rails, rails_hash, write_rails_hash
+
+    if args.action == "lock":
+        digest = write_rails_hash(RAILS_PATH, RAILS_HASH_PATH)
+        print(f"locked {RAILS_PATH} -> {RAILS_HASH_PATH} ({digest[:16]}...)")
+        return 0
+    rails = load_rails(RAILS_PATH, RAILS_HASH_PATH, verify=True)
+    digest = rails_hash(RAILS_PATH)
+    print(
+        f"rails OK ({digest[:16]}...): max_pos=${rails.max_position_usd:g}  "
+        f"max_daily_loss=${rails.max_daily_loss_usd:g}  max_dd=${rails.max_drawdown_usd:g}  "
+        f"max_orders={rails.max_orders_per_day}  max_bar_age={rails.max_bar_age_s:g}s  "
+        f"paper_only={rails.paper_only}"
+    )
     return 0
 
 
@@ -359,6 +441,7 @@ def main() -> int:
     bt.add_argument("--days", type=int, default=59)
     bt.add_argument("--source", default="auto", choices=["auto", "alpaca", "yahoo"])
     bt.add_argument("--split", type=float, default=0.7)
+    bt.add_argument("--holdout-start", default="", help="fixed holdout cutoff YYYY-MM-DD (overrides --split)")
     bt.add_argument("--cash", type=float, default=DEFAULT_CASH)
     bt.add_argument("--cost-bps", type=float, default=DEFAULT_COST_BPS)
     bt.set_defaults(run=_backtest)
@@ -370,6 +453,7 @@ def main() -> int:
     cmp.add_argument("--source", default="auto", choices=["auto", "alpaca", "yahoo"])
     cmp.add_argument("--feed", default="auto", choices=["auto", "iex", "sip", "delayed_sip", "overnight", "boats"])
     cmp.add_argument("--split", type=float, default=0.7)
+    cmp.add_argument("--holdout-start", default="", help="fixed holdout cutoff YYYY-MM-DD (overrides --split)")
     cmp.add_argument("--cost-bps", type=float, default=DEFAULT_COST_BPS)
     cmp.add_argument("--risk", type=float, default=0.01, help="fraction of equity risked per trade, for sizing")
     cmp.set_defaults(run=_compare)
@@ -451,8 +535,38 @@ def main() -> int:
     chart.add_argument("--days", type=int, default=700)
     chart.add_argument("--source", default="auto", choices=["auto", "alpaca", "yahoo"])
     chart.add_argument("--split", type=float, default=0.7)
+    chart.add_argument("--holdout-start", default="", help="fixed holdout cutoff YYYY-MM-DD (overrides --split)")
     chart.add_argument("--cost-bps", type=float, default=2.0)
     chart.set_defaults(run=_chart)
+
+    slip = sub.add_parser("slippage", help="audit realized paper fill slippage vs backtest assumptions")
+    slip.add_argument("--reconcile", action="store_true", help="fetch actual fills from Alpaca for unreconciled orders")
+    slip.add_argument("--no-bars", action="store_true", help="skip fetching 1m bars for next-bar-open reference")
+    slip.add_argument("--symbol", default="", help="filter by symbol")
+    slip.add_argument("--strategy", default="", help="filter by strategy")
+    slip.add_argument("--assumed-bps", type=float, default=DEFAULT_COST_BPS, help="backtest cost assumption per side")
+    slip.set_defaults(run=_slippage)
+
+    ver = sub.add_parser("verify", help="two-stage verifier: DSR, trial ledger, folds, cost stress, locked holdout")
+    ver.add_argument("strategy", choices=sorted(REGISTRY))
+    ver.add_argument("symbol")
+    ver.add_argument("--tf", help="bar size; defaults to the strategy's own")
+    ver.add_argument("--session", choices=["rth", "extended", "23x5"], help="trading session filter")
+    ver.add_argument("--feed", default="auto", choices=["auto", "iex", "sip", "delayed_sip", "overnight", "boats"])
+    ver.add_argument("--days", type=int, default=700)
+    ver.add_argument("--source", default="auto", choices=["auto", "alpaca", "yahoo"])
+    ver.add_argument("--cash", type=float, default=DEFAULT_CASH)
+    ver.add_argument("--cost-bps", type=float, default=2.0)
+    ver.add_argument("--rules", default="config/verifier.json", help="verifier rules JSON path")
+    ver.add_argument("--check-holdout", action="store_true", help="spend 1 holdout touch if dev passes")
+    ver.add_argument("--dry-run", action="store_true", help="do not append to registry/trials.jsonl")
+    ver.set_defaults(run=_verify)
+
+    rl = sub.add_parser("rails", help="verify or re-lock SHA-256 hash on config/rails.json")
+    rl_sub = rl.add_subparsers(dest="action", required=True)
+    rl_sub.add_parser("check", help="verify config/rails.json matches config/rails.sha256")
+    rl_sub.add_parser("lock", help="re-record config/rails.sha256 after intentional owner edits")
+    rl.set_defaults(run=_rails)
 
     pair = sub.add_parser("pair", help="walk-forward a signed strategy on a long/inverse ETF pair, with charts")
     pair.add_argument("strategy", choices=sorted(n for n, s in REGISTRY.items() if s.signed))
@@ -467,7 +581,10 @@ def main() -> int:
     args = parser.parse_args()
     try:
         return args.run(args)
-    except (BarsError, StrategyError, DeployError, IdeaError, CatalystError, ValueError) as error:  # PairError is a ValueError
+    except (
+        BarsError, StrategyError, DeployError, IdeaError, CatalystError,
+        VerifierError, RailsTampered, AccountGuardError, ValueError,
+    ) as error:  # PairError is a ValueError
         print(f"error: {error}", file=sys.stderr)
         return 1
 

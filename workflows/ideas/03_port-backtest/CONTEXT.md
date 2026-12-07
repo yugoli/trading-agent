@@ -29,8 +29,11 @@ Do NOT load: the whole `src/` tree, `live.py`, past reports.
    - Signed pair (`signed=True`): run `uv run trader pair <name> <long_sym> <short_sym> --days 700 --cost-bps 2 5` (e.g. `TSLA TSLQ`, `NVDA NVDS`, `QQQ PSQ`, `SPY SH`).
    - Read BOTH single-symbol `PAPER` verdicts and the `POOLED PAPER` basket verdict (essential for event/calendar/filing strategies across wider baskets like `@midcap`, `@highbeta`, `@sectors`, `@expanded`).
 5. For every idea earning single-symbol `PAPER` or `POOLED PAPER`:
-   - Run `uv run trader chart <strategy> <best_symbol>` (and each `PAPER` pair) to generate `reports/charts/<strategy>-<symbol>.png`.
-   - Set status to `backtested`: `uv run trader ideas set <id> backtested --note "<verdict summary with IS/HO returns, trades, PF, sizing, 2bp vs 5bp>"`.
+   - Run the two-stage verifier against the locked holdout (`config/verifier.json`) and trial ledger (`registry/trials.jsonl`):
+     `uv run trader verify <name> <best_symbol> --days 700 --cost-bps 2` (use `--days 2500` for `1d` strategies).
+     Only pass `--check-holdout` on the best dev survivor of the run (respects the 30-day rolling holdout touch budget).
+   - Run `uv run trader chart <strategy> <best_symbol> --holdout-start 2026-06-01` (and each `PAPER` pair) to generate `reports/charts/<strategy>-<symbol>.png`.
+   - Set status to `backtested`: `uv run trader ideas set <id> backtested --note "<verdict summary with IS/HO returns, trades, PF, DSR, folds, sizing, 2bp vs 5bp>"`.
 6. For every idea that earned `PASS` on both single-symbol and pooled verdicts:
    - Remove its unmerged strategy file or leave cleanly noted, and set status to `rejected`: `uv run trader ideas set <id> rejected --note "PASS: <specific failed gates and numbers>"`.
    - Re-run `uv run pytest` so the test suite ends green.

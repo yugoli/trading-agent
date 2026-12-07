@@ -158,6 +158,10 @@
 
   <section id="tab-orders" class="hidden">
     <div class="card">
+      <h2>Paper Fill Slippage Audit</h2>
+      <div id="slippage-summary" style="font-size:13px;color:var(--muted)">Loading…</div>
+    </div>
+    <div class="card">
       <h2>Recent Order Decisions (Last 40)</h2>
       <div style="overflow-x:auto">
         <table>
@@ -481,10 +485,37 @@ function render(s) {
       <td>${esc(o.reason)}</td>
     </tr>`).join('') || '<tr><td colspan="7" style="color:var(--muted)">No orders recorded.</td></tr>';
 
+  const sl = s.slippage || {count: 0};
+  const slipEl = document.getElementById('slippage-summary');
+  if (slipEl) {
+    if (sl.count > 0) {
+      const cls = sl.exceeds_assumed ? 'neg' : 'pos';
+      const tag = sl.exceeds_assumed ? 'EXCEEDS ASSUMED' : 'OK';
+      slipEl.innerHTML = `<strong>n=${sl.count}</strong> reconciled fills · mean <strong class="${cls}">${sl.mean_bps >= 0 ? '+' : ''}${sl.mean_bps.toFixed(1)} bp</strong> · median <strong>${sl.median_bps >= 0 ? '+' : ''}${sl.median_bps.toFixed(1)} bp</strong> vs ${sl.assumed_bps} bp backtest assumption <span class="badge ${sl.exceeds_assumed ? 'rejected' : 'paper'}">${tag}</span>`;
+    } else {
+      slipEl.textContent = 'No reconciled paper fills yet (run: trader slippage --reconcile).';
+    }
+  }
+
   const f = s.feed_stats;
   const recPct = f.missing ? (100 * f.filled / f.missing).toFixed(1) : '100.0';
+  const vr = s.verification || {};
+  const rl = vr.rails || {status: 'missing'};
+  const vf = vr.verifier || {status: 'missing'};
+  const railsBadge = rl.status === 'ok'
+    ? `<span class="badge paper">LOCKED (${esc(rl.hash)})</span>`
+    : `<span class="badge rejected">${esc(rl.status.toUpperCase())}</span>`;
+  const vfText = vf.status === 'ok'
+    ? `holdout ≥ <strong>${esc(vf.holdout_start)}</strong> · <strong>${vf.total_trials}</strong> total trials · holdout touches <strong>${vf.holdout_touches_30d}/${vf.holdout_touches_limit}</strong> (30d)`
+    : esc(vf.status);
+  const slipLine = sl.count > 0
+    ? `<span class="${sl.exceeds_assumed ? 'neg' : 'pos'}">${sl.mean_bps >= 0 ? '+' : ''}${sl.mean_bps.toFixed(1)} bp</span> mean (n=${sl.count}, median ${sl.median_bps >= 0 ? '+' : ''}${sl.median_bps.toFixed(1)} bp)`
+    : 'none reconciled';
   document.getElementById('health-summary').innerHTML = `
     <p><strong>Runner PID:</strong> ${s.runner_pid ?? 'Not running'}</p>
+    <p><strong>Risk Rails:</strong> ${railsBadge}</p>
+    <p><strong>Verifier:</strong> ${vfText}</p>
+    <p><strong>Paper Slippage:</strong> ${slipLine}</p>
     <p><strong>Errors today (paper.log):</strong> <span class="${s.log_health.errors_today ? 'neg' : 'pos'}">${s.log_health.errors_today}</span></p>
     <p><strong>Feed backfill rate (all recorded gaps):</strong> ${f.filled}/${f.missing} min recovered (${recPct}%)</p>
     <p><strong>Last log line:</strong> <code style="font-size:11.5px">${esc(s.log_health.last_line)}</code></p>`;

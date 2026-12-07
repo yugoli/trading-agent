@@ -55,6 +55,8 @@ def test_build_snapshot_reads_journal_deployments_and_ideas(workspace):
     assert len(snap["deployments"]) == 1 and snap["deployments"][0]["symbol"] == "TSLA"
     assert snap["idea_counts"]["backtested"] == 1
     assert "/charts/backtest/turn_of_month-DIA.png" in snap["ideas"][0]["charts"]
+    assert snap["slippage"]["count"] == 0
+    assert snap["verification"]["rails"]["status"] == "missing"
 
 
 def test_dashboard_serves_html_status_and_safe_charts(workspace):

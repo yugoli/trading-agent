@@ -9,6 +9,7 @@ from trader.strategies import (  # noqa: F401
     orb,
     orb_pair,
     rsi2_pullback,
+    rsi2_swing,
     sma_cross,
     turn_of_month,
     vwap_reversion,

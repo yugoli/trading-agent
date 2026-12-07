@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 import pandas as pd
 
-from trader.backtest import BacktestResult, walk_forward
+from trader.backtest import BacktestResult, walk_forward, walk_forward_locked
 from trader.bars import BarsError
 from trader.data import load_bars
 from trader.sizing import DEFAULT_RISK_PER_TRADE, position_fraction
@@ -85,6 +85,7 @@ def run_comparison(
     cost_bps: float,
     only_strategies: set[str] | None = None,
     feed: str = "auto",
+    holdout_start: str | None = None,
 ) -> list[Comparison]:
     bars: dict[tuple[str, str, str], pd.DataFrame | None] = {}
     rows = []
@@ -103,7 +104,13 @@ def run_comparison(
             frame = bars[key]
             if frame is None:
                 continue
-            in_sample, holdout = walk_forward(spec, frame, split, cost_bps=cost_bps)
+            if holdout_start:
+                try:
+                    in_sample, holdout = walk_forward_locked(spec, frame, holdout_start, cost_bps=cost_bps)
+                except ValueError:
+                    continue
+            else:
+                in_sample, holdout = walk_forward(spec, frame, split, cost_bps=cost_bps)
             rows.append(Comparison(spec.name, symbol, in_sample, holdout, judge(in_sample, holdout)))
     return sorted(rows, key=lambda row: row.holdout.return_pct, reverse=True)
 

@@ -78,7 +78,13 @@ def _summary_line(rows: tuple[DeploymentStatus, ...], account: AccountStatus) ->
 
 
 def render_report(
-    kind: str, when: str, account: AccountStatus, limits: RiskLimits, rows: tuple[DeploymentStatus, ...]
+    kind: str,
+    when: str,
+    account: AccountStatus,
+    limits: RiskLimits,
+    rows: tuple[DeploymentStatus, ...],
+    *,
+    slippage_line: str = "",
 ) -> str:
     alerts = _alerts(account, limits)
     lines = [
@@ -88,8 +94,10 @@ def render_report(
         f"Paper account equity ${account.equity_usd:,.2f} | day P&L ${account.day_pnl_usd:+.2f} | "
         f"drawdown from peak ${account.drawdown_usd:.2f}",
         "Risk: " + ("; ".join(alerts) if alerts else "OK, no limits hit"),
-        "",
     ]
+    if slippage_line:
+        lines.append(slippage_line)
+    lines.append("")
     if not rows:
         return "\n".join([*lines, "No strategies deployed."])
     lines += [

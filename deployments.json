@@ -18,5 +18,15 @@
     "strategy": "turn_of_month",
     "symbol": "XLV",
     "size": 0.18
+  },
+  {
+    "strategy": "rsi2_swing",
+    "symbol": "XLI",
+    "size": 0.25
+  },
+  {
+    "strategy": "rsi2_swing",
+    "symbol": "SPY",
+    "size": 0.31
   }
 ]

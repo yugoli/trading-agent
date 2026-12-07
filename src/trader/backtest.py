@@ -61,8 +61,9 @@ def run_backtest(
     bars: pd.DataFrame,
     cash: float = DEFAULT_CASH,
     cost_bps: float = DEFAULT_COST_BPS,
+    target: pd.Series | None = None,
 ) -> BacktestResult:
-    target = target_positions(spec, bars)
+    target = target_positions(spec, bars) if target is None else target.reindex(bars.index)
     data = bars.tz_localize(None)  # backtesting.py wants naive timestamps; keep market wall time
     engine = Backtest(
         data,
@@ -112,3 +113,39 @@ def walk_forward(
         raise ValueError(f"split must be between 0 and 1, got {split}")
     cut = int(len(bars) * split)
     return run_backtest(spec, bars.iloc[:cut], **kwargs), run_backtest(spec, bars.iloc[cut:], **kwargs)
+
+
+def split_locked(bars: pd.DataFrame, holdout_start: str | pd.Timestamp) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Fixed-date split: dev = bars strictly before `holdout_start`, holdout = on/after.
+
+    Unlike a moving percentage split, adding new sessions grows the holdout and never leaks
+    past holdout bars back into development.
+    """
+    cutoff = pd.Timestamp(holdout_start)
+    if bars.index.tz is not None:
+        cutoff = cutoff.tz_convert(bars.index.tz) if cutoff.tz is not None else cutoff.tz_localize(bars.index.tz)
+    elif cutoff.tz is not None:
+        cutoff = cutoff.tz_localize(None)
+    dev = bars[bars.index < cutoff]
+    holdout = bars[bars.index >= cutoff]
+    if dev.empty:
+        raise ValueError(f"no development bars before holdout_start={holdout_start}")
+    if holdout.empty:
+        raise ValueError(f"no holdout bars on/after holdout_start={holdout_start}")
+    return dev, holdout
+
+
+def walk_forward_locked(
+    spec: StrategySpec, bars: pd.DataFrame, holdout_start: str | pd.Timestamp, **kwargs: float
+) -> tuple[BacktestResult, BacktestResult]:
+    """Walk-forward backtest using a fixed calendar cutoff instead of a moving fraction.
+
+    Computes causal target signals on the full history before slicing so long-lookback indicators
+    (e.g. 200-day SMA) warm up on pre-holdout bars instead of staying NaN on short holdouts.
+    """
+    dev, holdout = split_locked(bars, holdout_start)
+    full_target = target_positions(spec, bars)
+    return (
+        run_backtest(spec, dev, target=full_target.loc[dev.index], **kwargs),
+        run_backtest(spec, holdout, target=full_target.loc[holdout.index], **kwargs),
+    )
