@@ -34,6 +34,7 @@ from trader.deploy import (
 )
 from dataclasses import asdict
 from trader.catalysts import CATALYSTS_FILE, CatalystError, load_catalysts, save_catalysts, set_catalyst_status
+from trader.crash_monitor import CRASH_MONITOR_FILE, load_snapshot as load_crash_snapshot
 from trader.ideas import IDEAS_FILE, IdeaError, load_ideas, ranked, save_ideas, score, set_status
 from trader.rails import RAILS_HASH_PATH, RAILS_PATH, RailsTampered, load_rails, rails_hash
 from trader.sessions import seconds_until_active, session_phase
@@ -369,7 +370,22 @@ def _read_verification_health(root: Path) -> dict[str, Any]:
         except Exception as err:
             verifier_info = {"status": "error", "error": str(err)}
 
-    return {"rails": rails_info, "verifier": verifier_info}
+    crash_snap = load_crash_snapshot(root / CRASH_MONITOR_FILE, max_age_days=None)
+    crash_info: dict[str, Any] = (
+        {
+            "status": "ok",
+            "as_of": crash_snap.as_of,
+            "generated_at": crash_snap.generated_at,
+            "score": crash_snap.score,
+            "level": crash_snap.level,
+            "exposure_multiplier": crash_snap.exposure_multiplier,
+            "signals": [asdict(s) for s in crash_snap.signals],
+        }
+        if crash_snap is not None
+        else {"status": "missing"}
+    )
+
+    return {"rails": rails_info, "verifier": verifier_info, "crash_monitor": crash_info}
 
 
 def _idea_charts(root: Path, idea_id: str, note: str) -> list[str]:

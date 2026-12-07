@@ -85,6 +85,7 @@ def render_report(
     rows: tuple[DeploymentStatus, ...],
     *,
     slippage_line: str = "",
+    regime_line: str = "",
 ) -> str:
     alerts = _alerts(account, limits)
     lines = [
@@ -95,6 +96,8 @@ def render_report(
         f"drawdown from peak ${account.drawdown_usd:.2f}",
         "Risk: " + ("; ".join(alerts) if alerts else "OK, no limits hit"),
     ]
+    if regime_line:
+        lines.append(regime_line)
     if slippage_line:
         lines.append(slippage_line)
     lines.append("")

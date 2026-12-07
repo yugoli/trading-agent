@@ -54,6 +54,7 @@ from trader.ideas import (
     set_status,
     unshelve,
 )
+from trader.options_condor import CondorError
 from trader.rails import AccountGuardError, RailsTampered
 from trader.strategy import REGISTRY, StrategyError
 from trader.verifier import VerifierError
@@ -425,6 +426,92 @@ def _rails(args: argparse.Namespace) -> int:
     return 0
 
 
+def _regime(args: argparse.Namespace) -> int:
+    from trader.crash_monitor import (
+        CRASH_MONITOR_FILE,
+        fetch_live_snapshot,
+        load_snapshot,
+        render_snapshot,
+        save_snapshot,
+    )
+
+    if args.refresh:
+        snap = fetch_live_snapshot()
+        if not args.no_save:
+            save_snapshot(snap, CRASH_MONITOR_FILE)
+        print(render_snapshot(snap))
+        return 0
+    snap = load_snapshot(CRASH_MONITOR_FILE, max_age_days=None)
+    if snap is None:
+        print("No macro/credit regime snapshot cached yet. Run `trader regime --refresh` to fetch FRED + Yahoo signals.")
+        return 0
+    print(render_snapshot(snap))
+    return 0
+
+
+def _condor(args: argparse.Namespace) -> int:
+    import datetime as dt
+
+    from trader.options_condor import (
+        OPTIONS_LEDGER_PATH,
+        OptionsLedger,
+        backtest_weekly_condor,
+        fetch_live_condor_quote,
+        render_backtest,
+        render_ledger,
+        render_live_quote,
+    )
+
+    if args.action == "ledger":
+        ledger = OptionsLedger(OPTIONS_LEDGER_PATH)
+        print(render_ledger(ledger.records()))
+        return 0
+
+    if args.action == "backtest":
+        import yfinance as yf
+
+        sym = args.symbol.upper()
+        vol_ticker = "^VXN" if sym == "QQQ" else "^VIX"
+        start = (dt.date.today() - dt.timedelta(days=args.days)).isoformat()
+        raw = yf.download([sym, vol_ticker], start=start, auto_adjust=True, progress=False)["Close"].dropna()
+        res = backtest_weekly_condor(
+            raw[sym],
+            raw[vol_ticker],
+            symbol=sym,
+            sleeve_usd=args.sleeve,
+            width=args.width,
+            target_put_delta=args.put_delta,
+            target_call_delta=args.call_delta,
+        )
+        print(render_backtest(res))
+        return 0
+
+    # plan: read-only live Alpaca Level 3 chain + mid quote vs BS model
+    from alpaca.data.historical.option import OptionHistoricalDataClient
+
+    from trader.live import _paper_client, _require_keys
+
+    key, secret = _require_keys()
+    trading_client = _paper_client()
+    opt_data_client = OptionHistoricalDataClient(key, secret)
+    exp = dt.date.fromisoformat(args.expiry) if args.expiry else None
+    quote = fetch_live_condor_quote(
+        trading_client,
+        opt_data_client,
+        symbol=args.symbol,
+        width=args.width,
+        target_put_delta=args.put_delta,
+        target_call_delta=args.call_delta,
+        expiry=exp,
+    )
+    print(render_live_quote(quote))
+    if args.log_shadow:
+        ledger = OptionsLedger(OPTIONS_LEDGER_PATH)
+        ledger.append(quote, mode="shadow")
+        print(f"\nlogged shadow entry to {OPTIONS_LEDGER_PATH}")
+    return 0
+
+
 def main() -> int:
     load_dotenv()
     parser = argparse.ArgumentParser(prog="trader")
@@ -568,6 +655,30 @@ def main() -> int:
     rl_sub.add_parser("lock", help="re-record config/rails.sha256 after intentional owner edits")
     rl.set_defaults(run=_rails)
 
+    reg = sub.add_parser("regime", help="macro/credit crash-monitor overlay (FRED OAS + VIX + breadth)")
+    reg.add_argument("--refresh", action="store_true", help="fetch latest FRED + Yahoo data and save snapshot")
+    reg.add_argument("--no-save", action="store_true", help="print refreshed snapshot without writing data/crash_monitor.json")
+    reg.set_defaults(run=_regime)
+
+    cnd = sub.add_parser("condor", help="weekly iron condor options sleeve (BS model, RV<=VXN filter, Alpaca L3 quotes)")
+    cnd_sub = cnd.add_subparsers(dest="action", required=True)
+    cnd_plan = cnd_sub.add_parser("plan", help="read-only live plan comparing BS model credit vs Alpaca L3 mid")
+    cnd_plan.add_argument("--symbol", default="QQQ")
+    cnd_plan.add_argument("--width", type=float, default=10.0)
+    cnd_plan.add_argument("--put-delta", type=float, default=0.20)
+    cnd_plan.add_argument("--call-delta", type=float, default=0.10)
+    cnd_plan.add_argument("--expiry", default="", help="override YYYY-MM-DD expiry (defaults to next weekly Friday)")
+    cnd_plan.add_argument("--log-shadow", action="store_true", help="append model-vs-mid snapshot to registry/options_ledger.jsonl")
+    cnd_bt = cnd_sub.add_parser("backtest", help="modeled BS weekly iron condor backtest (Fri entry, 50% TP, RV<=VXN)")
+    cnd_bt.add_argument("--symbol", default="QQQ")
+    cnd_bt.add_argument("--days", type=int, default=1825, help="lookback calendar days (default 5 yrs)")
+    cnd_bt.add_argument("--sleeve", type=float, default=10_000.0)
+    cnd_bt.add_argument("--width", type=float, default=10.0)
+    cnd_bt.add_argument("--put-delta", type=float, default=0.20)
+    cnd_bt.add_argument("--call-delta", type=float, default=0.10)
+    cnd_sub.add_parser("ledger", help="show model vs live broker mid vs fill ledger")
+    cnd.set_defaults(run=_condor)
+
     pair = sub.add_parser("pair", help="walk-forward a signed strategy on a long/inverse ETF pair, with charts")
     pair.add_argument("strategy", choices=sorted(n for n, s in REGISTRY.items() if s.signed))
     pair.add_argument("long_symbol")
@@ -583,7 +694,7 @@ def main() -> int:
         return args.run(args)
     except (
         BarsError, StrategyError, DeployError, IdeaError, CatalystError,
-        VerifierError, RailsTampered, AccountGuardError, ValueError,
+        CondorError, VerifierError, RailsTampered, AccountGuardError, ValueError,
     ) as error:  # PairError is a ValueError
         print(f"error: {error}", file=sys.stderr)
         return 1

@@ -29,6 +29,7 @@ from trader.catalysts import (
     save_catalysts,
     set_catalyst_status,
 )
+from trader.crash_monitor import current_exposure_multiplier, load_snapshot as load_crash_snapshot
 from trader.data import SESSION_END, SESSION_START, _resolve_alpaca_feed, load_bars
 from trader.deploy import Deployment
 from trader.feed import ingest
@@ -338,6 +339,18 @@ def run_paper(deployments: tuple[Deployment, ...]) -> None:
         if bars.empty or bars.index[-1] == last_bar[symbol]:
             return
         raw_target = float(target_positions(spec, bars).iloc[-1]) * deployment.size
+        if not deployment.short_symbol and raw_target > 0:
+            overlay_mult, overlay_snap = current_exposure_multiplier()
+            if overlay_mult < 1.0:
+                log.info(
+                    "crash overlay %s (score=%d): scaling %s on %s by %.1fx",
+                    overlay_snap.level if overlay_snap else "?",
+                    overlay_snap.score if overlay_snap else -1,
+                    spec.name,
+                    symbol,
+                    overlay_mult,
+                )
+                raw_target *= overlay_mult
         if spec.timeframe == "1d":
             closed_at = bars.index[-1] + pd.Timedelta(hours=15, minutes=55)
         else:
@@ -644,9 +657,17 @@ def build_report(kind: str, deployments: tuple[Deployment, ...]) -> str:
             f"Slippage (n={slip_summary.count}): mean {slip_summary.mean_bps:+.1f} bp, "
             f"median {slip_summary.median_bps:+.1f} bp vs {slip_summary.assumed_bps:g} bp assumed [{tag}]"
         )
+    regime_snap = load_crash_snapshot()
+    regime_line = ""
+    if regime_snap is not None:
+        regime_line = (
+            f"Macro regime ({regime_snap.as_of}): {regime_snap.level} "
+            f"(score {regime_snap.score}/16, long-equity cap {regime_snap.exposure_multiplier:.1f}x)"
+        )
     now = dt.datetime.now(dt.timezone.utc).astimezone(pd.Timestamp.now(tz=MARKET_TZ).tzinfo)
     text = render_report(
-        kind, f"{now:%Y-%m-%d %H:%M} ET", status, limits, tuple(rows), slippage_line=slippage_line
+        kind, f"{now:%Y-%m-%d %H:%M} ET", status, limits, tuple(rows),
+        slippage_line=slippage_line, regime_line=regime_line,
     )
     REPORTS_DIR.mkdir(exist_ok=True)
     (REPORTS_DIR / f"{now:%Y-%m-%d}-{kind}.md").write_text(text + "\n")

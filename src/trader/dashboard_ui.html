@@ -508,12 +508,18 @@ function render(s) {
   const vfText = vf.status === 'ok'
     ? `holdout ≥ <strong>${esc(vf.holdout_start)}</strong> · <strong>${vf.total_trials}</strong> total trials · holdout touches <strong>${vf.holdout_touches_30d}/${vf.holdout_touches_limit}</strong> (30d)`
     : esc(vf.status);
+  const cm = vr.crash_monitor || {status: 'missing'};
+  const cmBadgeClass = cm.level === 'HIGH' ? 'rejected' : (cm.level === 'ELEVATED' ? 'proposed' : 'paper');
+  const cmText = cm.status === 'ok'
+    ? `<span class="badge ${cmBadgeClass}">${esc(cm.level)}</span> score <strong>${cm.score}/16</strong> · cap <strong>${Number(cm.exposure_multiplier).toFixed(1)}x</strong> (${esc(cm.as_of)})`
+    : 'not fetched (run: trader regime --refresh)';
   const slipLine = sl.count > 0
     ? `<span class="${sl.exceeds_assumed ? 'neg' : 'pos'}">${sl.mean_bps >= 0 ? '+' : ''}${sl.mean_bps.toFixed(1)} bp</span> mean (n=${sl.count}, median ${sl.median_bps >= 0 ? '+' : ''}${sl.median_bps.toFixed(1)} bp)`
     : 'none reconciled';
   document.getElementById('health-summary').innerHTML = `
     <p><strong>Runner PID:</strong> ${s.runner_pid ?? 'Not running'}</p>
     <p><strong>Risk Rails:</strong> ${railsBadge}</p>
+    <p><strong>Macro Crash Overlay:</strong> ${cmText}</p>
     <p><strong>Verifier:</strong> ${vfText}</p>
     <p><strong>Paper Slippage:</strong> ${slipLine}</p>
     <p><strong>Errors today (paper.log):</strong> <span class="${s.log_health.errors_today ? 'neg' : 'pos'}">${s.log_health.errors_today}</span></p>
