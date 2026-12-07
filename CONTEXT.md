@@ -2,7 +2,9 @@
 
 Two pipelines share one factory (`_shared/`) and one code base. [hard-limits.md](_shared/hard-limits.md) applies to every step.
 
-## Ideas: weekdays, autonomous scout-to-backtest, owner approves PAPER winners
+## Ideas: weekdays 2x, autonomous scout-to-backtest, owner approves PAPER winners
+
+Two scheduled runs (LaunchAgents → `~/.claude/scheduled-tasks/run-trading-task.sh`): `trading-ideas-daily` 7:00 PT (intraday, `23x5` overnight, ETF pairs; ids `<date>-am-<x>`) and `trading-ideas-evening` 18:30 PT (`1d` swing, mean-reversion, calendar/event flow; ids `<date>-pm-<x>`).
 
 | Step | Job | Lands in | Check |
 |---|---|---|---|
@@ -15,7 +17,15 @@ Two pipelines share one factory (`_shared/`) and one code base. [hard-limits.md]
 Idea statuses, enforced by `src/trader/ideas.py`:
 `graded -> proposed | shelved`, `shelved -> graded` (via `unshelve`), `proposed -> backtested | approved | rejected`, `approved -> backtested | rejected`, `backtested -> approved | paper | rejected`, `paper -> retired`.
 
-The scheduled run executes 01-04 automatically and stops before 05. Step 05 runs only when the owner replies approving `backtested` PAPER winners.
+Each scheduled run executes 01-04 automatically and stops before 05. Step 05 runs only when the owner approves `backtested` PAPER winners, by email reply or the dashboard's Deploy button.
+
+## Sessions
+
+Strategies declare a session (`rth`, `extended`, `23x5`; `src/trader/sessions.py`). `23x5` = US overnight equities (21:00-04:00 ET Sun-Thu, live since 2026-12-06). Extended/overnight orders are limit-only with a ±30 bps collar and require Alpaca `overnight_tradable`. Backtest with `--session` and `--feed overnight|boats` as needed.
+
+## Dashboard
+
+`uv run trader dashboard --host 0.0.0.0 --port 8787`; always on via `com.trading-agent.dashboard` (`ops/`), `athena:8787` on LAN/VPN. Shows account, positions, pending orders, ideas, log health. Write actions: kill switch (`KILL` file), reject idea, paper-deploy idea.
 
 ## Reports: weekdays, read-only
 
@@ -31,3 +41,4 @@ The scheduled run executes 01-04 automatically and stops before 05. Step 05 runs
 - What is trading: `uv run trader deploy list`; runner up if `pgrep -f "bin/trader paper"` prints a pid
 - Last reports: newest `reports/*-midday.md` and `reports/*-eod.md`
 - Scheduled-run transcripts: `logs/task-<task>.log`
+- Dashboard: `http://athena.local:8787` (log `logs/dashboard.log`)

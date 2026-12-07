@@ -14,14 +14,17 @@ Shape: an umbrella over two pipelines (ideas, reports) on top of a Python packag
 | `_shared/` | rules that hold on every run; [hard-limits.md](_shared/hard-limits.md) applies to everything |
 | `_tools/` | `links.py` (checks links and input paths), `make_charts.py` (rule-graphic starter) |
 | `src/trader/`, `tests/` | the code; [README.md](README.md) is the human guide to it |
-| `scripts/`, `ops/` | event-calendar builder; LaunchAgent for the always-on paper runner |
+| `scripts/`, `ops/` | event-calendar builder; LaunchAgent plists (paper runner, dashboard, evening idea run) |
+| `src/trader/dashboard.py` | web dashboard `athena:8787` (`com.trading-agent.dashboard`): status, positions, ideas; POSTs for kill switch, reject, paper-deploy |
+| `src/trader/sessions.py` | US session model: `rth`, `extended`, `23x5` (overnight 21:00-04:00 ET, maintenance 20:00-21:00 ET) |
 
 ## Route by task
 
 | If | Go to |
 |---|---|
-| daily idea run (scheduled, weekday 7:00 PT) | [01_scout](workflows/ideas/01_scout/CONTEXT.md), then 02, 03 (auto-backtest), 04 (present PAPER winners); stop before 05 |
-| the owner approved backtested idea ids | [05_deploy](workflows/ideas/05_deploy/CONTEXT.md) |
+| morning idea run (scheduled, weekday 7:00 PT; intraday + `23x5` overnight + ETF pairs; ids `<date>-am-<x>`) | [01_scout](workflows/ideas/01_scout/CONTEXT.md), then 02, 03 (auto-backtest), 04 (present PAPER winners); stop before 05 |
+| evening idea run (scheduled, weekday 18:30 PT; `1d` swing / mean-reversion / event flow; ids `<date>-pm-<x>`) | same steps 01-04; stop before 05 |
+| the owner approved backtested idea ids (email reply or dashboard Deploy) | [05_deploy](workflows/ideas/05_deploy/CONTEXT.md) |
 | midday report (9:30 PT) | [midday](workflows/reports/midday/CONTEXT.md) |
 | end-of-day report (13:10 PT) | [eod](workflows/reports/eod/CONTEXT.md) |
 | asked for status | [CONTEXT.md](CONTEXT.md), Status section |
