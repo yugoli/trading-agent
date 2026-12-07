@@ -14,7 +14,7 @@ Shape: an umbrella over two pipelines (ideas, reports) on top of a Python packag
 | `_shared/` | rules that hold on every run; [hard-limits.md](_shared/hard-limits.md) applies to everything |
 | `_tools/` | `links.py` (checks links and input paths), `make_charts.py` (rule-graphic starter) |
 | `src/trader/`, `tests/` | the code; [README.md](README.md) is the human guide to it |
-| `scripts/`, `ops/` | event-calendar builder; LaunchAgent plists (paper runner, dashboard, evening idea run) |
+| `scripts/`, `ops/` | event-calendar builder; LaunchAgent plists (paper runner, dashboard, evening idea run, weekday 6:15 PT regime refresh `com.trading-agent.regime`, Friday 12:40 PT / 15:40 ET shadow condor `com.trading-agent.condor-shadow`) |
 | `src/trader/dashboard.py` | web dashboard `athena:8787` (`com.trading-agent.dashboard`): status, positions, ideas; POSTs for kill switch, reject, paper-deploy |
 | `src/trader/sessions.py` | US session model: `rth`, `extended`, `23x5` (overnight 21:00-04:00 ET, maintenance 20:00-21:00 ET) |
 

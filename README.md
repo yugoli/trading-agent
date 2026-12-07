@@ -34,6 +34,7 @@ A user LaunchAgent (`ops/com.trading-agent.paper.plist`, installed in `~/Library
 `trader paper` at login and restarts it if it exits. Output goes to `logs/paper.log`.
 A second LaunchAgent (`ops/com.trading-agent.dashboard.plist`) serves the local/VPN web cockpit on port `8787`
 (`uv run trader dashboard --host 0.0.0.0 --port 8787`).
+Scheduled LaunchAgents: `ops/com.trading-agent.regime.plist` (weekdays 6:15 PT, refreshes `data/crash_monitor.json` -> `logs/regime.log`) and `ops/com.trading-agent.condor-shadow.plist` (Fridays 12:40 PT / 15:40 ET, logs QQQ iron condor BS model vs live Alpaca L3 mid -> `logs/condor-shadow.log`).
 
 ```bash
 launchctl kickstart -k gui/$(id -u)/com.trading-agent.paper       # restart paper runner
