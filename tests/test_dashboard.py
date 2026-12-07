@@ -93,3 +93,79 @@ def test_dashboard_actions_kill_switch_deploy_and_remove(workspace):
         assert code == 200 and res["ok"] is True
         snap = build_snapshot(workspace, fetch_broker=False)
         assert {d["symbol"] for d in snap["deployments"]} == {"TSLA"}
+
+
+def test_snapshot_positions_and_open_orders_when_disconnected(workspace):
+    snap = build_snapshot(workspace, fetch_broker=False)
+    assert snap["broker_connected"] is False
+    assert snap["positions"] == []
+    assert snap["open_orders"] == []
+    assert snap["account"]["cash_usd"] is None
+    assert snap["account"]["positions_value_usd"] is None
+    assert snap["deployments"][0]["position_usd"] is None
+    assert snap["deployments"][0]["pending_order"] is None
+
+
+def test_snapshot_positions_and_open_orders_from_broker(workspace):
+    fake_broker = {
+        "equity_usd": 100_050.0,
+        "day_pnl_usd": 12.5,
+        "cash_usd": 99_580.0,
+        "positions": {
+            "TSLA": {
+                "symbol": "TSLA",
+                "qty": 1.1,
+                "avg_entry_price": 420.0,
+                "current_price": 427.27,
+                "market_value": 470.0,
+                "unrealized_pl": 8.0,
+                "unrealized_plpc": 1.73,
+            },
+            "SPY": {
+                "symbol": "SPY",
+                "qty": 0.5,
+                "avg_entry_price": 600.0,
+                "current_price": 602.0,
+                "market_value": 301.0,
+                "unrealized_pl": 1.0,
+                "unrealized_plpc": 0.33,
+            },
+        },
+        "open_orders": [
+            {
+                "id": "ord-pend-1",
+                "symbol": "TSLA",
+                "side": "buy",
+                "status": "accepted",
+                "notional_usd": 470.0,
+                "qty": None,
+                "limit_price": None,
+                "submitted_at": "2026-12-04T21:00:01+00:00",
+            },
+            {
+                "id": "ord-pend-2",
+                "symbol": "QQQ",
+                "side": "buy",
+                "status": "accepted",
+                "notional_usd": 500.0,
+                "qty": None,
+                "limit_price": None,
+                "submitted_at": "2026-12-04T21:00:01+00:00",
+            },
+        ],
+    }
+    with patch("trader.dashboard._fetch_broker_state", return_value=fake_broker):
+        snap = build_snapshot(workspace, fetch_broker=True)
+
+    assert snap["broker_connected"] is True
+    assert snap["account"]["cash_usd"] == 99_580.0
+    assert snap["account"]["positions_value_usd"] == 771.0
+    assert [p["symbol"] for p in snap["positions"]] == ["TSLA", "SPY"]
+    assert snap["positions"][0]["strategy"] == "orb"
+    assert snap["positions"][1]["strategy"] == "unmanaged"
+    assert len(snap["open_orders"]) == 2
+    assert snap["open_orders"][0]["strategy"] == "orb"
+    assert snap["open_orders"][1]["strategy"] == "unmanaged"
+    dep = snap["deployments"][0]
+    assert dep["position_usd"] == 470.0
+    assert dep["pending_order"]["id"] == "ord-pend-1"

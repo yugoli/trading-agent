@@ -120,6 +120,10 @@
   </div>
 
   <section id="tab-overview">
+    <div class="card" style="margin-bottom:14px">
+      <h2>Current Positions &amp; Pending Orders <span id="pos-summary" style="font-size:12px;font-weight:500;color:var(--muted)"></span></h2>
+      <div id="positions-panel"></div>
+    </div>
     <div class="grid-2">
       <div class="card">
         <h2>Cumulative Paper P&amp;L ($) <span style="font-size:11.5px;font-weight:500;color:var(--muted)">Daily close from journal.db</span></h2>
@@ -291,6 +295,72 @@ function renderIdeas() {
   }).join('');
 }
 
+function renderPositionsPanel(s) {
+  const host = document.getElementById('positions-panel');
+  const sum = document.getElementById('pos-summary');
+  if (!s.broker_connected) {
+    sum.textContent = 'Broker disconnected';
+    host.innerHTML = '<div style="color:var(--muted);font-size:12.5px">Alpaca paper broker is not connected — live positions and pending orders are unavailable (showing journal data only).</div>';
+    return;
+  }
+  const positions = s.positions || [];
+  const openOrders = s.open_orders || [];
+  const totalPos = s.account?.positions_value_usd ?? 0;
+  const cash = s.account?.cash_usd ?? s.account?.equity_usd ?? 0;
+  const parts = [
+    positions.length ? `${positions.length} open (${fmtUSD(totalPos)})` : '0 open (100% cash)',
+    openOrders.length ? `${openOrders.length} pending` : '0 pending',
+  ];
+  sum.textContent = parts.join(' · ');
+
+  let html = '';
+  if (positions.length) {
+    const rows = positions.map(p => {
+      const plCls = p.unrealized_pl >= 0 ? 'pos' : 'neg';
+      const plPct = (p.unrealized_plpc >= 0 ? '+' : '') + Number(p.unrealized_plpc || 0).toFixed(2) + '%';
+      return `<tr>
+        <td><strong>${esc(p.symbol)}</strong></td>
+        <td><span class="badge ${p.strategy === 'unmanaged' ? 'proposed' : 'paper'}">${esc(p.strategy)}</span></td>
+        <td>${Number(p.qty).toLocaleString(undefined, {maximumFractionDigits: 4})}</td>
+        <td>${fmtUSD(p.avg_entry_price)}</td>
+        <td>${fmtUSD(p.current_price)}</td>
+        <td><strong>${fmtUSD(p.market_value)}</strong></td>
+        <td class="${plCls}"><strong>${fmtUSD(p.unrealized_pl, true)}</strong> (${plPct})</td>
+      </tr>`;
+    }).join('');
+    html += `<div style="overflow-x:auto"><table>
+      <thead><tr><th>Symbol</th><th>Strategy</th><th>Qty</th><th>Avg Entry</th><th>Last</th><th>Market Value</th><th>Unrealized P&amp;L</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table></div>`;
+  } else {
+    html += `<div style="color:var(--muted);font-size:12.5px">No open positions — <strong>100% cash (${fmtUSD(cash)})</strong>.</div>`;
+  }
+
+  if (openOrders.length) {
+    const oRows = openOrders.map(o => {
+      const sizeStr = o.notional_usd != null ? fmtUSD(o.notional_usd) : (o.qty != null ? `${o.qty} sh` : '—');
+      const limStr = o.limit_price != null ? ` @ ${fmtUSD(o.limit_price)}` : '';
+      const sub = o.submitted_at ? new Date(o.submitted_at).toLocaleString() : '—';
+      return `<tr>
+        <td><strong>${esc(o.symbol)}</strong></td>
+        <td><span class="badge ${o.strategy === 'unmanaged' ? 'proposed' : 'backtested'}">${esc(o.strategy)}</span></td>
+        <td><strong>${esc(o.side.toUpperCase())}</strong></td>
+        <td>${esc(sizeStr + limStr)}</td>
+        <td><span class="badge proposed">${esc(o.status.toUpperCase())}</span></td>
+        <td>${esc(sub)}</td>
+      </tr>`;
+    }).join('');
+    html += `<div style="margin-top:12px;padding-top:10px;border-top:1px dashed var(--line)">
+      <div style="font-size:12px;font-weight:700;margin-bottom:6px;color:var(--ink)">Pending Broker Orders (${openOrders.length})</div>
+      <div style="overflow-x:auto"><table>
+        <thead><tr><th>Symbol</th><th>Strategy</th><th>Side</th><th>Size</th><th>Status</th><th>Submitted</th></tr></thead>
+        <tbody>${oRows}</tbody>
+      </table></div>
+    </div>`;
+  }
+  host.innerHTML = html;
+}
+
 function render(s) {
   STATE = s;
   document.getElementById('updated-at').textContent = 'Updated ' + s.generated_at;
@@ -331,21 +401,31 @@ function render(s) {
   document.getElementById('kpi-pipe-sub').textContent = `${prop} proposed · ${ic.rejected || 0} rejected`;
   document.getElementById('tab-badge-res').textContent = winners ? `(${winners} ready)` : '';
 
+  renderPositionsPanel(s);
   renderPnlChart(s.equity_curve);
   renderCovChart(s.daily_coverage);
 
   document.getElementById('dep-count').textContent = `${s.deployments.length} active`;
-  document.getElementById('strat-grid').innerHTML = s.deployments.map(d => `
+  document.getElementById('strat-grid').innerHTML = s.deployments.map(d => {
+    const posText = d.position_usd == null
+      ? '—'
+      : (d.position_usd > 0
+          ? `${fmtUSD(d.position_usd)} (${fmtUSD(d.unrealized_pl, true)})`
+          : 'Flat');
+    const pendBadge = d.pending_order
+      ? `<span class="badge proposed" style="margin-left:4px">Pending ${esc(d.pending_order.side.toUpperCase())}${d.pending_order.notional_usd != null ? ' ' + fmtUSD(d.pending_order.notional_usd) : ''}</span>`
+      : '';
+    return `
     <div class="strat-card">
       <div class="strat-head">
         <div><strong>${esc(d.strategy)}</strong> on <strong>${esc(d.symbol)}</strong></div>
-        <span class="badge paper">${Math.round(d.size * 100)}% (${fmtUSD(d.allocation_usd)})</span>
+        <div><span class="badge paper">${Math.round(d.size * 100)}% (${fmtUSD(d.allocation_usd)})</span>${pendBadge}</div>
       </div>
       <div style="font-size:12px;color:var(--muted);margin-top:5px">${esc(d.edge).slice(0, 155)}${d.edge.length > 155 ? '…' : ''}</div>
       <div class="meta-row">
         <span>TF: <strong>${esc(d.timeframe)}</strong></span>
         <span>Session: <strong>${esc((d.session || 'rth').toUpperCase())}</strong></span>
-        <span>Pos: <strong>${fmtUSD(d.position_usd)}</strong></span>
+        <span>Pos: <strong>${posText}</strong></span>
         <span>Bars today: <strong>${d.bars_today}</strong></span>
         <span>Gaps: <strong>${d.gaps_today} (${d.unfilled_today} unfill)</strong></span>
       </div>
@@ -353,7 +433,8 @@ function render(s) {
         <span style="font-size:11.5px;color:var(--muted)">${d.last_order ? `Last: ${d.last_order.side.toUpperCase()} ${fmtUSD(d.last_order.notional_usd)} (${d.last_order.ts.slice(0,10)})` : 'No orders logged yet'}</span>
         <button onclick="removeDep('${esc(d.symbol)}')" style="padding:3px 8px;font-size:11.5px">Remove</button>
       </div>
-    </div>`).join('') || '<div style="color:var(--muted)">No strategies deployed.</div>';
+    </div>`;
+  }).join('') || '<div style="color:var(--muted)">No strategies deployed.</div>';
 
   document.getElementById('orders-body').innerHTML = (s.orders || []).map(o => `
     <tr>

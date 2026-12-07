@@ -81,23 +81,44 @@ def _fetch_broker_state() -> dict[str, Any] | None:
     if not (os.getenv("ALPACA_API_KEY") and os.getenv("ALPACA_SECRET_KEY")):
         return None
     try:
+        from alpaca.trading.enums import QueryOrderStatus
+        from alpaca.trading.requests import GetOrdersRequest
         from trader.live import _paper_client
 
         client = _paper_client()
         acct = client.get_account()
         positions = {}
         for pos in client.get_all_positions():
-            positions[pos.symbol.upper()] = {
+            sym = pos.symbol.upper()
+            positions[sym] = {
+                "symbol": sym,
                 "qty": float(pos.qty),
+                "avg_entry_price": float(pos.avg_entry_price),
+                "current_price": float(pos.current_price),
                 "market_value": float(pos.market_value),
                 "unrealized_pl": float(pos.unrealized_pl),
-                "current_price": float(pos.current_price),
+                "unrealized_plpc": float(pos.unrealized_plpc) * 100.0,
             }
+        open_orders = []
+        for o in client.get_orders(GetOrdersRequest(status=QueryOrderStatus.OPEN)):
+            open_orders.append(
+                {
+                    "id": str(o.id),
+                    "symbol": str(o.symbol).upper(),
+                    "side": str(getattr(o.side, "value", o.side)).lower(),
+                    "status": str(getattr(o.status, "value", o.status)).lower(),
+                    "notional_usd": round(float(o.notional), 2) if o.notional is not None else None,
+                    "qty": float(o.qty) if o.qty is not None else None,
+                    "limit_price": round(float(o.limit_price), 2) if o.limit_price is not None else None,
+                    "submitted_at": o.submitted_at.isoformat() if o.submitted_at else None,
+                }
+            )
         data = {
             "equity_usd": float(acct.equity),
             "day_pnl_usd": float(acct.equity) - float(acct.last_equity),
             "cash_usd": float(acct.cash),
             "positions": positions,
+            "open_orders": open_orders,
         }
         _BROKER_CACHE["ts"] = now
         _BROKER_CACHE["data"] = data
@@ -322,18 +343,39 @@ def build_snapshot(root: Path, *, fetch_broker: bool = True) -> dict[str, Any]:
     deployed_capital = sum(d.size * max_pos_cap for d in deployments)
     net_pnl_on_deployed_pct = (100.0 * net_pnl / deployed_capital) if deployed_capital > 0 else 0.0
 
+    dep_by_symbol = {d.symbol: d.strategy for d in deployments}
+    broker_positions = broker["positions"] if broker else {}
+    broker_open_orders = broker.get("open_orders", []) if broker else []
+
+    open_positions = [
+        {
+            "symbol": sym,
+            "strategy": dep_by_symbol.get(sym, "unmanaged"),
+            "qty": round(float(p["qty"]), 6),
+            "avg_entry_price": round(float(p.get("avg_entry_price", 0.0)), 2),
+            "current_price": round(float(p.get("current_price", 0.0)), 2),
+            "market_value": round(float(p["market_value"]), 2),
+            "unrealized_pl": round(float(p["unrealized_pl"]), 2),
+            "unrealized_plpc": round(float(p.get("unrealized_plpc", 0.0)), 2),
+        }
+        for sym, p in sorted(broker_positions.items(), key=lambda kv: abs(kv[1]["market_value"]), reverse=True)
+    ]
+    open_orders = [
+        {**o, "strategy": dep_by_symbol.get(o["symbol"], "unmanaged")}
+        for o in broker_open_orders
+    ]
+    pending_by_symbol: dict[str, dict[str, Any]] = {}
+    for o in open_orders:
+        pending_by_symbol.setdefault(o["symbol"], o)
+    positions_value = sum(p["market_value"] for p in open_positions)
+
     dep_rows = []
     for d in deployments:
         spec = REGISTRY.get(d.strategy)
         today_sym = journal["today_by_symbol"].get(
             d.symbol, {"bars": 0, "blocked": 0, "buys": 0, "sells": 0, "gaps": 0, "unfilled": 0}
         )
-        pos = (broker["positions"].get(d.symbol) if broker else None) or {
-            "qty": 0.0,
-            "market_value": 0.0,
-            "unrealized_pl": 0.0,
-            "current_price": 0.0,
-        }
+        pos = broker_positions.get(d.symbol) if broker else None
         dep_rows.append(
             {
                 "strategy": d.strategy,
@@ -343,8 +385,10 @@ def build_snapshot(root: Path, *, fetch_broker: bool = True) -> dict[str, Any]:
                 "timeframe": spec.timeframe if spec else "?",
                 "session": spec.session if spec else "rth",
                 "edge": spec.edge if spec else "",
-                "position_usd": round(pos["market_value"], 2),
-                "unrealized_pl": round(pos["unrealized_pl"], 2),
+                "position_usd": round(float(pos["market_value"]), 2) if pos else (0.0 if broker else None),
+                "position_qty": round(float(pos["qty"]), 6) if pos else (0.0 if broker else None),
+                "unrealized_pl": round(float(pos["unrealized_pl"]), 2) if pos else (0.0 if broker else None),
+                "pending_order": pending_by_symbol.get(d.symbol),
                 "bars_today": today_sym["bars"],
                 "blocked_today": today_sym["blocked"],
                 "buys_today": today_sym["buys"],
@@ -401,12 +445,16 @@ def build_snapshot(root: Path, *, fetch_broker: bool = True) -> dict[str, Any]:
         "broker_connected": broker is not None,
         "account": {
             "equity_usd": round(equity, 2),
+            "cash_usd": round(float(broker["cash_usd"]), 2) if broker else None,
+            "positions_value_usd": round(positions_value, 2) if broker else None,
             "net_pnl_usd": round(net_pnl, 2),
             "day_pnl_usd": round(day_pnl_usd, 2),
             "drawdown_usd": round(drawdown, 2),
             "deployed_cap_usd": round(deployed_capital, 2),
             "net_pnl_on_deployed_pct": round(net_pnl_on_deployed_pct, 2),
         },
+        "positions": open_positions,
+        "open_orders": open_orders,
         "deployments": dep_rows,
         "registered_strategies": sorted(name for name, spec in REGISTRY.items() if not spec.signed),
         "equity_curve": journal["equity_curve"],
