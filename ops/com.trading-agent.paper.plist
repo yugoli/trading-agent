@@ -8,17 +8,17 @@
     <array>
         <string>/usr/bin/caffeinate</string>
         <string>-is</string>
-        <string>/Users/liliang/.local/bin/uv</string>
+        <string>/Users/<USER>/.local/bin/uv</string>
         <string>run</string>
         <string>trader</string>
         <string>paper</string>
     </array>
     <key>WorkingDirectory</key>
-    <string>/Users/liliang/Projects/trading-agent</string>
+    <string>/Users/<USER>/Projects/trading-agent</string>
     <key>EnvironmentVariables</key>
     <dict>
         <key>PATH</key>
-        <string>/Users/liliang/.local/bin:/opt/homebrew/bin:/usr/bin:/bin</string>
+        <string>/Users/<USER>/.local/bin:/opt/homebrew/bin:/usr/bin:/bin</string>
     </dict>
     <key>RunAtLoad</key>
     <true/>
@@ -27,8 +27,8 @@
     <key>ThrottleInterval</key>
     <integer>60</integer>
     <key>StandardOutPath</key>
-    <string>/Users/liliang/Projects/trading-agent/logs/paper.log</string>
+    <string>/Users/<USER>/Projects/trading-agent/logs/paper.log</string>
     <key>StandardErrorPath</key>
-    <string>/Users/liliang/Projects/trading-agent/logs/paper.log</string>
+    <string>/Users/<USER>/Projects/trading-agent/logs/paper.log</string>
 </dict>
 </plist>

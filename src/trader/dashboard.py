@@ -1,6 +1,6 @@
 """Local/VPN web dashboard for trading-agent (stdlib HTTP server, zero extra dependencies).
 
-Binds to 0.0.0.0:8787 by default so it is reachable over LAN (athena.local:8787) and
+Binds to 0.0.0.0:8787 by default so it is reachable over LAN (<host>.local:8787) and
 Tailscale/WireGuard VPN without exposing anything to the public internet.
 """
 

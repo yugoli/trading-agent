@@ -1,6 +1,6 @@
 # Email format - every email this project sends
 
-To li.liang1@gmail.com only, with the Gmail connector's send tool (see [hard-limits.md](hard-limits.md)). The body is HTML: headings, lists, real HTML tables. Never Markdown.
+To the owner's email address configured in local agent context (`~/.claude/CLAUDE.md`) only, with the Gmail connector's send tool (see [hard-limits.md](hard-limits.md)). The body is HTML: headings, lists, real HTML tables. Never Markdown.
 
 ## Subjects
 

@@ -20,7 +20,7 @@ from typing import Any
 CATALYSTS_FILE = Path("catalysts.json")
 MAX_TACTICAL_SIZE = 0.20  # hard cap on single tactical event bet (fraction of MAX_POSITION_USD)
 MAX_STOP_PCT = 25.0
-SEC_USER_AGENT = "trading-agent (li.liang1@gmail.com)"
+SEC_USER_AGENT = os.getenv("SEC_USER_AGENT", "trading-agent (contact@example.com)")
 
 ARCHETYPES = frozenset({
     "deal_break",
@@ -415,7 +415,7 @@ def scan_edgar_filings(days: int = 3, limit: int = 20) -> list[ScannedCatalyst]:
     """Scan SEC EDGAR full-text search for recent SC 13D activist stakes and 8-K deal/termination filings."""
     import requests
 
-    headers = {"User-Agent": SEC_USER_AGENT, "Accept": "application/json"}
+    headers = {"User-Agent": os.getenv("SEC_USER_AGENT", SEC_USER_AGENT), "Accept": "application/json"}
     end = dt.date.today()
     start = end - dt.timedelta(days=days)
     queries = [

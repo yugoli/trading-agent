@@ -1,8 +1,27 @@
 # trading-agent
 
-Research and paper-trade US stock strategies on minute/hour bars. Cost to run: $0.
+Autonomous LLM-assisted US equity strategy research and paper-trading engine built around **deterministic risk rails, statistical anti-overfitting validation, and human-in-the-loop deployment**. Cost to run: $0 (Yahoo, FRED, SEC EDGAR, and Alpaca Paper).
 
-## Use
+## Design principles
+
+- **Agent loop with hard boundaries** — Scheduled LLM workflows ([workflows/](workflows/), [_shared/hard-limits.md](_shared/hard-limits.md)) scout, grade, code, and walk-forward backtest strategy ideas, but can **never** place orders, alter risk limits, or deploy live. Promoting a verified winner to paper trading requires explicit owner approval.
+- **Statistical validation against backtest overfitting** — Two-stage verifier ([verifier.py](src/trader/verifier.py)) enforces a persistent trial ledger, Deflated Sharpe Ratio (DSR), 5-fold temporal stability, transaction-cost stress tests, correlation/same-bet detection ([verdict.py](src/trader/verdict.py)), and a fixed locked holdout window.
+- **Tamper-evident risk & execution rails** — Core limits in `config/rails.json` (position caps, daily loss, drawdown kill switch, paper-only account prefix check) are SHA-256 hash-locked ([rails.py](src/trader/rails.py)) and paired with a FRED/VIX macro crash overlay ([crash_monitor.py](src/trader/crash_monitor.py)) and realized fill slippage reconciliation ([slippage.py](src/trader/slippage.py)).
+- **Reproducible, local-first ops** — Pure Python (`uv`), SQLite decision/equity journal, zero-dependency stdlib HTTP cockpit, and macOS `launchd` jobs.
+
+```text
+  LLM Research Loop (workflows/ideas 01-04)            Deterministic Execution (live.py)
+  ┌─────────────────────────────────────────┐          ┌──────────────────────────────────┐
+  │ Scout -> Grade (Rubric) -> Auto-Port    │  Owner   │ Alpaca Stream -> Strategy Signal │
+  │   -> Causality & pytest                 │ Approval │   -> SHA-256 Risk Rails & Sizing │
+  │   -> Verifier (DSR, 5-fold, Holdout)    │ ───────> │   -> Macro Crash Overlay         │
+  │   -> Email/Dashboard PAPER Winners      │   Gate   │   -> Paper Orders + SQLite Log   │
+  └─────────────────────────────────────────┘          └──────────────────────────────────┘
+                                                                       │
+                                                       Slippage Audit + Midday/EOD Reports
+```
+
+## Quick start
 
 ```bash
 uv sync
@@ -30,7 +49,7 @@ uv run trader report midday                     # or eod
 
 ## Always-on runner & dashboard
 
-A user LaunchAgent (`ops/com.trading-agent.paper.plist`, installed in `~/Library/LaunchAgents/`) starts
+A user LaunchAgent (`ops/com.trading-agent.paper.plist` — replace `/Users/<USER>` with your home directory before installing in `~/Library/LaunchAgents/`) starts
 `trader paper` at login and restarts it if it exits. Output goes to `logs/paper.log`.
 A second LaunchAgent (`ops/com.trading-agent.dashboard.plist`) serves the local/VPN web cockpit on port `8787`
 (`uv run trader dashboard --host 0.0.0.0 --port 8787`).
@@ -115,3 +134,7 @@ How each principle is enforced in code: [_shared/pm-discipline.md](_shared/pm-di
 - Yahoo gives ~59 days of minute bars; Alpaca keys give years. Both loaders return split- and dividend-adjusted prices.
 - Backtest fills at next bar open with a flat cost per side. Real fills are worse.
 - `live.py` is paper-only by construction and has not been run against a real account yet.
+
+## Disclaimer & License
+
+Research and paper-trading software only — not financial advice. Licensed under the [MIT License](LICENSE).

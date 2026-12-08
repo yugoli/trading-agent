@@ -5,9 +5,9 @@
 	<key>EnvironmentVariables</key>
 	<dict>
 		<key>HOME</key>
-		<string>/Users/liliang</string>
+		<string>/Users/<USER></string>
 		<key>PATH</key>
-		<string>/Users/liliang/.local/bin:/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin</string>
+		<string>/Users/<USER>/.local/bin:/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin</string>
 	</dict>
 	<key>Label</key>
 	<string>com.trading-agent.ideas-evening</string>
@@ -15,13 +15,13 @@
 	<array>
 		<string>/usr/bin/caffeinate</string>
 		<string>-is</string>
-		<string>/Users/liliang/.claude/scheduled-tasks/run-trading-task.sh</string>
+		<string>/Users/<USER>/.claude/scheduled-tasks/run-trading-task.sh</string>
 		<string>trading-ideas-evening</string>
 	</array>
 	<key>StandardErrorPath</key>
-	<string>/Users/liliang/Projects/trading-agent/logs/launchd-trading-ideas-evening.log</string>
+	<string>/Users/<USER>/Projects/trading-agent/logs/launchd-trading-ideas-evening.log</string>
 	<key>StandardOutPath</key>
-	<string>/Users/liliang/Projects/trading-agent/logs/launchd-trading-ideas-evening.log</string>
+	<string>/Users/<USER>/Projects/trading-agent/logs/launchd-trading-ideas-evening.log</string>
 	<key>StartCalendarInterval</key>
 	<array>
 		<dict><key>Hour</key><integer>18</integer><key>Minute</key><integer>30</integer><key>Weekday</key><integer>1</integer></dict>
@@ -31,6 +31,6 @@
 		<dict><key>Hour</key><integer>18</integer><key>Minute</key><integer>30</integer><key>Weekday</key><integer>5</integer></dict>
 	</array>
 	<key>WorkingDirectory</key>
-	<string>/Users/liliang/Projects/trading-agent</string>
+	<string>/Users/<USER>/Projects/trading-agent</string>
 </dict>
 </plist>

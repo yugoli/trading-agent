@@ -99,7 +99,7 @@ CATALYST_WATCHLIST = [
     "ORCL", "NFLX", "JPM", "XOM", "UNH", "PLTR", "COIN", "MSTR", "CRWD", "SNOW",
     "SHOP", "UBER", "HOOD", "RIVN", "ARM", "LULU", "ADBE", "MU",
 ]
-SEC_USER_AGENT = "trading-agent (li.liang1@gmail.com)"
+SEC_USER_AGENT = os.getenv("SEC_USER_AGENT", "trading-agent (contact@example.com)")
 _MA_RE = re.compile(
     r"\b(merger|acquire[a-z]*|acquisition|takeover|buyout|deal talks?|talks? fail[a-z]*|talks? collaps[a-z]*|terminat[a-z]*|walk[a-z]* away|abandon[a-z]*)\b",
     re.IGNORECASE,
@@ -205,7 +205,7 @@ def _edgar_rows(tickers: list[str] = CATALYST_WATCHLIST, start: str = "2023-01-0
     """Fetch dated SEC EDGAR SC 13D (activist) and 8-K Item 1.02 (material termination/deal break) filings."""
     import requests
 
-    headers = {"User-Agent": SEC_USER_AGENT, "Accept": "application/json"}
+    headers = {"User-Agent": os.getenv("SEC_USER_AGENT", SEC_USER_AGENT), "Accept": "application/json"}
     end = dt.date.today().isoformat()
     rows: list[dict[str, str]] = []
     seen: set[tuple[str, str, str]] = set()

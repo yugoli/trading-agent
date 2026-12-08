@@ -6,7 +6,7 @@
 	<string>com.trading-agent.condor-shadow</string>
 	<key>ProgramArguments</key>
 	<array>
-		<string>/Users/liliang/.local/bin/uv</string>
+		<string>/Users/<USER>/.local/bin/uv</string>
 		<string>run</string>
 		<string>trader</string>
 		<string>condor</string>
@@ -14,13 +14,13 @@
 		<string>--log-shadow</string>
 	</array>
 	<key>WorkingDirectory</key>
-	<string>/Users/liliang/Projects/trading-agent</string>
+	<string>/Users/<USER>/Projects/trading-agent</string>
 	<key>EnvironmentVariables</key>
 	<dict>
 		<key>HOME</key>
-		<string>/Users/liliang</string>
+		<string>/Users/<USER></string>
 		<key>PATH</key>
-		<string>/Users/liliang/.local/bin:/usr/local/bin:/usr/bin:/bin</string>
+		<string>/Users/<USER>/.local/bin:/usr/local/bin:/usr/bin:/bin</string>
 	</dict>
 	<key>StartCalendarInterval</key>
 	<dict>
@@ -32,8 +32,8 @@
 		<integer>40</integer>
 	</dict>
 	<key>StandardOutPath</key>
-	<string>/Users/liliang/Projects/trading-agent/logs/condor-shadow.log</string>
+	<string>/Users/<USER>/Projects/trading-agent/logs/condor-shadow.log</string>
 	<key>StandardErrorPath</key>
-	<string>/Users/liliang/Projects/trading-agent/logs/condor-shadow.log</string>
+	<string>/Users/<USER>/Projects/trading-agent/logs/condor-shadow.log</string>
 </dict>
 </plist>

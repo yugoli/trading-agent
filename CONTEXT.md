@@ -25,7 +25,7 @@ Strategies declare a session (`rth`, `extended`, `23x5`; `src/trader/sessions.py
 
 ## Dashboard
 
-`uv run trader dashboard --host 0.0.0.0 --port 8787`; always on via `com.trading-agent.dashboard` (`ops/`), `athena:8787` on LAN/VPN. Shows account, positions, pending orders, ideas, log health. Write actions: kill switch (`KILL` file), reject idea, paper-deploy idea.
+`uv run trader dashboard --host 0.0.0.0 --port 8787`; always on via `com.trading-agent.dashboard` (`ops/`), reachable on LAN/VPN port `8787`. Shows account, positions, pending orders, ideas, log health. Write actions: kill switch (`KILL` file), reject idea, paper-deploy idea.
 
 ## Reports: weekdays, read-only
 
@@ -41,4 +41,4 @@ Strategies declare a session (`rth`, `extended`, `23x5`; `src/trader/sessions.py
 - What is trading: `uv run trader deploy list`; runner up if `pgrep -f "bin/trader paper"` prints a pid
 - Last reports: newest `reports/*-midday.md` and `reports/*-eod.md`
 - Scheduled-run transcripts: `logs/task-<task>.log`
-- Dashboard: `http://athena.local:8787` (log `logs/dashboard.log`)
+- Dashboard: `http://localhost:8787` (log `logs/dashboard.log`)
