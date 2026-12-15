@@ -42,6 +42,7 @@ from trader.sessions import in_session, is_rth, seconds_until_active, seconds_un
 from trader.slippage import reconcile_fills, summarize as summarize_slippage
 from trader.status import AccountStatus, DeploymentStatus, Fill, day_pnl, render_report
 from trader.strategy import REGISTRY, target_positions
+from trader.triggers import describe_trigger
 
 log = logging.getLogger("trader.live")
 
@@ -712,6 +713,7 @@ def build_report(kind: str, deployments: tuple[Deployment, ...]) -> str:
     account = client.get_account()
     equity = float(account.equity)
 
+    now_ts = pd.Timestamp.now(tz=MARKET_TZ)
     rows = []
     for d in deployments:
         held = _open_position(client, d.symbol)
@@ -719,6 +721,11 @@ def build_report(kind: str, deployments: tuple[Deployment, ...]) -> str:
         evaluations, blocked = journal.counts_today(d.symbol)
         gaps, unfilled = journal.gaps_today(d.symbol)
         position_qty = float(held.qty) if held else 0.0
+        position_usd = float(held.market_value) if held else 0.0
+        entry_price = float(getattr(held, "avg_entry_price", 0.0) or 0.0) if held else 0.0
+        current_price = float(held.current_price) if held else 0.0
+        open_pnl_usd = float(getattr(held, "unrealized_pl", 0.0) or 0.0) if held else 0.0
+        open_pnl_pct = float(getattr(held, "unrealized_plpc", 0.0) or 0.0) * 100.0 if held else 0.0
         bought_qty = sum(f.qty for f in fills if f.side == "buy")
         sold_qty = sum(f.qty for f in fills if f.side == "sell")
         carried_qty = position_qty - (bought_qty - sold_qty)
@@ -728,12 +735,32 @@ def build_report(kind: str, deployments: tuple[Deployment, ...]) -> str:
             prior_close = _prior_close(d.symbol)
         else:
             prior_close = 0.0
+
+        sym_bars: pd.DataFrame | None = None
+        spec = REGISTRY.get(d.strategy)
+        if spec is not None:
+            try:
+                lookback = DAILY_SEED_DAYS if spec.timeframe == "1d" else SEED_DAYS
+                sym_bars = load_bars(d.symbol, spec.timeframe, lookback, "alpaca", session=spec.session)
+            except Exception as error:
+                log.warning("could not fetch bars for trigger snapshot %s/%s: %r", d.strategy, d.symbol, error)
+        snap = describe_trigger(
+            d.strategy,
+            d.symbol,
+            sym_bars,
+            now=now_ts,
+            is_open=abs(position_usd) >= 1.0,
+            entry_price=entry_price or None,
+        )
+        if current_price <= 0.0 and snap.current_price is not None:
+            current_price = snap.current_price
+
         rows.append(
             DeploymentStatus(
                 strategy=d.strategy,
                 symbol=d.symbol,
                 size=d.size,
-                position_usd=float(held.market_value) if held else 0.0,
+                position_usd=position_usd,
                 day_pnl_usd=day_pnl(
                     fills,
                     position_qty=position_qty,
@@ -746,6 +773,14 @@ def build_report(kind: str, deployments: tuple[Deployment, ...]) -> str:
                 evaluations=evaluations,
                 gaps=gaps,
                 unfilled_minutes=unfilled,
+                qty=position_qty,
+                entry_price=entry_price,
+                current_price=current_price,
+                open_pnl_usd=open_pnl_usd,
+                open_pnl_pct=open_pnl_pct,
+                trigger_state=snap.state,
+                trigger_detail=snap.detail,
+                fills=fills,
             )
         )
 

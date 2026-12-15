@@ -51,11 +51,15 @@
   .strat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(265px, 1fr)); gap: 12px; }
   .strat-card { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; background: #fcfcfd; }
   .strat-head { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
-  .badge { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 6px; background: #e2e8f0; color: var(--ink); }
-  .badge.paper { background: #dcfce7; color: #166534; }
-  .badge.backtested { background: #dbeafe; color: #1e40af; }
-  .badge.proposed { background: #fef3c7; color: #92400e; }
+  .badge { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 6px; background: #e2e8f0; color: var(--ink); white-space: nowrap; }
+  .badge.paper, .badge.live { background: #dcfce7; color: #166534; }
+  .badge.backtested, .badge.watching { background: #dbeafe; color: #1e40af; }
+  .badge.proposed, .badge.paused { background: #fef3c7; color: #92400e; }
   .badge.rejected { background: #fee2e2; color: #991b1b; }
+  .badge.idle { background: #f1f5f9; color: #475569; }
+  .sub-note { font-size: 12px; color: var(--muted); margin: -4px 0 10px 0; }
+  .funnel-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; font-size: 12.5px; }
+  .filter-btn.active { background: var(--ink); color: #fff; border-color: var(--ink); }
   .meta-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; font-size: 12px; color: var(--muted); }
   table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
   th, td { text-align: left; padding: 8px 8px; border-bottom: 1px solid var(--line); }
@@ -91,29 +95,29 @@
 
   <div class="kpis">
     <div class="card">
-      <div class="kpi-label">Paper Equity</div>
+      <div class="kpi-label">Paper Equity (Simulated)</div>
       <div id="kpi-equity" class="kpi-val">—</div>
-      <div id="kpi-day" class="kpi-sub">Day P&amp;L —</div>
+      <div id="kpi-day" class="kpi-sub">Today's P&amp;L —</div>
+    </div>
+    <div class="card">
+      <div class="kpi-label">Open Unrealized P&amp;L</div>
+      <div id="kpi-open-pnl" class="kpi-val">—</div>
+      <div id="kpi-open-sub" class="kpi-sub">—</div>
     </div>
     <div class="card">
       <div class="kpi-label">Net P&amp;L (Since Launch)</div>
       <div id="kpi-net" class="kpi-val">—</div>
-      <div id="kpi-net-pct" class="kpi-sub">— on deployed cap</div>
+      <div id="kpi-dd" class="kpi-sub">Drawdown —</div>
     </div>
     <div class="card">
-      <div class="kpi-label">Drawdown from Peak</div>
-      <div id="kpi-dd" class="kpi-val">—</div>
-      <div id="kpi-cap" class="kpi-sub">Active cap —</div>
-    </div>
-    <div class="card">
-      <div class="kpi-label">Research Pipeline</div>
+      <div class="kpi-label">Research Queue</div>
       <div id="kpi-pipe" class="kpi-val">—</div>
       <div id="kpi-pipe-sub" class="kpi-sub">—</div>
     </div>
   </div>
 
   <div class="tabs">
-    <button class="tab active" onclick="showTab('overview', this)">Live Book &amp; Charts</button>
+    <button class="tab active" onclick="showTab('overview', this)">Live Book &amp; Triggers</button>
     <button class="tab" onclick="showTab('research', this)">Research Funnel <span id="tab-badge-res"></span></button>
     <button class="tab" onclick="showTab('orders', this)">Orders &amp; Activity</button>
     <button class="tab" onclick="showTab('health', this)">Feed &amp; Runner Health</button>
@@ -121,8 +125,18 @@
 
   <section id="tab-overview">
     <div class="card" style="margin-bottom:14px">
-      <h2>Current Positions &amp; Pending Orders <span id="pos-summary" style="font-size:12px;font-weight:500;color:var(--muted)"></span></h2>
+      <h2>1. Live Open Positions &amp; Pending Orders <span id="pos-summary" style="font-size:12px;font-weight:500;color:var(--muted)"></span></h2>
       <div id="positions-panel"></div>
+    </div>
+    <div class="card" style="margin-bottom:14px">
+      <h2>2. Armed Paper Strategies (Watching For Entry Level) <span id="dep-count" style="font-size:12px;font-weight:500;color:var(--muted)"></span></h2>
+      <div class="sub-note">Simulated-money strategies enabled on live market bars. Flat strategies stay in cash until their trigger level hits.</div>
+      <div style="overflow-x:auto">
+        <table>
+          <thead><tr><th>Strategy</th><th>Symbol</th><th>Status</th><th>Last $</th><th>Trigger / Level Needed</th><th>Budget</th><th>Today</th><th></th></tr></thead>
+          <tbody id="strat-body"></tbody>
+        </table>
+      </div>
     </div>
     <div class="grid-2">
       <div class="card">
@@ -134,10 +148,6 @@
         <div id="cov-chart"></div>
       </div>
     </div>
-    <div class="card">
-      <h2>Live Paper Strategies <span id="dep-count" style="font-size:12px;color:var(--muted)"></span></h2>
-      <div id="strat-grid" class="strat-grid"></div>
-    </div>
   </section>
 
   <section id="tab-research" class="hidden">
@@ -145,13 +155,16 @@
       <h2>Tactical Catalysts (Track B — Breaking Events) <span id="cat-summary" style="font-size:12px;font-weight:500;color:var(--muted)"></span></h2>
       <div id="catalysts-list"></div>
     </div>
-    <div class="card" style="margin-bottom:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-      <strong style="font-size:12.5px">Systematic Ideas Filter:</strong>
-      <button onclick="setIdeaFilter('backtested')">Winners (Backtested)</button>
-      <button onclick="setIdeaFilter('paper')">In Paper</button>
-      <button onclick="setIdeaFilter('proposed')">Proposed</button>
-      <button onclick="setIdeaFilter('rejected')">Rejected</button>
-      <button onclick="setIdeaFilter('all')">All</button>
+    <div class="card" style="margin-bottom:12px">
+      <div id="funnel-summary" class="funnel-bar"></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <strong style="font-size:12.5px">Filter:</strong>
+        <button id="flt-backtested" class="filter-btn" onclick="setIdeaFilter('backtested')">Ready to Deploy</button>
+        <button id="flt-paper" class="filter-btn" onclick="setIdeaFilter('paper')">In Paper</button>
+        <button id="flt-proposed" class="filter-btn" onclick="setIdeaFilter('proposed')">Queued for Backtest</button>
+        <button id="flt-rejected" class="filter-btn" onclick="setIdeaFilter('rejected')">Rejected</button>
+        <button id="flt-all" class="filter-btn" onclick="setIdeaFilter('all')">All</button>
+      </div>
     </div>
     <div id="ideas-list"></div>
   </section>
@@ -197,7 +210,26 @@
 
 <script>
 let STATE = null;
-let IDEA_FILTER = 'all';
+let IDEA_FILTER = null;
+
+const IDEA_LABELS = {
+  backtested: 'PAPER WINNER',
+  paper: 'IN PAPER',
+  proposed: 'QUEUED FOR BACKTEST',
+  rejected: 'REJECTED',
+  shelved: 'SHELVED',
+  approved: 'APPROVED',
+  graded: 'GRADED',
+  retired: 'RETIRED',
+};
+
+const stateBadgeClass = st => {
+  const s = String(st || '').toLowerCase();
+  if (s === 'live') return 'live';
+  if (s === 'watching') return 'watching';
+  if (s.startsWith('paused')) return 'paused';
+  return 'idle';
+};
 
 const fmtUSD = (v, signed=false) => {
   const n = Number(v || 0);
@@ -305,6 +337,29 @@ function renderCatalysts() {
 
 function renderIdeas() {
   const host = document.getElementById('ideas-list');
+  const ic = STATE?.idea_counts || {};
+  const winners = ic.backtested || 0, inPaper = ic.paper || 0, queued = ic.proposed || 0, rej = ic.rejected || 0, shlv = ic.shelved || 0;
+  if (IDEA_FILTER === null) IDEA_FILTER = winners > 0 ? 'backtested' : 'all';
+
+  const fbar = document.getElementById('funnel-summary');
+  if (fbar) {
+    const action = winners > 0
+      ? `<span class="badge backtested">Action needed: ${winners} ready to deploy</span>`
+      : `<span class="badge idle">No winners awaiting approval</span>`;
+    fbar.innerHTML = `${action} <span><strong>${winners}</strong> PAPER winners · <strong>${inPaper}</strong> in paper · <strong>${queued}</strong> queued for backtest · <strong>${rej}</strong> rejected · <strong>${shlv}</strong> shelved</span>`;
+  }
+  const labels = {
+    backtested: `Ready to Deploy (${winners})`,
+    paper: `In Paper (${inPaper})`,
+    proposed: `Queued (${queued})`,
+    rejected: `Rejected (${rej})`,
+    all: `All (${(STATE?.ideas || []).length})`,
+  };
+  Object.entries(labels).forEach(([k, txt]) => {
+    const el = document.getElementById('flt-' + k);
+    if (el) { el.textContent = txt; el.classList.toggle('active', IDEA_FILTER === k); }
+  });
+
   const rows = (STATE?.ideas || []).filter(i => IDEA_FILTER === 'all' || i.status === IDEA_FILTER);
   if (!rows.length) { host.innerHTML = '<div class="card" style="color:var(--muted)">No ideas in this filter.</div>'; return; }
   const stratOpts = (STATE.registered_strategies || []).map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
@@ -319,13 +374,14 @@ function renderIdeas() {
         <button class="primary" onclick="deployIdea('${esc(i.id)}')">Approve &amp; Deploy</button>
         <button class="danger" onclick="rejectIdea('${esc(i.id)}')">Reject</button>
       </div>` : (i.status === 'proposed' ? `<div class="deploy-form"><button class="danger" onclick="rejectIdea('${esc(i.id)}')">Reject</button></div>` : '');
+    const badgeLabel = IDEA_LABELS[i.status] || i.status.toUpperCase();
     return `<div class="idea-card">
       <div class="strat-head">
-        <div><strong>${esc(i.title)}</strong> <span style="color:var(--muted);font-size:12px">(${esc(i.id)} · ${i.score}/100)</span></div>
-        <span class="badge ${esc(i.status)}">${esc(i.status.toUpperCase())}</span>
+        <div><strong>${esc(i.title)}</strong> <span style="color:var(--muted);font-size:12px">(${esc(i.id)} · rubric ${i.score}/100)</span></div>
+        <span class="badge ${esc(i.status)}">${esc(badgeLabel)}</span>
       </div>
       <div style="margin-top:6px;font-size:12.5px;color:#334155">${esc(i.edge)}</div>
-      ${i.note ? `<div style="margin-top:6px;font-size:12.5px;background:#f8fafc;padding:8px 10px;border-radius:8px;border:1px solid var(--line)"><strong>Verdict:</strong> ${esc(i.note)}</div>` : ''}
+      ${i.note ? `<div style="margin-top:6px;font-size:12.5px;background:#f8fafc;padding:8px 10px;border-radius:8px;border:1px solid var(--line)"><strong>Backtest verdict:</strong> ${esc(i.note)}</div>` : ''}
       <div class="meta-row"><span>Symbols: ${esc(i.symbols.join(', '))}</span><span>Created: ${esc(i.created)}</span></div>
       ${charts ? `<div class="charts-row">${charts}</div>` : ''}
       ${deployBox}
@@ -364,10 +420,11 @@ function renderPositionsPanel(s) {
         <td>${fmtUSD(p.current_price)}</td>
         <td><strong>${fmtUSD(p.market_value)}</strong></td>
         <td class="${plCls}"><strong>${fmtUSD(p.unrealized_pl, true)}</strong> (${plPct})</td>
+        <td style="font-size:12px;color:#334155">${esc(p.exit_rule || 'exits on signal')}</td>
       </tr>`;
     }).join('');
     html += `<div style="overflow-x:auto"><table>
-      <thead><tr><th>Symbol</th><th>Strategy</th><th>Qty</th><th>Avg Entry</th><th>Last</th><th>Market Value</th><th>Unrealized P&amp;L</th></tr></thead>
+      <thead><tr><th>Symbol</th><th>Strategy</th><th>Shares</th><th>Entry $</th><th>Last $</th><th>Value $</th><th>Open P&amp;L</th><th>Exit Rule / Target</th></tr></thead>
       <tbody>${rows}</tbody>
     </table></div>`;
   } else {
@@ -425,54 +482,65 @@ function render(s) {
 
   const a = s.account;
   document.getElementById('kpi-equity').textContent = fmtUSD(a.equity_usd);
-  document.getElementById('kpi-day').textContent = 'Day P&L ' + fmtUSD(a.day_pnl_usd, true);
+  const dayEl = document.getElementById('kpi-day');
+  dayEl.textContent = "Today's P&L " + fmtUSD(a.day_pnl_usd, true);
+  dayEl.className = 'kpi-sub ' + (a.day_pnl_usd >= 0 ? 'pos' : 'neg');
+
+  const openEl = document.getElementById('kpi-open-pnl');
+  if (a.open_pnl_usd == null) {
+    openEl.textContent = '—';
+    openEl.className = 'kpi-val';
+    document.getElementById('kpi-open-sub').textContent = 'Broker disconnected';
+  } else {
+    openEl.textContent = fmtUSD(a.open_pnl_usd, true);
+    openEl.className = 'kpi-val ' + (a.open_pnl_usd >= 0 ? 'pos' : 'neg');
+    const nPos = (s.positions || []).length;
+    document.getElementById('kpi-open-sub').textContent = nPos
+      ? `${nPos} live position${nPos === 1 ? '' : 's'} (${fmtUSD(a.positions_value_usd)})`
+      : '0 live (100% cash)';
+  }
+
   const netEl = document.getElementById('kpi-net');
   netEl.textContent = fmtUSD(a.net_pnl_usd, true);
   netEl.className = 'kpi-val ' + (a.net_pnl_usd >= 0 ? 'pos' : 'neg');
-  document.getElementById('kpi-net-pct').textContent = `${a.net_pnl_on_deployed_pct >= 0 ? '+' : ''}${a.net_pnl_on_deployed_pct.toFixed(2)}% on ${fmtUSD(a.deployed_cap_usd)} deployed`;
-  document.getElementById('kpi-dd').textContent = fmtUSD(a.drawdown_usd);
-  document.getElementById('kpi-cap').textContent = `Deployed cap ${fmtUSD(a.deployed_cap_usd)}`;
+  document.getElementById('kpi-dd').textContent = `Drawdown ${fmtUSD(a.drawdown_usd)} · cap ${fmtUSD(a.deployed_cap_usd)}`;
 
   const ic = s.idea_counts || {};
-  const winners = ic.backtested || 0, prop = ic.proposed || 0, paper = ic.paper || 0;
-  document.getElementById('kpi-pipe').textContent = `${winners} ready · ${paper} live`;
-  document.getElementById('kpi-pipe-sub').textContent = `${prop} proposed · ${ic.rejected || 0} rejected`;
+  const winners = ic.backtested || 0, queued = ic.proposed || 0, paper = ic.paper || 0;
+  document.getElementById('kpi-pipe').textContent = `${winners} ready · ${paper} running`;
+  document.getElementById('kpi-pipe-sub').textContent = `${queued} queued · ${ic.rejected || 0} rejected`;
   document.getElementById('tab-badge-res').textContent = winners ? `(${winners} ready)` : '';
 
   renderPositionsPanel(s);
   renderPnlChart(s.equity_curve);
   renderCovChart(s.daily_coverage);
 
-  document.getElementById('dep-count').textContent = `${s.deployments.length} active`;
-  document.getElementById('strat-grid').innerHTML = s.deployments.map(d => {
-    const posText = d.position_usd == null
-      ? '—'
-      : (d.position_usd > 0
-          ? `${fmtUSD(d.position_usd)} (${fmtUSD(d.unrealized_pl, true)})`
-          : 'Flat');
+  const liveDeps = (s.deployments || []).filter(d => d.trigger_state === 'LIVE').length;
+  document.getElementById('dep-count').textContent = `${liveDeps} in trade · ${(s.deployments || []).length - liveDeps} waiting`;
+  document.getElementById('strat-body').innerHTML = (s.deployments || []).map(d => {
+    const isLive = d.trigger_state === 'LIVE';
+    const stLabel = isLive ? 'IN TRADE' : (d.trigger_state || 'Watching').toUpperCase();
+    const stCls = stateBadgeClass(d.trigger_state);
+    const lastStr = d.current_price != null ? fmtUSD(d.current_price) : '—';
     const pendBadge = d.pending_order
-      ? `<span class="badge proposed" style="margin-left:4px">Pending ${esc(d.pending_order.side.toUpperCase())}${d.pending_order.notional_usd != null ? ' ' + fmtUSD(d.pending_order.notional_usd) : ''}</span>`
+      ? ` <span class="badge proposed">Pending ${esc(d.pending_order.side.toUpperCase())}</span>`
       : '';
-    return `
-    <div class="strat-card">
-      <div class="strat-head">
-        <div><strong>${esc(d.strategy)}</strong> on <strong>${esc(d.symbol)}</strong></div>
-        <div><span class="badge paper">${Math.round(d.size * 100)}% (${fmtUSD(d.allocation_usd)})</span>${pendBadge}</div>
-      </div>
-      <div style="font-size:12px;color:var(--muted);margin-top:5px">${esc(d.edge).slice(0, 155)}${d.edge.length > 155 ? '…' : ''}</div>
-      <div class="meta-row">
-        <span>TF: <strong>${esc(d.timeframe)}</strong></span>
-        <span>Session: <strong>${esc((d.session || 'rth').toUpperCase())}</strong></span>
-        <span>Pos: <strong>${posText}</strong></span>
-        <span>Bars today: <strong>${d.bars_today}</strong></span>
-        <span>Gaps: <strong>${d.gaps_today} (${d.unfilled_today} unfill)</strong></span>
-      </div>
-      <div style="margin-top:8px;display:flex;justify-content:space-between;align-items:center">
-        <span style="font-size:11.5px;color:var(--muted)">${d.last_order ? `Last: ${d.last_order.side.toUpperCase()} ${fmtUSD(d.last_order.notional_usd)} (${d.last_order.ts.slice(0,10)})` : 'No orders logged yet'}</span>
-        <button onclick="removeDep('${esc(d.symbol)}')" style="padding:3px 8px;font-size:11.5px">Remove</button>
-      </div>
-    </div>`;
-  }).join('') || '<div style="color:var(--muted)">No strategies deployed.</div>';
+    const todayParts = [];
+    if (d.buys_today) todayParts.push(`${d.buys_today}B`);
+    if (d.sells_today) todayParts.push(`${d.sells_today}S`);
+    if (d.blocked_today) todayParts.push(`${d.blocked_today} blk`);
+    const todayStr = todayParts.length ? todayParts.join(' / ') : (d.bars_today ? `${d.bars_today} bars` : '—');
+    return `<tr>
+      <td><strong>${esc(d.strategy)}</strong> <span style="color:var(--muted);font-size:11px">${esc(d.timeframe)}</span></td>
+      <td><strong>${esc(d.symbol)}</strong>${pendBadge}</td>
+      <td><span class="badge ${stCls}">${esc(stLabel)}</span></td>
+      <td>${lastStr}</td>
+      <td style="font-size:12.5px;color:#1e293b">${esc(d.trigger_detail || 'waiting for signal')}</td>
+      <td style="white-space:nowrap">${Math.round(d.size * 100)}% <span style="color:var(--muted)">(${fmtUSD(d.allocation_usd)})</span></td>
+      <td style="white-space:nowrap;font-size:12px;color:var(--muted)">${esc(todayStr)}</td>
+      <td><button onclick="removeDep('${esc(d.symbol)}')" style="padding:3px 8px;font-size:11.5px">Remove</button></td>
+    </tr>`;
+  }).join('') || '<tr><td colspan="8" style="color:var(--muted)">No paper strategies armed.</td></tr>';
 
   document.getElementById('orders-body').innerHTML = (s.orders || []).map(o => `
     <tr>

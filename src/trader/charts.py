@@ -20,9 +20,11 @@ INK_SECONDARY = "#52514e"
 INK_MUTED = "#898781"
 GRID = "#e1e0d9"
 AXIS = "#c3c2b7"
-SERIES_1 = "#2a78d6"  # blue: the thing being judged
+SERIES_1 = "#2a78d6"  # blue: queued for backtest / strategy curve
 SERIES_2 = "#eb6834"  # orange: the benchmark
-NEUTRAL = "#c3c2b7"  # not promoted / context
+WINNER = "#1f9d55"  # green: passed backtest (PAPER winner)
+REJECTED = "#d64545"  # red: failed backtest (rejected)
+NEUTRAL = "#c3c2b7"  # shelved / context
 DPI = 160
 
 CRITERION_LABELS = {
@@ -32,7 +34,9 @@ CRITERION_LABELS = {
     "asymmetry": "Asymmetry",
     "novelty": "New bet",
 }
-SHOWN_STATUSES = ("proposed", "shelved", "graded")
+SHOWN_STATUSES = ("backtested", "approved", "paper", "rejected", "proposed", "shelved", "graded")
+_WINNER_STATUSES = ("backtested", "approved", "paper")
+_POST_BACKTEST_STATUSES = (*_WINNER_STATUSES, "rejected")
 
 
 def _style(ax) -> None:
@@ -53,31 +57,65 @@ def _short(text: str, width: int) -> str:
     return textwrap.shorten(text, width=width, placeholder="…")
 
 
+def _bar_style(status: str, post_backtest: bool) -> tuple[str, str]:
+    if not post_backtest:
+        return (SERIES_1, "backtest") if status == "proposed" else (NEUTRAL, "shelved")
+    if status in _WINNER_STATUSES:
+        return WINNER, "PAPER WINNER"
+    if status == "rejected":
+        return REJECTED, "rejected"
+    if status == "proposed":
+        return SERIES_1, "queued"
+    return NEUTRAL, "shelved"
+
+
 def ranking_chart(ideas: tuple[Idea, ...], path: Path) -> None:
-    """Every graded idea in the batch, best first, promoted ones highlighted."""
+    """Every graded idea in the batch, best first, colored by rubric screen or final backtest verdict."""
     pool = ranked(tuple(i for i in ideas if i.status in SHOWN_STATUSES and i.grades))
     if not pool:
         raise ValueError("no graded ideas to chart")
+    post_backtest = any(i.status in _POST_BACKTEST_STATUSES for i in pool)
     labels = [_short(i.title, 38) for i in pool]
     scores = [score(i.grades) for i in pool]
-    colors = [SERIES_1 if i.status == "proposed" else NEUTRAL for i in pool]
+    styles = [_bar_style(i.status, post_backtest) for i in pool]
+    colors = [color for color, _ in styles]
+    tags = [tag for _, tag in styles]
 
-    fig, ax = plt.subplots(figsize=(8, 0.5 * len(pool) + 1.6), facecolor=SURFACE)
+    fig, ax = plt.subplots(figsize=(8.6, 0.5 * len(pool) + 1.6), facecolor=SURFACE)
     _style(ax)
     bars = ax.barh(labels, scores, color=colors, height=0.55)
     ax.invert_yaxis()
-    ax.set_xlim(0, 100)
+    ax.set_xlim(0, 118 if post_backtest else 108)
     ax.xaxis.grid(True, color=GRID, linewidth=0.8)
     ax.set_axisbelow(True)
     ax.tick_params(axis="y", labelcolor=INK, labelsize=10)
-    for bar, value in zip(bars, scores):
-        ax.text(value + 1.5, bar.get_y() + bar.get_height() / 2, f"{value:.0f}", va="center", color=INK, fontsize=10)
-    ax.set_xlabel("Score out of 100", color=INK_SECONDARY, fontsize=9)
-    promoted = sum(i.status == "proposed" for i in pool)
-    ax.set_title(
-        f"Idea grades: {promoted} of {len(pool)} promoted", loc="left", color=INK, fontsize=13, fontweight="bold", pad=22
-    )
-    ax.text(0, 1.03, "Blue = promoted to you. Grey = shelved.", transform=ax.transAxes, color=INK_SECONDARY, fontsize=9)
+    for bar, value, tag in zip(bars, scores, tags):
+        text = f"{value:.0f} ({tag})" if post_backtest else f"{value:.0f}"
+        ax.text(value + 1.5, bar.get_y() + bar.get_height() / 2, text, va="center", color=INK, fontsize=9.5)
+    ax.set_xlabel("Rubric score out of 100 (pre-backtest screen)", color=INK_SECONDARY, fontsize=9)
+    if post_backtest:
+        winners = sum(i.status in _WINNER_STATUSES for i in pool)
+        rejected = sum(i.status == "rejected" for i in pool)
+        ax.set_title(
+            f"Backtest results: {winners} PAPER winner{'s' if winners != 1 else ''}, {rejected} rejected ({len(pool)} scouted)",
+            loc="left", color=INK, fontsize=12.5, fontweight="bold", pad=22,
+        )
+        ax.text(
+            0, 1.03,
+            "Green = passed backtest (ready for deploy). Red = failed backtest (not traded). Grey = shelved.",
+            transform=ax.transAxes, color=INK_SECONDARY, fontsize=9,
+        )
+    else:
+        queued = sum(i.status == "proposed" for i in pool)
+        ax.set_title(
+            f"Rubric screen: {queued} of {len(pool)} queued for backtest",
+            loc="left", color=INK, fontsize=13, fontweight="bold", pad=22,
+        )
+        ax.text(
+            0, 1.03,
+            "Blue = sent to auto-backtest (score >= 60). Grey = shelved (not tested).",
+            transform=ax.transAxes, color=INK_SECONDARY, fontsize=9,
+        )
     _save(fig, path)
 
 

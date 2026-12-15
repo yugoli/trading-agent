@@ -175,6 +175,13 @@ def test_idea_charts_written(tmp_path):
     top_ideas_chart(ranked, top)
     assert _is_png(ranking) and _is_png(top)
 
+    # Post-backtest chart (mix of PAPER winner, rejected, shelved) renders cleanly
+    decided = set_status(ranked, "2026-11-17-a", "backtested", "PAPER")
+    decided = set_status(decided, "2026-11-17-c", "rejected", "PASS: PF 0.9")
+    post_ranking = tmp_path / "post-ranking.png"
+    ranking_chart(decided, post_ranking)
+    assert _is_png(post_ranking)
+
 
 def test_top_chart_needs_promoted_ideas(tmp_path):
     with pytest.raises(ValueError, match="promoted"):
@@ -243,13 +250,27 @@ def test_render_report_contents():
     limits = RiskLimits(1000, 50, 10, 120, max_drawdown_usd=100)
     account = AccountStatus(equity_usd=100_012.5, day_pnl_usd=12.5, drawdown_usd=0.0, kill_switch=False)
     rows = (
-        DeploymentStatus("orb", "TSLA", 0.47, position_usd=470.0, day_pnl_usd=12.5, buys=1, sells=0, blocked=0, evaluations=40),
-        DeploymentStatus("gap_fade", "MSFT", 0.5, position_usd=0.0, day_pnl_usd=-3.0, buys=1, sells=1, blocked=2, evaluations=40),
+        DeploymentStatus(
+            "orb", "TSLA", 0.47, position_usd=470.0, day_pnl_usd=12.5, buys=1, sells=0, blocked=0, evaluations=40,
+            qty=2.0, entry_price=228.75, current_price=235.0, open_pnl_usd=12.5, open_pnl_pct=2.73,
+            trigger_state="LIVE", trigger_detail="stop <= $225.00, target >= $240.00",
+            fills=(Fill("buy", 2.0, 228.75),),
+        ),
+        DeploymentStatus(
+            "gap_fade", "MSFT", 0.5, position_usd=0.0, day_pnl_usd=-3.0, buys=1, sells=1, blocked=2, evaluations=40,
+            current_price=415.0, trigger_state="Watching", trigger_detail="buy if RSI(2) < 10 (now 48.0)",
+        ),
     )
     text = render_report("midday", "2026-11-17 12:30 ET", account, limits, rows)
     assert "Midday report" in text and "2026-11-17 12:30 ET" in text
     assert "Summary:" in text and "drawdown from peak $0.00" in text
+    assert "## 1. Live Open Positions" in text
+    assert "## 2. Trades Executed Today" in text
+    assert "## 3. Watching — Not In Trade" in text
     assert "orb" in text and "TSLA" in text and "+12.50" in text and "-3.00" in text
+    assert "$228.75" in text and "$235.00" in text and "stop <= $225.00" in text
+    assert "buy if RSI(2) < 10" in text
+    assert "BUY 2 @ $228.75" in text
     assert "OK" in text
 
 

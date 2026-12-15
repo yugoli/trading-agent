@@ -41,6 +41,8 @@ Do NOT load: the whole `src/` tree, `live.py`, past reports.
 6. For every idea that earned `PASS` on both single-symbol and pooled verdicts:
    - Remove its unmerged strategy file or leave cleanly noted, and set status to `rejected`: `uv run trader ideas set <id> rejected --note "PASS: <specific failed gates and numbers>"`.
    - Re-run `uv run pytest` so the test suite ends green.
+7. Regenerate today's ranking chart with final post-backtest outcomes so step 04 never embeds the stale pre-backtest screen:
+   `uv run trader ideas chart --date <YYYY-MM-DD>`
 
 ## Outputs
 - `src/trader/strategies/<name>.py` for verified winners (plus `__init__.py` and `tests/test_strategy.py`)

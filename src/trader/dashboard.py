@@ -40,6 +40,7 @@ from trader.rails import RAILS_HASH_PATH, RAILS_PATH, RailsTampered, load_rails,
 from trader.sessions import seconds_until_active, session_phase
 from trader.slippage import summarize as summarize_slippage
 from trader.strategy import REGISTRY
+from trader.triggers import TriggerSnapshot, describe_trigger
 from trader.verifier import TRIAL_LEDGER_PATH, VERIFIER_RULES_PATH, TrialLedger, load_verifier_rules
 
 UI_FILE = Path(__file__).with_name("dashboard_ui.html")
@@ -47,8 +48,10 @@ DEFAULT_HOST = "0.0.0.0"
 DEFAULT_PORT = 8787
 INITIAL_PAPER_EQUITY = 100_000.0
 BROKER_CACHE_TTL_S = 30.0
+BARS_CACHE_TTL_S = 60.0
 
 _BROKER_CACHE: dict[str, Any] = {"ts": 0.0, "data": None}
+_BARS_CACHE: dict[tuple[str, str, str], tuple[float, pd.DataFrame | None]] = {}
 
 
 def _runner_pid() -> int | None:
@@ -131,6 +134,45 @@ def _fetch_broker_state() -> dict[str, Any] | None:
         return data
     except Exception:
         return _BROKER_CACHE["data"]
+
+
+def _cached_bars_for_trigger(symbol: str, timeframe: str, session: str, *, allow_fetch: bool) -> pd.DataFrame | None:
+    """Cached best-effort bar loader for live trigger levels (never raises)."""
+    if not allow_fetch or not (os.getenv("ALPACA_API_KEY") and os.getenv("ALPACA_SECRET_KEY")):
+        return None
+    key = (symbol, timeframe, session)
+    now = time.monotonic()
+    cached = _BARS_CACHE.get(key)
+    if cached is not None and (now - cached[0]) < BARS_CACHE_TTL_S:
+        return cached[1]
+    try:
+        from trader.data import load_bars
+        from trader.live import DAILY_SEED_DAYS, SEED_DAYS
+
+        lookback = DAILY_SEED_DAYS if timeframe == "1d" else SEED_DAYS
+        frame = load_bars(symbol, timeframe, lookback, "alpaca", session=session)
+    except Exception:
+        frame = cached[1] if cached is not None else None
+    _BARS_CACHE[key] = (now, frame)
+    return frame
+
+
+def _trigger_for_deployment(
+    strategy: str,
+    symbol: str,
+    now_et: pd.Timestamp,
+    *,
+    is_open: bool,
+    entry_price: float | None,
+    allow_fetch: bool,
+) -> TriggerSnapshot:
+    spec = REGISTRY.get(strategy)
+    bars = (
+        _cached_bars_for_trigger(symbol, spec.timeframe, spec.session, allow_fetch=allow_fetch)
+        if spec is not None
+        else None
+    )
+    return describe_trigger(strategy, symbol, bars, now=now_et, is_open=is_open, entry_price=entry_price)
 
 
 def _read_log_health(root: Path, today_local: str) -> dict[str, Any]:
@@ -462,7 +504,9 @@ def build_snapshot(root: Path, *, fetch_broker: bool = True) -> dict[str, Any]:
     for o in open_orders:
         pending_by_symbol.setdefault(o["symbol"], o)
     positions_value = sum(p["market_value"] for p in open_positions)
+    open_pnl_usd = sum(p["unrealized_pl"] for p in open_positions)
 
+    trigger_by_symbol: dict[str, TriggerSnapshot] = {}
     dep_rows = []
     for d in deployments:
         spec = REGISTRY.get(d.strategy)
@@ -470,6 +514,20 @@ def build_snapshot(root: Path, *, fetch_broker: bool = True) -> dict[str, Any]:
             d.symbol, {"bars": 0, "blocked": 0, "buys": 0, "sells": 0, "gaps": 0, "unfilled": 0}
         )
         pos = broker_positions.get(d.symbol) if broker else None
+        is_open = pos is not None and abs(float(pos["market_value"])) >= 1.0
+        entry_px = round(float(pos.get("avg_entry_price", 0.0)), 2) if pos else None
+        trig = _trigger_for_deployment(
+            d.strategy,
+            d.symbol,
+            now_et,
+            is_open=is_open,
+            entry_price=entry_px,
+            allow_fetch=fetch_broker,
+        )
+        trigger_by_symbol[d.symbol] = trig
+        last_px = round(float(pos.get("current_price", 0.0)), 2) if pos else (
+            round(trig.current_price, 2) if trig.current_price is not None else None
+        )
         dep_rows.append(
             {
                 "strategy": d.strategy,
@@ -482,7 +540,12 @@ def build_snapshot(root: Path, *, fetch_broker: bool = True) -> dict[str, Any]:
                 "edge": spec.edge if spec else "",
                 "position_usd": round(float(pos["market_value"]), 2) if pos else (0.0 if broker else None),
                 "position_qty": round(float(pos["qty"]), 6) if pos else (0.0 if broker else None),
+                "avg_entry_price": entry_px,
+                "current_price": last_px,
                 "unrealized_pl": round(float(pos["unrealized_pl"]), 2) if pos else (0.0 if broker else None),
+                "unrealized_plpc": round(float(pos.get("unrealized_plpc", 0.0)), 2) if pos else (0.0 if broker else None),
+                "trigger_state": trig.state,
+                "trigger_detail": trig.detail,
                 "pending_order": pending_by_symbol.get(d.symbol),
                 "bars_today": today_sym["bars"],
                 "blocked_today": today_sym["blocked"],
@@ -493,6 +556,10 @@ def build_snapshot(root: Path, *, fetch_broker: bool = True) -> dict[str, Any]:
                 "last_order": journal["last_order_by_symbol"].get(d.symbol),
             }
         )
+
+    for p in open_positions:
+        trig = trigger_by_symbol.get(p["symbol"])
+        p["exit_rule"] = trig.detail if trig is not None else "unmanaged position"
 
     ideas = ranked(load_ideas(root / IDEAS_FILE))
     status_counts: dict[str, int] = {}
@@ -524,15 +591,19 @@ def build_snapshot(root: Path, *, fetch_broker: bool = True) -> dict[str, Any]:
         catalyst_rows.append(asdict(c))
 
     # Plain-English headline
+    live_n = len(open_positions)
+    watching_n = sum(1 for d in dep_rows if d["trigger_state"] != "LIVE")
     if kill_switch:
         headline = "KILL SWITCH ACTIVE — new entries blocked; exits remain enabled."
     elif pid is None:
         headline = "Paper runner is DOWN — restart it from Health panel."
     elif market_open:
-        headline = f"Session {market_phase} · {len(dep_rows)} strategies active · {log_health['errors_today']} errors today."
+        pos_part = f"{live_n} live trade{'s' if live_n != 1 else ''} (open P&L ${open_pnl_usd:+,.2f})" if live_n else "0 live trades (100% cash)"
+        headline = f"{pos_part} · Day P&L ${day_pnl_usd:+,.2f} · {watching_n} armed & watching · {log_health['errors_today']} errors today."
     else:
         hrs = wait_s / 3600.0
-        headline = f"Market {market_phase} · Runner healthy & sleeping ({hrs:.1f}h until next active session) · {len(dep_rows)} strategies armed."
+        pos_part = f"{live_n} open ({open_pnl_usd:+,.2f})" if live_n else "100% cash"
+        headline = f"Market {market_phase} ({hrs:.1f}h to open) · {pos_part} · {len(dep_rows)} armed paper strategies."
 
     return {
         "generated_at": dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
@@ -548,6 +619,7 @@ def build_snapshot(root: Path, *, fetch_broker: bool = True) -> dict[str, Any]:
             "equity_usd": round(equity, 2),
             "cash_usd": round(float(broker["cash_usd"]), 2) if broker else None,
             "positions_value_usd": round(positions_value, 2) if broker else None,
+            "open_pnl_usd": round(open_pnl_usd, 2) if broker else None,
             "net_pnl_usd": round(net_pnl, 2),
             "day_pnl_usd": round(day_pnl_usd, 2),
             "drawdown_usd": round(drawdown, 2),

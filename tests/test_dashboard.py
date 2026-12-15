@@ -156,18 +156,26 @@ def test_snapshot_positions_and_open_orders_from_broker(workspace):
             },
         ],
     }
-    with patch("trader.dashboard._fetch_broker_state", return_value=fake_broker):
+    with patch("trader.dashboard._fetch_broker_state", return_value=fake_broker), patch(
+        "trader.dashboard._cached_bars_for_trigger", return_value=None
+    ):
         snap = build_snapshot(workspace, fetch_broker=True)
 
     assert snap["broker_connected"] is True
     assert snap["account"]["cash_usd"] == 99_580.0
     assert snap["account"]["positions_value_usd"] == 771.0
+    assert snap["account"]["open_pnl_usd"] == 9.0
     assert [p["symbol"] for p in snap["positions"]] == ["TSLA", "SPY"]
     assert snap["positions"][0]["strategy"] == "orb"
+    assert snap["positions"][0]["exit_rule"]
     assert snap["positions"][1]["strategy"] == "unmanaged"
+    assert snap["positions"][1]["exit_rule"] == "unmanaged position"
     assert len(snap["open_orders"]) == 2
     assert snap["open_orders"][0]["strategy"] == "orb"
     assert snap["open_orders"][1]["strategy"] == "unmanaged"
     dep = snap["deployments"][0]
     assert dep["position_usd"] == 470.0
+    assert dep["trigger_state"] == "LIVE"
+    assert dep["trigger_detail"]
+    assert dep["current_price"] == 427.27
     assert dep["pending_order"]["id"] == "ord-pend-1"

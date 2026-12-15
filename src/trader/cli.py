@@ -325,6 +325,16 @@ def _ideas(args: argparse.Namespace) -> int:
             print(f"chart: {(folder / f'{args.date}-top.png').resolve()}")
         else:
             print(f"nothing scored {MIN_PROMOTE_SCORE:.0f}+; no ideas promoted today")
+    elif args.action == "chart":
+        from trader.charts import ranking_chart
+
+        batch = ranked(tuple(i for i in ideas if i.created == args.date or i.id.startswith(f"{args.date}-")))
+        if not batch:
+            raise IdeaError(f"no ideas found for date {args.date}")
+        folder = pathlib.Path("reports") / "ideas"
+        out = folder / f"{args.date}-ranking.png"
+        ranking_chart(batch, out)
+        print(f"chart: {out.resolve()}")
     elif args.action == "unshelve":
         updated = unshelve(ideas, min_score=args.min_score)
         moved = [after.id for before, after in zip(ideas, updated) if before.status != after.status]
@@ -633,9 +643,11 @@ def main() -> int:
     idea_grade.add_argument("id")
     idea_grade.add_argument("--grades", required=True)
     idea_grade.add_argument("--rationale", required=True)
-    idea_promote = idea_sub.add_parser("promote", help="propose the top graded ideas, shelve the rest, draw charts")
+    idea_promote = idea_sub.add_parser("promote", help="queue the top graded ideas for backtest, shelve the rest, draw charts")
     idea_promote.add_argument("--date", required=True, help="YYYY-MM-DD, used in chart file names")
-    idea_promote.add_argument("--top", type=int, default=10, help="max ideas scoring 60+ to promote (default 10)")
+    idea_promote.add_argument("--top", type=int, default=10, help="max ideas scoring 60+ to queue for backtest (default 10)")
+    idea_chart = idea_sub.add_parser("chart", help="redraw the daily ranking chart with final post-backtest outcomes")
+    idea_chart.add_argument("--date", required=True, help="YYYY-MM-DD, matches idea created date / id prefix")
     idea_unshelve = idea_sub.add_parser("unshelve", help="return high-scoring shelved ideas back to graded")
     idea_unshelve.add_argument("--min-score", type=float, default=MIN_PROMOTE_SCORE)
     idea_set = idea_sub.add_parser("set")
