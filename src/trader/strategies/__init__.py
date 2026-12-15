@@ -2,6 +2,7 @@
 
 from trader.strategies import (  # noqa: F401
     calendar_effects,
+    cef_discount,
     gap_fade,
     ibs_reversion,
     late_day_gamma,

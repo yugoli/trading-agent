@@ -15,6 +15,7 @@ import os
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from pathlib import Path
 
 import pandas as pd
@@ -36,7 +37,7 @@ from trader.feed import ingest
 from trader.journal import Journal
 from trader.net import harden
 from trader.rails import check_account_config, check_broker_login, load_rails, resolve_limits
-from trader.risk import OrderIntent, RiskLimits, RiskState, check, plan_order
+from trader.risk import Decision, OrderIntent, RiskLimits, RiskState, check, plan_order
 from trader.sessions import in_session, is_rth, seconds_until_active, seconds_until_pause, session_phase
 from trader.slippage import reconcile_fills, summarize as summarize_slippage
 from trader.status import AccountStatus, DeploymentStatus, Fill, day_pnl, render_report
@@ -54,6 +55,66 @@ STREAM_DATA_TIMEOUT_S = 300.0
 STREAM_OPEN_BUFFER_MIN = 5  # connect 5 minutes before session open
 STREAM_CLOSE_BUFFER_MIN = 5  # disconnect 5 minutes after session close
 EXTENDED_LIMIT_COLLAR_BPS = 30.0  # +/-0.30% protective limit collar for extended/overnight fills
+RTH_LIMIT_COLLAR_BPS = 10.0  # +/-0.10% collar around NBBO mid for RTH limit-routed strategies (CEFs/small-caps)
+
+
+@dataclass(frozen=True)
+class QuoteSnapshot:
+    bid: float
+    ask: float
+    mid: float
+    spread_bps: float
+
+
+def compute_quote_snapshot(bid: float, ask: float) -> QuoteSnapshot | None:
+    """Validate a live NBBO quote and compute mid price + bid-ask spread in bps."""
+    if bid <= 0 or ask <= 0 or ask < bid:
+        return None
+    mid = 0.5 * (bid + ask)
+    spread_bps = (ask - bid) / mid * 10_000.0
+    return QuoteSnapshot(bid=bid, ask=ask, mid=mid, spread_bps=round(spread_bps, 2))
+
+
+def check_spread_gate(
+    side: str,
+    quote: QuoteSnapshot | None,
+    max_spread_bps: float | None,
+) -> tuple[bool, str]:
+    """Block wide-spread entries; exits are never blocked so positions cannot be trapped."""
+    if side == "sell" or max_spread_bps is None:
+        return True, "ok"
+    if quote is None:
+        return False, "missing NBBO quote for spread gate"
+    if quote.spread_bps > max_spread_bps:
+        return False, f"NBBO spread {quote.spread_bps:.1f} bps > max {max_spread_bps:g} bps"
+    return True, f"spread {quote.spread_bps:.1f} bps ok"
+
+
+def build_rth_limit_params(
+    side: str,
+    notional_usd: float,
+    quote: QuoteSnapshot | None,
+    ref_price: float,
+    position_qty: float = 0.0,
+    collar_bps: float = RTH_LIMIT_COLLAR_BPS,
+) -> tuple[float, float]:
+    """Compute (qty, limit_price) for collared RTH limit orders (CEFs / small-caps).
+
+    Uses live NBBO midpoint when available, else bar close `ref_price`, with a tight protective
+    collar so small-account orders never sweep a thin book.
+    """
+    anchor = quote.mid if quote is not None else ref_price
+    if anchor <= 0:
+        raise ValueError(f"anchor price must be positive, got {anchor}")
+    mult = 1.0 + collar_bps / 10_000.0 if side == "buy" else 1.0 - collar_bps / 10_000.0
+    limit_price = round(anchor * mult, 2)
+    if side == "sell":
+        qty = float(int(position_qty)) if position_qty >= 1.0 else round(position_qty, 4)
+    else:
+        qty = float(int(notional_usd // limit_price))
+    if qty <= 0:
+        raise ValueError(f"order notional ${notional_usd:.2f} too small for 1 whole share at ${limit_price:.2f}")
+    return qty, limit_price
 
 
 def merge_daily_history(history: pd.DataFrame, recent: pd.DataFrame) -> pd.DataFrame:
@@ -154,11 +215,32 @@ def _is_overnight_tradable(client, symbol: str) -> bool:
         return False
 
 
+def _latest_nbbo_quote(data_client, symbol: str) -> QuoteSnapshot | None:
+    """Fetch live NBBO bid/ask quote via Alpaca StockHistoricalDataClient (returns None on failure)."""
+    if data_client is None:
+        return None
+    try:
+        from alpaca.data.requests import StockLatestQuoteRequest
+
+        raw = data_client.get_stock_latest_quote(StockLatestQuoteRequest(symbol_or_symbols=symbol))
+        q = raw.get(symbol) if isinstance(raw, dict) else raw
+        if q is None:
+            return None
+        bid = float(getattr(q, "bid_price", 0.0) or 0.0)
+        ask = float(getattr(q, "ask_price", 0.0) or 0.0)
+        return compute_quote_snapshot(bid, ask)
+    except Exception as error:
+        log.warning("could not fetch NBBO quote for %s: %r", symbol, error)
+        return None
+
+
 def _submit(
     client,
     intent: OrderIntent,
     *,
     extended: bool = False,
+    limit_order: bool = False,
+    quote: QuoteSnapshot | None = None,
     ref_price: float = 0.0,
     position_qty: float = 0.0,
 ) -> str:
@@ -174,6 +256,18 @@ def _submit(
             side=OrderSide.BUY if intent.side == "buy" else OrderSide.SELL,
             time_in_force=TimeInForce.DAY,
             extended_hours=True,
+        )
+        return str(client.submit_order(order_data=request).id)
+
+    if limit_order:
+        qty, limit_price = build_rth_limit_params(intent.side, intent.notional_usd, quote, ref_price, position_qty)
+        request = LimitOrderRequest(
+            symbol=intent.symbol,
+            qty=qty,
+            limit_price=limit_price,
+            side=OrderSide.BUY if intent.side == "buy" else OrderSide.SELL,
+            time_in_force=TimeInForce.DAY,
+            extended_hours=False,
         )
         return str(client.submit_order(order_data=request).id)
 
@@ -201,6 +295,7 @@ def _resolve_startup_limits() -> tuple[RiskLimits, object]:
 def run_paper(deployments: tuple[Deployment, ...]) -> None:
     from alpaca.common.exceptions import APIError
     from alpaca.data.enums import DataFeed
+    from alpaca.data.historical import StockHistoricalDataClient
     from alpaca.data.live import StockDataStream
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -211,6 +306,7 @@ def run_paper(deployments: tuple[Deployment, ...]) -> None:
     limits, rails = _resolve_startup_limits()
     mode = check_account_config(rails)
     client = _paper_client()
+    stock_data_client = harden(StockHistoricalDataClient(key, secret))
     acct = client.get_account()
     check_broker_login(
         mode,
@@ -309,20 +405,35 @@ def run_paper(deployments: tuple[Deployment, ...]) -> None:
             drawdown_usd=journal.drawdown_usd(equity),
         )
         decision = check(intent, risk_state, limits)
+        quote: QuoteSnapshot | None = None
+        if decision.allowed and (spec.max_spread_bps is not None or spec.limit_order):
+            quote = _latest_nbbo_quote(stock_data_client, leg_symbol)
+            spread_ok, spread_reason = check_spread_gate(intent.side, quote, spec.max_spread_bps)
+            if not spread_ok:
+                decision = Decision(False, spread_reason)
         pos_qty = float(held.qty) if held else 0.0
         leg_ref = float(held.current_price) if (held and leg_symbol != spec.name and ref_price <= 0) else ref_price
-        if use_extended and leg_ref <= 0:
+        if (use_extended or spec.limit_order) and leg_ref <= 0:
             latest = load_bars(leg_symbol, "1m", 1, "alpaca", session=spec.session)
             leg_ref = float(latest["Close"].iloc[-1])
         order_id = (
-            _submit(client, intent, extended=use_extended, ref_price=leg_ref, position_qty=pos_qty)
+            _submit(
+                client,
+                intent,
+                extended=use_extended,
+                limit_order=spec.limit_order,
+                quote=quote,
+                ref_price=leg_ref,
+                position_qty=pos_qty,
+            )
             if decision.allowed
             else None
         )
         journal.record(leg_symbol, spec.name, leg_target, intent, decision, order_id)
         if order_id:
+            ref_for_slip = quote.mid if quote is not None else (leg_ref if leg_ref > 0 else None)
             journal.record_order_ref(
-                order_id, leg_symbol, spec.name, intent.side, closed_at.isoformat(), leg_ref if leg_ref > 0 else None
+                order_id, leg_symbol, spec.name, intent.side, closed_at.isoformat(), ref_for_slip
             )
         log.info(
             "%s %s %s $%.2f -> %s (%s)", spec.name, intent.side, leg_symbol, intent.notional_usd,

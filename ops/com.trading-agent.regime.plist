@@ -11,6 +11,7 @@
 		<string>trader</string>
 		<string>regime</string>
 		<string>--refresh</string>
+		<string>--with-cef</string>
 	</array>
 	<key>WorkingDirectory</key>
 	<string>/Users/<USER>/Projects/trading-agent</string>

@@ -36,6 +36,8 @@ uv run trader rails check                                   # verify SHA-256 loc
 uv run trader regime --refresh                              # refresh FRED + Yahoo macro/credit crash monitor overlay
 uv run trader condor backtest                               # 5-yr modeled weekly QQQ iron condor backtest (RV<=VXN)
 uv run trader condor plan --log-shadow                      # live Alpaca L3 QQQ condor quotes vs BS model credit
+uv run trader cef refresh                                   # cache 10-yr Yahoo CEF prices + X<SYM>X NAV discounts
+uv run trader cef scan                                      # rank 17-fund @cef universe by 252d discount z-score
 uv run pytest --cov
 ```
 
@@ -116,6 +118,7 @@ How each principle is enforced in code: [_shared/pm-discipline.md](_shared/pm-di
 | `rails.py` | SHA-256 hash-locked risk rails (`config/rails.json`) + paper/live account guard |
 | `crash_monitor.py` | FRED credit spreads + VIX + breadth macro crash overlay (NORMAL/ELEVATED/HIGH) |
 | `options_condor.py` | weekly QQQ iron condor BS pricer, RV<=VXN filter, backtest & Alpaca L3 quote/ledger |
+| `cef.py` | closed-end fund (CEF) Yahoo NAV discount cache (`@cef`, 17 liquid funds) & scanner |
 | `slippage.py` | realized paper fill slippage audit + Alpaca order reconciliation |
 | `sizing.py` | half-Kelly and risk-based position size |
 | `verdict.py` | paper/pass gates, same-bet detection |

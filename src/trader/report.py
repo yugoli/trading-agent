@@ -9,6 +9,7 @@ import pandas as pd
 
 from trader.backtest import BacktestResult, walk_forward, walk_forward_locked
 from trader.bars import BarsError
+from trader.cef import CEF_UNIVERSE
 from trader.data import load_bars
 from trader.sizing import DEFAULT_RISK_PER_TRADE, position_fraction
 from trader.strategy import REGISTRY
@@ -32,6 +33,7 @@ UNIVERSES: dict[str, tuple[str, ...]] = {
         "CELH", "DUOL", "TOST", "CAVA", "ONON", "ELF", "DKNG", "RBLX",
         "NET", "DDOG", "MDB", "TTD", "AXON", "DECK", "LULU", "HIMS",
     ),
+    "cef": CEF_UNIVERSE,
 }
 UNIVERSES["all"] = UNIVERSES["core"] + UNIVERSES["mega"]
 UNIVERSES["expanded"] = tuple(

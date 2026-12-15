@@ -37,23 +37,36 @@ class StrategySpec:
     edge: str = ""  # why this should make money and who is on the other side
     signed: bool = False  # True: output in [-1, 1], negative = hold the inverse ETF of a pair
     session: str = "rth"  # "rth" (9:30-16:00 ET), "extended" (4:00-20:00), or "23x5" (21:00-20:00)
+    limit_order: bool = False  # True: use collared limit orders even during RTH (small-caps / CEFs)
+    max_spread_bps: float | None = None  # optional live NBBO bid-ask spread ceiling on entries (bps)
 
 
 REGISTRY: dict[str, StrategySpec] = {}
 
 
 def register(
-    name: str, source: str, timeframe: str, edge: str, signed: bool = False, session: str = "rth"
+    name: str,
+    source: str,
+    timeframe: str,
+    edge: str,
+    signed: bool = False,
+    session: str = "rth",
+    limit_order: bool = False,
+    max_spread_bps: float | None = None,
 ) -> Callable[[SignalFn], SignalFn]:
     """Register a strategy. `edge` is mandatory: no stated edge, no trade."""
     if not edge.strip():
         raise StrategyError(f"strategy {name!r} must state its edge")
     validate_session(session)
+    if max_spread_bps is not None and max_spread_bps <= 0:
+        raise StrategyError(f"strategy {name!r}: max_spread_bps must be positive, got {max_spread_bps}")
 
     def wrap(fn: SignalFn) -> SignalFn:
         if name in REGISTRY:
             raise StrategyError(f"strategy {name!r} already registered")
-        REGISTRY[name] = StrategySpec(name, source, timeframe, fn, edge, signed, session)
+        REGISTRY[name] = StrategySpec(
+            name, source, timeframe, fn, edge, signed, session, limit_order, max_spread_bps
+        )
         return fn
 
     return wrap

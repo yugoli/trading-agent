@@ -54,6 +54,7 @@ from trader.ideas import (
     set_status,
     unshelve,
 )
+from trader.cef import CefError
 from trader.options_condor import CondorError
 from trader.rails import AccountGuardError, RailsTampered
 from trader.strategy import REGISTRY, StrategyError
@@ -447,6 +448,15 @@ def _regime(args: argparse.Namespace) -> int:
         if not args.no_save:
             save_snapshot(snap, CRASH_MONITOR_FILE)
         print(render_snapshot(snap))
+        if args.with_cef:
+            from trader.cef import CEF_DISCOUNTS_FILE, CEF_UNIVERSE, refresh_cef_discounts, render_cef_scan, scan_cef_discounts
+
+            try:
+                df = refresh_cef_discounts(CEF_UNIVERSE, path=CEF_DISCOUNTS_FILE)
+                print(f"\ncached {len(df)} CEF discount rows across {df['symbol'].nunique()} funds -> {CEF_DISCOUNTS_FILE}")
+                print(render_cef_scan(scan_cef_discounts(CEF_DISCOUNTS_FILE)))
+            except Exception as error:
+                print(f"\nwarning: CEF discount refresh failed: {error}", file=sys.stderr)
         return 0
     snap = load_snapshot(CRASH_MONITOR_FILE, max_age_days=None)
     if snap is None:
@@ -516,6 +526,17 @@ def _condor(args: argparse.Namespace) -> int:
         ledger = OptionsLedger(OPTIONS_LEDGER_PATH)
         ledger.append(quote, mode="shadow")
         print(f"\nlogged shadow entry to {OPTIONS_LEDGER_PATH}")
+    return 0
+
+
+def _cef(args: argparse.Namespace) -> int:
+    from trader.cef import CEF_DISCOUNTS_FILE, CEF_UNIVERSE, refresh_cef_discounts, render_cef_scan, scan_cef_discounts
+
+    if args.action == "refresh":
+        syms = [s.strip().upper() for s in args.symbols.split(",") if s.strip()] if args.symbols else list(CEF_UNIVERSE)
+        df = refresh_cef_discounts(syms, days=args.days, path=CEF_DISCOUNTS_FILE)
+        print(f"cached {len(df)} CEF discount rows across {df['symbol'].nunique()} funds -> {CEF_DISCOUNTS_FILE}")
+    print(render_cef_scan(scan_cef_discounts(CEF_DISCOUNTS_FILE)))
     return 0
 
 
@@ -666,6 +687,7 @@ def main() -> int:
     reg = sub.add_parser("regime", help="macro/credit crash-monitor overlay (FRED OAS + VIX + breadth)")
     reg.add_argument("--refresh", action="store_true", help="fetch latest FRED + Yahoo data and save snapshot")
     reg.add_argument("--no-save", action="store_true", help="print refreshed snapshot without writing data/crash_monitor.json")
+    reg.add_argument("--with-cef", action="store_true", help="also refresh data/cef_discounts.csv (17-fund @cef NAV cache)")
     reg.set_defaults(run=_regime)
 
     cnd = sub.add_parser("condor", help="weekly iron condor options sleeve (BS model, RV<=VXN filter, Alpaca L3 quotes)")
@@ -687,6 +709,14 @@ def main() -> int:
     cnd_sub.add_parser("ledger", help="show model vs live broker mid vs fill ledger")
     cnd.set_defaults(run=_condor)
 
+    cef = sub.add_parser("cef", help="closed-end fund (CEF) NAV discount cache and scanner")
+    cef_sub = cef.add_subparsers(dest="action", required=True)
+    cef_ref = cef_sub.add_parser("refresh", help="download Yahoo CEF closes + X<SYM>X NAVs into data/cef_discounts.csv")
+    cef_ref.add_argument("--symbols", default="", help="optional comma-separated CEF tickers (defaults to 17-fund @cef)")
+    cef_ref.add_argument("--days", type=int, default=3650, help="history lookback days (default 10 yrs)")
+    cef_sub.add_parser("scan", help="rank @cef funds by current 252d discount-to-NAV z-score")
+    cef.set_defaults(run=_cef)
+
     pair = sub.add_parser("pair", help="walk-forward a signed strategy on a long/inverse ETF pair, with charts")
     pair.add_argument("strategy", choices=sorted(n for n, s in REGISTRY.items() if s.signed))
     pair.add_argument("long_symbol")
@@ -702,7 +732,7 @@ def main() -> int:
         return args.run(args)
     except (
         BarsError, StrategyError, DeployError, IdeaError, CatalystError,
-        CondorError, VerifierError, RailsTampered, AccountGuardError, ValueError,
+        CefError, CondorError, VerifierError, RailsTampered, AccountGuardError, ValueError,
     ) as error:  # PairError is a ValueError
         print(f"error: {error}", file=sys.stderr)
         return 1
