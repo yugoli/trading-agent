@@ -19,6 +19,8 @@ from trader.verifier import (
     deflated_sharpe,
     fold_sharpes,
     load_verifier_rules,
+    mcpt_test,
+    permute_bars,
     render_verification,
     rules_fingerprint,
     verify_strategy,
@@ -93,6 +95,8 @@ def _rules(holdout_start: str, **overrides) -> dict:
             "min_deflated_sharpe": 0.0,
             "cost_stress_mult": 2.0,
             "min_neighbour_share": 0.5,
+            "mcpt_permutations": 0,
+            "mcpt_max_pvalue": 0.05,
         },
         "holdout": {
             "min_trades": 1,
@@ -156,3 +160,77 @@ def test_load_verifier_rules_validates_schema(tmp_path):
     with pytest.raises(VerifierError, match="missing required keys"):
         load_verifier_rules(bad)
     assert len(rules_fingerprint(bad)) == 12
+
+
+def test_permute_bars_preserves_endpoints_ohlc_validity_and_drift():
+    bars = make_bars(days=15, drift=0.05, seed=7)
+    perm = permute_bars(bars, np.random.default_rng(123))
+
+    assert list(perm.index) == list(bars.index)
+    assert np.isclose(perm["Open"].iloc[0], bars["Open"].iloc[0], rtol=1e-10)
+    # Total Buy & Hold return (Close[-1] / Open[0]) is preserved exactly
+    assert np.isclose(perm["Close"].iloc[-1], bars["Close"].iloc[-1], rtol=1e-9)
+    # Valid OHLC geometry on every bar
+    assert (perm["High"] >= perm[["Open", "Close"]].max(axis=1) - 1e-12).all()
+    assert (perm["Low"] <= perm[["Open", "Close"]].min(axis=1) + 1e-12).all()
+    assert (perm["Open"] > 0).all()
+    # Path actually changed
+    assert not np.allclose(perm["Close"].to_numpy(), bars["Close"].to_numpy())
+
+
+def test_mcpt_rejects_pure_drift_always_long_and_passes_real_pattern():
+    # Pure drift: always_long has identical drift on real & permuted bars -> high p-value
+    bars = make_bars(days=30, drift=0.04, seed=2)
+    always_long = StrategySpec("always_long", "test", "5m", lambda b: pd.Series(1.0, index=b.index), edge="test")
+    res_drift = mcpt_test(always_long, bars, cost_bps=1.0, n_permutations=60, seed=42)
+    assert res_drift.p_value > 0.20
+
+    # Genuine serial pattern: deterministic alternating up/down daily bars -> mean-reversion beats random paths
+    idx = pd.bdate_range("2024-01-02", periods=160, tz="America/New_York")
+    rets = np.array([0.02 if i % 2 == 0 else -0.015 for i in range(len(idx))])
+    opens = 100.0 * np.cumprod(1.0 + np.concatenate(([0.0], rets[:-1])))
+    closes = opens * (1.0 + rets)
+    highs = np.maximum(opens, closes) * 1.002
+    lows = np.minimum(opens, closes) * 0.998
+    osc_bars = pd.DataFrame(
+        {"Open": opens, "High": highs, "Low": lows, "Close": closes, "Volume": 1_000_000},
+        index=idx,
+    )
+    # Causal mean-reversion: buy after a down day
+    buy_dip = StrategySpec(
+        "buy_dip",
+        "test",
+        "1d",
+        lambda b: (b["Close"] < b["Open"]).astype(float),
+        edge="test",
+    )
+    res_edge = mcpt_test(buy_dip, osc_bars, cost_bps=0.0, n_permutations=60, seed=42)
+    assert res_edge.p_value < 0.05
+    assert res_edge.real_sharpe > res_edge.mean_perm_sharpe
+
+
+def test_verifier_mcpt_gate_blocks_always_long_and_exposes_in_coach_view(tmp_path):
+    bars = make_bars(days=30, drift=0.04, seed=1)
+    cutoff = str(sorted(set(bars.index.normalize()))[20].date())
+    cfg = _rules(cutoff)
+    cfg["dev"]["mcpt_permutations"] = 40
+    cfg["dev"]["mcpt_max_pvalue"] = 0.05
+    rules_path = tmp_path / "verifier.json"
+    rules_path.write_text(json.dumps(cfg))
+    rules = load_verifier_rules(rules_path)
+    ledger = TrialLedger(tmp_path / "trials.jsonl")
+    ideas_path = tmp_path / "ideas.json"
+    ideas_path.write_text("[]")
+
+    always_long = StrategySpec("always_long", "test", "5m", lambda b: pd.Series(1.0, index=b.index), edge="test")
+    rep = verify_strategy(
+        always_long, bars, rules, ledger, symbol="SPY", cost_bps=1.0,
+        ideas_path=ideas_path, check_holdout=False, rules_path=rules_path,
+    )
+    assert rep.mcpt is not None
+    assert rep.dev_passed is False
+    assert any("MCPT" in f for f in rep.dev_fails)
+    assert "MCPT" in render_verification(rep)
+    cv = coach_view(rep.record)
+    assert cv["mcpt"]["n_permutations"] == 40
+    assert cv["mcpt"]["p_value"] > 0.05

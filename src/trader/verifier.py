@@ -44,6 +44,8 @@ REQUIRED_KEYS = {
     "dev.min_deflated_sharpe",
     "dev.cost_stress_mult",
     "dev.min_neighbour_share",
+    "dev.mcpt_permutations",
+    "dev.mcpt_max_pvalue",
     "holdout.min_trades",
     "holdout.min_sharpe",
     "holdout.min_profit_factor",
@@ -54,7 +56,7 @@ REQUIRED_KEYS = {
 COACH_KEYS = (
     "ts", "strategy", "symbol", "cost_bps", "dev", "dev_sr_daily",
     "folds_sharpe", "dsr_dev", "n_trials", "dev_fails", "dev_passed",
-    "cost_stress_return_pct", "neighbours", "rules_fingerprint",
+    "cost_stress_return_pct", "neighbours", "mcpt", "rules_fingerprint",
 )
 
 TESTED_IDEA_STATUSES = frozenset({"backtested", "approved", "paper", "rejected", "retired"})
@@ -146,6 +148,143 @@ def fold_sharpes(daily_returns: pd.Series, k: int = 5) -> list[float]:
         sd = float(block.std(ddof=1)) if len(block) > 1 else 0.0
         out.append(round(float(math.sqrt(252.0) * block.mean() / sd), 2) if sd > 0 else 0.0)
     return out
+
+
+@dataclass(frozen=True)
+class PermutationResult:
+    p_value: float
+    real_sharpe: float
+    mean_perm_sharpe: float
+    exceedances: int
+    n_permutations: int
+
+
+def permute_bars(bars: pd.DataFrame, rng: np.random.Generator) -> pd.DataFrame:
+    """Monte Carlo bar permutation in log-price space (Timothy Masters MCPT).
+
+    Preserves start Open, end Close (exact Buy & Hold return), intra-bar OHLC geometry
+    (Low <= Open, Close <= High), volume coupling, and separate overnight vs intraday gap pools,
+    while destroying serial patterns.
+    """
+    n = len(bars)
+    if n < 3:
+        return bars.copy()
+
+    log_o = np.log(bars["Open"].to_numpy(dtype=float))
+    log_h = np.log(bars["High"].to_numpy(dtype=float))
+    log_l = np.log(bars["Low"].to_numpy(dtype=float))
+    log_c = np.log(bars["Close"].to_numpy(dtype=float))
+    vol = bars["Volume"].to_numpy()
+
+    # Relative intra-bar geometry + inter-bar gaps
+    r_h = log_h - log_o
+    r_l = log_l - log_o
+    r_c = log_c - log_o
+    r_gap = log_o[1:] - log_c[:-1]
+
+    # Shuffle intra-bar shapes (coupled with Volume) across all bars
+    bar_perm = rng.permutation(n)
+    r_h_p = r_h[bar_perm]
+    r_l_p = r_l[bar_perm]
+    r_c_p = r_c[bar_perm]
+    vol_p = vol[bar_perm]
+
+    # Shuffle overnight gaps and intraday gaps independently so session-open jumps stay at opens
+    r_gap_p = r_gap.copy()
+    dates = bars.index.normalize()
+    is_overnight = np.asarray(dates[1:] != dates[:-1], dtype=bool)
+    for mask in (is_overnight, ~is_overnight):
+        idx = np.flatnonzero(mask)
+        if len(idx) > 1:
+            r_gap_p[idx] = r_gap[rng.permutation(idx)]
+
+    # Vectorized reconstruction in log space
+    new_log_o = np.empty(n, dtype=float)
+    new_log_o[0] = log_o[0]
+    new_log_o[1:] = log_o[0] + np.cumsum(r_c_p[:-1] + r_gap_p)
+
+    return pd.DataFrame(
+        {
+            "Open": np.exp(new_log_o),
+            "High": np.exp(new_log_o + r_h_p),
+            "Low": np.exp(new_log_o + r_l_p),
+            "Close": np.exp(new_log_o + r_c_p),
+            "Volume": vol_p,
+        },
+        index=bars.index,
+    )
+
+
+def _fast_sharpe(
+    bars: pd.DataFrame,
+    target: pd.Series,
+    cost_bps: float,
+    *,
+    signed: bool = False,
+) -> float:
+    """Vectorized next-bar-open annualized daily Sharpe used identically on real & permuted bars."""
+    n = len(bars)
+    if n < 3:
+        return 0.0
+    t_arr = target.reindex(bars.index).fillna(0.0).to_numpy(dtype=float)
+    pos = np.empty(n, dtype=float)
+    pos[0] = 0.0
+    pos[1:] = np.clip(t_arr[:-1], -0.99, 0.99) if signed else np.clip(t_arr[:-1], 0.0, 0.99)
+
+    opens = bars["Open"].to_numpy(dtype=float)
+    closes = bars["Close"].to_numpy(dtype=float)
+    bar_price_ret = np.empty(n, dtype=float)
+    bar_price_ret[:-1] = opens[1:] / opens[:-1] - 1.0
+    bar_price_ret[-1] = closes[-1] / opens[-1] - 1.0
+
+    turnover = np.abs(np.diff(pos, prepend=0.0))
+    turnover[-1] += abs(pos[-1])
+    strat_ret = pos * bar_price_ret - turnover * (cost_bps / 10_000.0)
+    equity = np.cumprod(1.0 + np.clip(strat_ret, -0.999, None))
+
+    dates = bars.index.normalize()
+    if len(dates.unique()) == n:
+        eq_daily = pd.Series(equity, index=dates)
+    else:
+        eq_daily = pd.Series(equity, index=bars.index).groupby(dates).last()
+    daily = eq_daily.pct_change().dropna()
+    if len(daily) < 2:
+        return 0.0
+    sd = float(daily.std(ddof=1))
+    return float(math.sqrt(252.0) * daily.mean() / sd) if sd > 0 else 0.0
+
+
+def mcpt_test(
+    spec: StrategySpec,
+    bars: pd.DataFrame,
+    *,
+    cost_bps: float = DEFAULT_COST_BPS,
+    n_permutations: int = 200,
+    seed: int = 42,
+    real_target: pd.Series | None = None,
+) -> PermutationResult:
+    """Run Monte Carlo Permutation Test on `bars` to separate timing alpha from market drift/noise."""
+    if n_permutations <= 0:
+        raise ValueError(f"n_permutations must be > 0, got {n_permutations}")
+    target = target_positions(spec, bars) if real_target is None else real_target
+    real_sr = _fast_sharpe(bars, target, cost_bps, signed=spec.signed)
+
+    rng = np.random.default_rng(seed)
+    perm_srs = np.empty(n_permutations, dtype=float)
+    for i in range(n_permutations):
+        pbars = permute_bars(bars, rng)
+        ptarget = target_positions(spec, pbars)
+        perm_srs[i] = _fast_sharpe(pbars, ptarget, cost_bps, signed=spec.signed)
+
+    exceedances = int(np.sum(perm_srs >= real_sr))
+    p_value = (exceedances + 1) / (n_permutations + 1)
+    return PermutationResult(
+        p_value=round(float(p_value), 4),
+        real_sharpe=round(real_sr, 3),
+        mean_perm_sharpe=round(float(perm_srs.mean()), 3),
+        exceedances=exceedances,
+        n_permutations=n_permutations,
+    )
 
 
 class TrialLedger:
@@ -256,6 +395,7 @@ class VerificationReport:
     cost_stress: BacktestResult | None
     neighbours_tested: int
     neighbours_positive: int
+    mcpt: PermutationResult | None
     holdout: BacktestResult | None
     holdout_passed: bool | None
     holdout_fails: tuple[str, ...]
@@ -315,6 +455,7 @@ def verify_strategy(
     cost_stress: BacktestResult | None = None
     nb_tested = 0
     nb_positive = 0
+    mcpt_res: PermutationResult | None = None
     if not dev_fails:
         stress_mult = float(dev_rules["cost_stress_mult"])
         cost_stress = run_backtest(spec, dev_bars, cash=cash, cost_bps=cost_bps * stress_mult, target=dev_target)
@@ -333,6 +474,18 @@ def verify_strategy(
             if share < float(dev_rules["min_neighbour_share"]):
                 dev_fails.append(
                     f"neighbour stability {nb_positive}/{nb_tested} ({share:.0%}) < {dev_rules['min_neighbour_share']:.0%}"
+                )
+        n_perms = int(dev_rules["mcpt_permutations"])
+        if n_perms > 0:
+            mcpt_res = mcpt_test(
+                spec, dev_bars, cost_bps=cost_bps, n_permutations=n_perms, real_target=dev_target
+            )
+            max_p = float(dev_rules["mcpt_max_pvalue"])
+            if mcpt_res.p_value > max_p:
+                dev_fails.append(
+                    f"MCPT p={mcpt_res.p_value:.3f} > {max_p} "
+                    f"({mcpt_res.exceedances}/{mcpt_res.n_permutations} perm Sharpe >= {mcpt_res.real_sharpe:.2f}, "
+                    f"mean perm {mcpt_res.mean_perm_sharpe:.2f})"
                 )
 
     dev_passed = not dev_fails
@@ -392,6 +545,17 @@ def verify_strategy(
         "dsr_dev": round(dsr_dev, 4),
         "cost_stress_return_pct": round(cost_stress.return_pct, 2) if cost_stress is not None else None,
         "neighbours": {"tested": nb_tested, "positive": nb_positive} if nb_tested else None,
+        "mcpt": (
+            {
+                "p_value": mcpt_res.p_value,
+                "real_sharpe": mcpt_res.real_sharpe,
+                "mean_perm_sharpe": mcpt_res.mean_perm_sharpe,
+                "exceedances": mcpt_res.exceedances,
+                "n_permutations": mcpt_res.n_permutations,
+            }
+            if mcpt_res is not None
+            else None
+        ),
         "dev_passed": dev_passed,
         "dev_fails": dev_fails,
         "holdout": _result_summary(hold_res) if hold_res is not None else None,
@@ -415,6 +579,7 @@ def verify_strategy(
         cost_stress=cost_stress,
         neighbours_tested=nb_tested,
         neighbours_positive=nb_positive,
+        mcpt=mcpt_res,
         holdout=hold_res,
         holdout_passed=hold_passed,
         holdout_fails=tuple(hold_fails),
@@ -447,6 +612,13 @@ def render_verification(rep: VerificationReport) -> str:
         lines.append(f"  2x Cost Stress: ret {cs.return_pct:+.2f}% | Sharpe {cs.sharpe:.2f}")
     if rep.neighbours_tested:
         lines.append(f"  Neighbours: {rep.neighbours_positive}/{rep.neighbours_tested} positive")
+    if rep.mcpt is not None:
+        m = rep.mcpt
+        lines.append(
+            f"  MCPT ({m.n_permutations} perms): p={m.p_value:.4f} | "
+            f"real Sharpe {m.real_sharpe:.2f} vs mean perm {m.mean_perm_sharpe:.2f} "
+            f"({m.exceedances}/{m.n_permutations} >= real)"
+        )
     lines.append(f"  Dev verdict: {'PASS' if rep.dev_passed else 'FAIL — ' + '; '.join(rep.dev_fails)}")
 
     if rep.holdout is not None:

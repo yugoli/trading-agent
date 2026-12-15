@@ -377,9 +377,12 @@ def _slippage(args: argparse.Namespace) -> int:
 
 
 def _verify(args: argparse.Namespace) -> int:
+    import json
+
     from trader.verifier import (
         TRIAL_LEDGER_PATH,
         TrialLedger,
+        coach_view,
         load_verifier_rules,
         render_verification,
         verify_strategy,
@@ -392,6 +395,7 @@ def _verify(args: argparse.Namespace) -> int:
     rules = load_verifier_rules(rules_path)
     ledger = TrialLedger(TRIAL_LEDGER_PATH)
     bars = load_bars(args.symbol, timeframe, args.days, args.source, session=session, feed=args.feed)
+    check_holdout = args.check_holdout and not args.coach
     rep = verify_strategy(
         spec,
         bars,
@@ -400,12 +404,15 @@ def _verify(args: argparse.Namespace) -> int:
         symbol=args.symbol,
         cash=args.cash,
         cost_bps=args.cost_bps,
-        check_holdout=args.check_holdout,
+        check_holdout=check_holdout,
         record=not args.dry_run,
         rules_path=rules_path,
     )
-    print(render_verification(rep))
-    return 0 if (rep.holdout_passed if args.check_holdout else rep.dev_passed) else 2
+    if args.coach:
+        print(json.dumps(coach_view(rep.record), indent=2))
+    else:
+        print(render_verification(rep))
+    return 0 if (rep.holdout_passed if check_holdout else rep.dev_passed) else 2
 
 
 def _rails(args: argparse.Namespace) -> int:
@@ -646,6 +653,7 @@ def main() -> int:
     ver.add_argument("--cost-bps", type=float, default=2.0)
     ver.add_argument("--rules", default="config/verifier.json", help="verifier rules JSON path")
     ver.add_argument("--check-holdout", action="store_true", help="spend 1 holdout touch if dev passes")
+    ver.add_argument("--coach", action="store_true", help="print dev-only coach_view JSON (strips holdout; for bounded refinement)")
     ver.add_argument("--dry-run", action="store_true", help="do not append to registry/trials.jsonl")
     ver.set_defaults(run=_verify)
 
