@@ -28,5 +28,30 @@
     "strategy": "rsi2_swing",
     "symbol": "SPY",
     "size": 0.31
+  },
+  {
+    "strategy": "cef_discount",
+    "symbol": "CSQ",
+    "size": 0.15
+  },
+  {
+    "strategy": "cef_discount",
+    "symbol": "ETV",
+    "size": 0.15
+  },
+  {
+    "strategy": "cef_discount",
+    "symbol": "BST",
+    "size": 0.15
+  },
+  {
+    "strategy": "cef_discount",
+    "symbol": "PDI",
+    "size": 0.15
+  },
+  {
+    "strategy": "cef_discount",
+    "symbol": "PTY",
+    "size": 0.15
   }
 ]
