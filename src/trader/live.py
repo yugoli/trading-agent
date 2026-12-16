@@ -134,6 +134,32 @@ def merge_daily_history(history: pd.DataFrame, recent: pd.DataFrame) -> pd.DataF
     return pd.concat([older, recent[list(COLUMNS)]]).sort_index()
 
 
+def is_prior_day_daily_bar(timeframe: str, bar_ts: pd.Timestamp, now: pd.Timestamp) -> bool:
+    """True when a 1d strategy's latest completed bar is from a prior session (before today's close)."""
+    return timeframe == "1d" and bar_ts.tz_convert(MARKET_TZ).date() < now.tz_convert(MARKET_TZ).date()
+
+
+def bar_closed_at(
+    timeframe: str,
+    bar_ts: pd.Timestamp,
+    latest_minute_ts: pd.Timestamp | None = None,
+) -> pd.Timestamp:
+    """Timestamp when the bar that triggered `step()` actually closed.
+
+    For 1d strategies on quiet IEX symbols, the first 1m bar at/after 15:54 ET may arrive
+    a few minutes past 15:55 ET (e.g. 15:57 -> 15:58 ET). Anchor freshness to that completing
+    1m bar so fresh prints aren't falsely rejected as stale, while genuinely delayed bars still are.
+    """
+    if timeframe == "1d":
+        nominal = bar_ts + pd.Timedelta(hours=15, minutes=55)
+        if latest_minute_ts is not None:
+            latest_et = latest_minute_ts.tz_convert(MARKET_TZ)
+            if latest_et.date() == bar_ts.tz_convert(MARKET_TZ).date():
+                return max(nominal, latest_et + pd.Timedelta("1min"))
+        return nominal
+    return bar_ts + timeframe_delta(timeframe)
+
+
 def seconds_until_session(now: pd.Timestamp) -> float:
     """Return 0.0 during the active RTH stream window (09:25-16:05 ET on trading days),
     otherwise seconds until the next RTH window opens."""
@@ -450,6 +476,11 @@ def run_paper(deployments: tuple[Deployment, ...]) -> None:
         bars.attrs["symbol"] = symbol  # event-aware strategies filter by the symbol's own calendar
         if bars.empty or bars.index[-1] == last_bar[symbol]:
             return
+        now_et = pd.Timestamp.now(tz=MARKET_TZ)
+        if is_prior_day_daily_bar(spec.timeframe, bars.index[-1], now_et):
+            # Do not fire a daily strategy on yesterday's bar during today's session.
+            last_bar[symbol] = bars.index[-1]
+            return
         raw_target = float(target_positions(spec, bars).iloc[-1]) * deployment.size
         if not deployment.short_symbol and raw_target > 0:
             overlay_mult, overlay_snap = current_exposure_multiplier()
@@ -463,11 +494,9 @@ def run_paper(deployments: tuple[Deployment, ...]) -> None:
                     overlay_mult,
                 )
                 raw_target *= overlay_mult
-        if spec.timeframe == "1d":
-            closed_at = bars.index[-1] + pd.Timedelta(hours=15, minutes=55)
-        else:
-            closed_at = bars.index[-1] + timeframe_delta(spec.timeframe)
-        bar_age_s = (pd.Timestamp.now(tz=MARKET_TZ) - closed_at).total_seconds()
+        latest_min = minutes[symbol].index[-1] if not minutes[symbol].empty else None
+        closed_at = bar_closed_at(spec.timeframe, bars.index[-1], latest_min)
+        bar_age_s = (now_et - closed_at).total_seconds()
 
         # Read calls may fail; last_bar is only advanced once they succeed, so the next stream
         # bar re-evaluates this bucket instead of skipping it.

@@ -144,3 +144,30 @@ def test_merge_daily_history_prepends_warmup_without_overlap():
     assert merged.index.is_monotonic_increasing and not merged.index.has_duplicates
     # Live-aggregated recent bars take precedence over overlapping history rows
     assert merged.iloc[-5]["Volume"] == 2000
+
+
+def test_daily_bar_prior_day_guard_and_close_freshness():
+    from trader.live import bar_closed_at, is_prior_day_daily_bar
+
+    tz = "America/New_York"
+    yesterday = pd.Timestamp("2026-12-15 00:00", tz=tz)
+    today = pd.Timestamp("2026-12-16 00:00", tz=tz)
+    morning_now = pd.Timestamp("2026-12-16 10:42:01", tz=tz)
+    close_now = pd.Timestamp("2026-12-16 15:58:01", tz=tz)
+
+    # Yesterday's daily bar is skipped during today's session; intraday bars are unaffected
+    assert is_prior_day_daily_bar("1d", yesterday, morning_now) is True
+    assert is_prior_day_daily_bar("1d", today, close_now) is False
+    assert is_prior_day_daily_bar("5m", yesterday, morning_now) is False
+
+    # Quiet IEX CEF whose first post-15:54 bar prints at 15:57 (arrives 15:58:01) -> 1s old, not 181s
+    closed = bar_closed_at("1d", today, pd.Timestamp("2026-12-16 15:57", tz=tz))
+    assert (close_now - closed).total_seconds() == 1.0
+
+    # Genuinely delayed 15:54 bar arriving at 15:58:01 is still 181s old (caught by MAX_BAR_AGE_S)
+    delayed = bar_closed_at("1d", today, pd.Timestamp("2026-12-16 15:54", tz=tz))
+    assert (close_now - delayed).total_seconds() == 181.0
+
+    # Intraday timeframes keep exact bar_ts + delta
+    intraday = pd.Timestamp("2026-12-16 10:30", tz=tz)
+    assert bar_closed_at("5m", intraday, pd.Timestamp("2026-12-16 10:34", tz=tz)) == pd.Timestamp("2026-12-16 10:35", tz=tz)
