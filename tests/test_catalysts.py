@@ -18,6 +18,7 @@ from trader.catalysts import (
     ScannedCatalyst,
     add_catalyst,
     classify_headline,
+    classify_headline_jev,
     evaluate_catalyst,
     expire_catalysts,
     load_catalysts,
@@ -64,7 +65,8 @@ SAMPLE = Catalyst(
         ("Quiet market session with no corporate news", None),
     ],
 )
-def test_classify_headline(headline, expected):
+def test_classify_headline(headline, expected, monkeypatch):
+    monkeypatch.delenv("TYPESAFE_API_KEY", raising=False)
     assert classify_headline(headline) == expected
 
 
@@ -254,3 +256,57 @@ def test_evaluate_catalyst_active_stop_target_expiry_and_external_close():
     # Position manually closed externally
     ext = evaluate_catalyst(active, bars, now_et=mid, position_qty=0.0)
     assert ext.target == 0.0 and ext.next_status == "closed"
+
+
+class _FakeJevClient:
+    def __init__(self, response=None, error: Exception | None = None):
+        self.response = response
+        self.error = error
+        self.calls: list[dict] = []
+
+    def system_one(self, *, state, questions, model=None, timeout=None):
+        self.calls.append({"state": state, "questions": questions, "model": model, "timeout": timeout})
+        if self.error is not None:
+            raise self.error
+        return self.response
+
+
+def _jev_response(is_cat: float, arch: str, arch_conf: float, direction: str, dir_conf: float):
+    from typesafe_sdk import ChoiceAnswer, NoulAnswer, SystemOneResponse, Usage
+
+    return SystemOneResponse(
+        model="jev-latest",
+        usage=Usage(input_tokens=20, output_tokens=3, total_tokens=23),
+        answers={
+            "is_catalyst": NoulAnswer(noul=is_cat),
+            "archetype": ChoiceAnswer(choice=arch, confidence=arch_conf, probabilities={arch: arch_conf}),
+            "direction": ChoiceAnswer(choice=direction, confidence=dir_conf, probabilities={direction: dir_conf}),
+        },
+    )
+
+
+def test_classify_headline_jev_accepts_and_filters_by_confidence():
+    # Headline regex would miss, Jev classifies cleanly
+    ok_client = _FakeJevClient(_jev_response(0.92, "exec_change", 0.88, "short_via_inverse", 0.81))
+    assert classify_headline("CFO abruptly departs Acme ahead of audit", jev_client=ok_client) == (
+        "exec_change",
+        "short_via_inverse",
+    )
+    assert len(ok_client.calls) == 1
+
+    # Low catalyst probability -> rejected (returns None, does not fall back to regex)
+    low_cat = _FakeJevClient(_jev_response(0.30, "deal_break", 0.90, "short_via_inverse", 0.90))
+    assert classify_headline("Tesla and SpaceX merger talks fail", jev_client=low_cat) is None
+
+    # Low choice confidence -> rejected
+    low_conf = _FakeJevClient(_jev_response(0.95, "news_shock", 0.55, "long", 0.90))
+    assert classify_headline_jev("Breaking rumor about Acme", client=low_conf) is None
+
+
+def test_classify_headline_jev_falls_back_to_regex_on_error():
+    failing = _FakeJevClient(error=RuntimeError("network down"))
+    assert classify_headline("BigTech agrees to acquire CloudCo for $18B", jev_client=failing) == (
+        "ma_announcement",
+        "long",
+    )
+    assert classify_headline("Quiet market session", jev_client=failing) is None

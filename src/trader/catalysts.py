@@ -11,11 +11,15 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import logging
 import os
 import re
+from contextlib import nullcontext
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any
+
+log = logging.getLogger(__name__)
 
 CATALYSTS_FILE = Path("catalysts.json")
 MAX_TACTICAL_SIZE = 0.20  # hard cap on single tactical event bet (fraction of MAX_POSITION_USD)
@@ -261,10 +265,47 @@ class ScannedCatalyst:
     detail: str = ""
 
 
-def classify_headline(text: str) -> tuple[str, str] | None:
-    """Return (archetype, suggested_direction) if headline matches a high-impact catalyst pattern."""
-    if not text or not text.strip():
-        return None
+DEFAULT_JEV_MODEL = "jev-latest"
+DEFAULT_JEV_MIN_CONFIDENCE = 0.70
+
+_JEV_ARCHETYPE_CRITERIA: dict[str, str] = {
+    "deal_break": "M&A talks fail, collapse, are blocked by regulators, or a deal is terminated.",
+    "ma_announcement": "Company agrees to acquire or be acquired, receives a buyout/takeover bid, or explores a sale.",
+    "activist_13d": "Activist investor discloses a stake (e.g. 13D) or pushes for a sale, breakup, or board seats.",
+    "insider_cluster": "Notable cluster of insider buying or selling by executives or directors.",
+    "lockup_expiry": "IPO/post-listing lockup expiration, share unlock, or large secondary offering.",
+    "spinoff": "Corporate spinoff, carve-out, or business-unit breakup.",
+    "earnings_shock": "Major earnings beat/miss, profit warning, or significant guidance raise/cut.",
+    "regulatory_shock": "FDA approval/rejection/clinical halt, SEC/DOJ enforcement, antitrust suit, or tariff shock.",
+    "buyback": "Large share repurchase authorization or accelerated buyback program.",
+    "exec_change": "Sudden CEO/CFO departure, resignation, ouster, or high-profile replacement.",
+    "news_shock": "Other material breaking corporate or macro event likely to move the stock sharply.",
+}
+
+_JEV_DIRECTION_CRITERIA: dict[str, str] = {
+    "long": "Net bullish / positive near-term price catalyst for the primary company.",
+    "short_via_inverse": "Net bearish / negative near-term price catalyst for the primary company.",
+}
+
+
+def _jev_enabled() -> bool:
+    return bool(os.getenv("TYPESAFE_API_KEY", "").strip())
+
+
+def _jev_min_confidence(override: float | None = None) -> float:
+    if override is not None:
+        return override
+    raw = os.getenv("JEV_CATALYST_MIN_CONFIDENCE", "").strip()
+    if raw:
+        try:
+            return float(raw)
+        except ValueError:
+            log.warning("Invalid JEV_CATALYST_MIN_CONFIDENCE=%r; using %.2f", raw, DEFAULT_JEV_MIN_CONFIDENCE)
+    return DEFAULT_JEV_MIN_CONFIDENCE
+
+
+def _classify_headline_regex(text: str) -> tuple[str, str] | None:
+    """Pure deterministic regex fallback for headline catalyst classification."""
     for archetype, direction, pattern in _HEADLINE_RULES:
         if pattern.search(text):
             # FDA approval or guidance raise flips direction to long
@@ -274,6 +315,82 @@ def classify_headline(text: str) -> tuple[str, str] | None:
                 return archetype, "short_via_inverse"
             return archetype, direction
     return None
+
+
+def classify_headline_jev(
+    text: str,
+    *,
+    min_confidence: float | None = None,
+    client: Any = None,
+    model: str | None = None,
+    timeout: float = 10.0,
+) -> tuple[str, str] | None:
+    """Classify a headline using TypeSafe AI's Jev decision model.
+
+    Returns (archetype, direction) when is_catalyst probability and both choice confidences
+    meet `min_confidence`; returns None if Jev rejects the headline as non-catalyst/uncertain.
+    """
+    if not text or not text.strip():
+        return None
+    from typesafe_sdk import Choice, Noul, TypeSafeClient
+
+    threshold = _jev_min_confidence(min_confidence)
+    resolved_model = model or os.getenv("JEV_MODEL", "").strip() or DEFAULT_JEV_MODEL
+    questions = {
+        "is_catalyst": Noul(
+            instructions="The headline describes a specific, actionable corporate or macro trading catalyst (not routine market commentary or recaps)."
+        ),
+        "archetype": Choice(
+            instructions="Select the single best matching catalyst archetype.",
+            criteria=_JEV_ARCHETYPE_CRITERIA,
+        ),
+        "direction": Choice(
+            instructions="Select the likely near-term equity price direction for the primary company.",
+            criteria=_JEV_DIRECTION_CRITERIA,
+        ),
+    }
+    ctx = nullcontext(client) if client is not None else TypeSafeClient()
+    with ctx as ts_client:
+        res = ts_client.system_one(
+            state={"headline": text.strip()},
+            questions=questions,
+            model=resolved_model,
+            timeout=timeout,
+        )
+
+    is_cat = res.nouls.get("is_catalyst")
+    arch = res.choices.get("archetype")
+    direc = res.choices.get("direction")
+    if is_cat is None or arch is None or direc is None:
+        return None
+    if is_cat.noul < threshold or arch.confidence < threshold or direc.confidence < threshold:
+        return None
+    if arch.choice not in ARCHETYPES or direc.choice not in DIRECTIONS:
+        return None
+    return arch.choice, direc.choice
+
+
+def classify_headline(
+    text: str,
+    *,
+    use_jev: bool | None = None,
+    jev_client: Any = None,
+    min_confidence: float | None = None,
+) -> tuple[str, str] | None:
+    """Return (archetype, suggested_direction) if headline matches a high-impact catalyst.
+
+    Uses TypeSafe AI Jev when `TYPESAFE_API_KEY` is configured (or `jev_client` is passed),
+    falling back to deterministic regex rules if Jev is unconfigured or errors.
+    """
+    if not text or not text.strip():
+        return None
+    should_use_jev = use_jev if use_jev is not None else (jev_client is not None or _jev_enabled())
+    if should_use_jev:
+        try:
+            return classify_headline_jev(text, min_confidence=min_confidence, client=jev_client)
+        except Exception as error:
+            log.warning("Jev headline classification failed; falling back to regex: %s", error)
+    return _classify_headline_regex(text)
 
 
 def suggest_instrument(symbol: str, direction: str) -> str:
@@ -370,6 +487,18 @@ def expire_catalysts(
 # --- live free-feed scanners ------------------------------------------------
 
 
+def _open_jev_client() -> Any:
+    if not _jev_enabled():
+        return nullcontext(None)
+    try:
+        from typesafe_sdk import TypeSafeClient
+
+        return TypeSafeClient()
+    except Exception as error:
+        log.warning("Could not initialize TypeSafeClient; using regex classifier: %s", error)
+        return nullcontext(None)
+
+
 def scan_alpaca_news(symbols: list[str] | None = None, hours: int = 24, limit: int = 50) -> list[ScannedCatalyst]:
     """Scan Alpaca NewsClient (free with paper keys) for high-impact corporate catalysts."""
     api_key = os.getenv("ALPACA_API_KEY")
@@ -386,28 +515,29 @@ def scan_alpaca_news(symbols: list[str] | None = None, hours: int = 24, limit: i
     )
     hits: list[ScannedCatalyst] = []
     seen_ids: set[str] = set()
-    for batch in batches:
-        req_kwargs: dict[str, Any] = {"start": start, "limit": limit, "sort": "desc"}
-        if batch:
-            req_kwargs["symbols"] = ",".join(batch)
-        resp = client.get_news(NewsRequest(**req_kwargs))
-        items = resp.data.get("news", []) if hasattr(resp, "data") else []
-        for item in items:
-            nid = str(getattr(item, "id", "") or getattr(item, "headline", ""))
-            if nid in seen_ids:
-                continue
-            seen_ids.add(nid)
-            headline = str(getattr(item, "headline", "") or "")
-            classified = classify_headline(headline)
-            if classified is None:
-                continue
-            archetype, direction = classified
-            syms = tuple(sorted({s.upper() for s in (getattr(item, "symbols", None) or []) if s}))
-            created = getattr(item, "created_at", None)
-            ts = created.isoformat() if created is not None else ""
-            url = str(getattr(item, "url", "") or "")
-            summary = str(getattr(item, "summary", "") or "")[:140]
-            hits.append(ScannedCatalyst("alpaca_news", ts, syms, archetype, direction, headline, url, summary))
+    with _open_jev_client() as jev_client:
+        for batch in batches:
+            req_kwargs: dict[str, Any] = {"start": start, "limit": limit, "sort": "desc"}
+            if batch:
+                req_kwargs["symbols"] = ",".join(batch)
+            resp = client.get_news(NewsRequest(**req_kwargs))
+            items = resp.data.get("news", []) if hasattr(resp, "data") else []
+            for item in items:
+                nid = str(getattr(item, "id", "") or getattr(item, "headline", ""))
+                if nid in seen_ids:
+                    continue
+                seen_ids.add(nid)
+                headline = str(getattr(item, "headline", "") or "")
+                classified = classify_headline(headline, jev_client=jev_client)
+                if classified is None:
+                    continue
+                archetype, direction = classified
+                syms = tuple(sorted({s.upper() for s in (getattr(item, "symbols", None) or []) if s}))
+                created = getattr(item, "created_at", None)
+                ts = created.isoformat() if created is not None else ""
+                url = str(getattr(item, "url", "") or "")
+                summary = str(getattr(item, "summary", "") or "")[:140]
+                hits.append(ScannedCatalyst("alpaca_news", ts, syms, archetype, direction, headline, url, summary))
     return hits
 
 
@@ -456,7 +586,7 @@ def scan_edgar_filings(days: int = 3, limit: int = 20) -> list[ScannedCatalyst]:
                         tickers.append(t)
             url = f"https://www.sec.gov/edgar/browse/?CIK={cik}" if cik else "https://www.sec.gov/edgar/search/"
             headline = f"SEC {form}: {label}"
-            classified = classify_headline(headline)
+            classified = _classify_headline_regex(headline)
             arch, direction = classified if classified else (default_arch, default_dir)
             hits.append(ScannedCatalyst("sec_edgar", file_date, tuple(tickers[:3]), arch, direction, headline, url, form))
     return hits
