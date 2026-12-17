@@ -55,6 +55,7 @@ from trader.ideas import (
     unshelve,
 )
 from trader.cef import CefError
+from trader.market_feeds import FeedError
 from trader.options_condor import CondorError
 from trader.rails import AccountGuardError, RailsTampered
 from trader.strategy import REGISTRY, StrategyError
@@ -225,6 +226,12 @@ def _catalysts(args: argparse.Namespace) -> int:
             edgar_days=args.edgar_days,
             include_polymarket=not args.no_prediction_markets,
             include_kalshi=not args.no_prediction_markets,
+            include_form4=not args.no_form4,
+            form4_days=args.form4_days,
+            form4_max_filings=args.form4_max_filings,
+            include_short_volume=not args.no_short_volume,
+            short_vol_min_z=args.short_vol_min_z,
+            include_13f=args.with_13f,
         )
         today = dt.date.today().isoformat()
         md = render_scan_markdown(items, warnings, today)
@@ -458,6 +465,24 @@ def _regime(args: argparse.Namespace) -> int:
         if not args.no_save:
             save_snapshot(snap, CRASH_MONITOR_FILE)
         print(render_snapshot(snap))
+        if not args.no_save:
+            from trader.market_feeds import (
+                CFTC_TFF_HISTORY_FILE,
+                VIX_TERM_HISTORY_FILE,
+                refresh_cftc_history,
+                refresh_vix_term_history,
+            )
+
+            try:
+                vdf = refresh_vix_term_history()
+                print(f"\ncached {len(vdf)} VIX term rows -> {VIX_TERM_HISTORY_FILE}")
+            except Exception as error:
+                print(f"\nwarning: VIX term history refresh failed: {error}", file=sys.stderr)
+            try:
+                cdf = refresh_cftc_history()
+                print(f"cached {len(cdf)} CFTC TFF rows -> {CFTC_TFF_HISTORY_FILE}")
+            except Exception as error:
+                print(f"warning: CFTC TFF history refresh failed: {error}", file=sys.stderr)
         if args.with_cef:
             from trader.cef import CEF_DISCOUNTS_FILE, CEF_UNIVERSE, refresh_cef_discounts, render_cef_scan, scan_cef_discounts
 
@@ -474,6 +499,36 @@ def _regime(args: argparse.Namespace) -> int:
         return 0
     print(render_snapshot(snap))
     return 0
+
+
+def _zero_dte(args: argparse.Namespace) -> int:
+    from trader.zero_dte_shadow import (
+        ShadowLedger,
+        render_cycle,
+        render_status,
+        run_shadow_cycle,
+        run_shadow_loop,
+    )
+
+    ledger = ShadowLedger()
+    if args.action == "status":
+        print(render_status(ledger.load_positions()))
+        return 0
+    if args.action == "run":
+        if args.cycles == 1:
+            res = run_shadow_cycle(symbol=args.symbol, feed=args.feed, width=args.width, ledger=ledger)
+            print(render_cycle(res))
+            return 0
+        run_shadow_loop(
+            symbol=args.symbol,
+            feed=args.feed,
+            width=args.width,
+            interval_sec=args.interval,
+            max_cycles=args.cycles if args.cycles > 0 else None,
+            ledger=ledger,
+        )
+        return 0
+    return 1
 
 
 def _condor(args: argparse.Namespace) -> int:
@@ -494,6 +549,14 @@ def _condor(args: argparse.Namespace) -> int:
         print(render_ledger(ledger.records()))
         return 0
 
+    if args.action == "skew":
+        from trader.market_feeds import fetch_options_positioning, render_options_positioning
+
+        syms = [s.strip().upper() for s in args.symbols.split(",") if s.strip()]
+        items = [fetch_options_positioning(s) for s in syms]
+        print(render_options_positioning(items))
+        return 0
+
     if args.action == "backtest":
         import yfinance as yf
 
@@ -501,6 +564,12 @@ def _condor(args: argparse.Namespace) -> int:
         vol_ticker = "^VXN" if sym == "QQQ" else "^VIX"
         start = (dt.date.today() - dt.timedelta(days=args.days)).isoformat()
         raw = yf.download([sym, vol_ticker], start=start, auto_adjust=True, progress=False)["Close"].dropna()
+        vix_3m_ratio = None
+        if args.use_term_filter:
+            from trader.market_feeds import fetch_vix_term_history
+
+            vdf = fetch_vix_term_history(("VIX", "VIX3M"))
+            vix_3m_ratio = (vdf["VIX"] / vdf["VIX3M"]).dropna()
         res = backtest_weekly_condor(
             raw[sym],
             raw[vol_ticker],
@@ -509,6 +578,8 @@ def _condor(args: argparse.Namespace) -> int:
             width=args.width,
             target_put_delta=args.put_delta,
             target_call_delta=args.call_delta,
+            vix_3m_ratio=vix_3m_ratio,
+            max_vix_3m_ratio=args.max_vix_3m,
         )
         print(render_backtest(res))
         return 0
@@ -547,6 +618,93 @@ def _cef(args: argparse.Namespace) -> int:
         df = refresh_cef_discounts(syms, days=args.days, path=CEF_DISCOUNTS_FILE)
         print(f"cached {len(df)} CEF discount rows across {df['symbol'].nunique()} funds -> {CEF_DISCOUNTS_FILE}")
     print(render_cef_scan(scan_cef_discounts(CEF_DISCOUNTS_FILE)))
+    return 0
+
+
+def _feeds(args: argparse.Namespace) -> int:
+    from trader.catalysts import DEFAULT_SHORT_VOL_WATCHLIST
+    from trader.market_feeds import (
+        CFTC_TFF_HISTORY_FILE,
+        VIX_TERM_HISTORY_FILE,
+        fetch_13f_consensus,
+        fetch_cftc_positioning,
+        fetch_finra_short_volume,
+        fetch_form4_insider_buys,
+        fetch_options_positioning,
+        fetch_vix_term_structure,
+        refresh_cftc_history,
+        refresh_vix_term_history,
+        render_13f_consensus,
+        render_cftc_positioning,
+        render_form4_report,
+        render_options_positioning,
+        render_short_volume,
+        render_vix_term,
+    )
+    from trader.report import resolve_symbols
+
+    if args.action == "refresh":
+        vix_df = refresh_vix_term_history()
+        vix_span = f"{vix_df.index.min().date()}..{vix_df.index.max().date()}" if not vix_df.empty else "empty"
+        print(f"cached {len(vix_df)} VIX term rows ({vix_span}) -> {VIX_TERM_HISTORY_FILE}")
+        cftc_df = refresh_cftc_history(years=args.cftc_years)
+        cftc_span = (
+            f"{cftc_df['report_date'].min()}..{cftc_df['report_date'].max()}"
+            if not cftc_df.empty
+            else "empty"
+        )
+        mkts = cftc_df["market"].nunique() if not cftc_df.empty else 0
+        print(f"cached {len(cftc_df)} CFTC TFF rows across {mkts} markets ({cftc_span}) -> {CFTC_TFF_HISTORY_FILE}")
+        return 0
+    if args.action == "vix":
+        print(render_vix_term(fetch_vix_term_structure(years=args.years)))
+        return 0
+    if args.action == "cftc":
+        markets = None if args.markets == "all" else [m.strip() for m in args.markets.split(",") if m.strip()]
+        print(render_cftc_positioning(fetch_cftc_positioning(markets, years=args.years)))
+        return 0
+    if args.action == "skew":
+        syms = resolve_symbols(args.symbols)
+        print(render_options_positioning([fetch_options_positioning(s) for s in syms]))
+        return 0
+    if args.action == "form4":
+        syms = resolve_symbols(args.symbols) if args.symbols else None
+        buys, clusters = fetch_form4_insider_buys(
+            days=args.days,
+            max_filings=args.max_filings,
+            min_dollars=args.min_dollars,
+            symbols=syms,
+        )
+        print(render_form4_report(buys, clusters))
+        return 0
+    if args.action == "short-vol":
+        syms = resolve_symbols(args.symbols) if args.symbols else list(DEFAULT_SHORT_VOL_WATCHLIST)
+        wl, top = fetch_finra_short_volume(syms, window=args.window)
+        print(render_short_volume(wl, top))
+        return 0
+    if args.action == "13f":
+        funds = None if args.funds == "all" else [f.strip() for f in args.funds.split(",") if f.strip()]
+        print(render_13f_consensus(fetch_13f_consensus(funds, top=args.top)))
+        return 0
+
+    # all: run zero-key official market feeds, degrading gracefully per feed
+    syms = resolve_symbols(args.symbols)
+    tasks: list[tuple[str, callable]] = [
+        ("vix", lambda: render_vix_term(fetch_vix_term_structure())),
+        ("cftc", lambda: render_cftc_positioning(fetch_cftc_positioning())),
+        ("skew", lambda: render_options_positioning([fetch_options_positioning(s) for s in syms])),
+        ("short-vol", lambda: render_short_volume(*fetch_finra_short_volume(list(DEFAULT_SHORT_VOL_WATCHLIST)))),
+        ("form4", lambda: render_form4_report(*fetch_form4_insider_buys(days=2, max_filings=300))),
+    ]
+    if args.with_13f:
+        tasks.append(("13f", lambda: render_13f_consensus(fetch_13f_consensus())))
+    blocks: list[str] = []
+    for name, fn in tasks:
+        try:
+            blocks.append(fn())
+        except Exception as exc:
+            blocks.append(f"[{name}] failed: {exc}")
+    print("\n\n".join(blocks))
     return 0
 
 
@@ -607,11 +765,17 @@ def main() -> int:
 
     cat = sub.add_parser("catalysts", help="live catalyst scanner & tactical event-driven sleeve")
     cat_sub = cat.add_subparsers(dest="action", required=True)
-    cat_scan = cat_sub.add_parser("scan", help="scan Alpaca News, SEC EDGAR 8-K/13D, Polymarket & Kalshi")
+    cat_scan = cat_sub.add_parser("scan", help="scan Alpaca News, SEC EDGAR 8-K/13D/Form 4, FINRA short volume, Polymarket & Kalshi")
     cat_scan.add_argument("--symbols", default="", help="optional comma-separated symbols or @universe filter for news")
     cat_scan.add_argument("--hours", type=int, default=24, help="news lookback hours (default 24)")
     cat_scan.add_argument("--edgar-days", type=int, default=3, help="SEC EDGAR lookback days (default 3)")
     cat_scan.add_argument("--no-prediction-markets", action="store_true", help="skip Polymarket/Kalshi scan")
+    cat_scan.add_argument("--no-form4", action="store_true", help="skip SEC EDGAR Form 4 open-market insider buys")
+    cat_scan.add_argument("--form4-days", type=int, default=2, help="EDGAR daily Form 4 index days (default 2)")
+    cat_scan.add_argument("--form4-max-filings", type=int, default=300, help="cap on Form 4 filings opened (default 300)")
+    cat_scan.add_argument("--no-short-volume", action="store_true", help="skip FINRA Reg SHO short-volume scan")
+    cat_scan.add_argument("--short-vol-min-z", type=float, default=2.0, help="min |z-score| to flag short-volume spike (default 2.0)")
+    cat_scan.add_argument("--with-13f", action="store_true", help="include quarterly SEC 13F-HR institutional consensus scan")
     cat_scan.add_argument("--out", default="", help="optional path to save markdown report")
     cat_sub.add_parser("list").add_argument("--status", choices=sorted(CATALYST_TRANSITIONS))
     cat_add = cat_sub.add_parser("add", help="add a structured tactical event setup (requires stop, target, expiry)")
@@ -718,8 +882,23 @@ def main() -> int:
     cnd_bt.add_argument("--width", type=float, default=10.0)
     cnd_bt.add_argument("--put-delta", type=float, default=0.20)
     cnd_bt.add_argument("--call-delta", type=float, default=0.10)
+    cnd_bt.add_argument("--use-term-filter", action="store_true", help="skip weeks when Cboe VIX/VIX3M > --max-vix-3m")
+    cnd_bt.add_argument("--max-vix-3m", type=float, default=1.0, help="max VIX/VIX3M ratio allowed when --use-term-filter is set")
+    cnd_skew = cnd_sub.add_parser("skew", help="show live 30d 25-delta skew and top OI pins via Yahoo")
+    cnd_skew.add_argument("--symbols", default="SPY,QQQ")
     cnd_sub.add_parser("ledger", help="show model vs live broker mid vs fill ledger")
     cnd.set_defaults(run=_condor)
+
+    zd = sub.add_parser("zero-dte", help="read-only 0DTE credit spread shadow runner (SPXW / SPY)")
+    zd_sub = zd.add_subparsers(dest="action", required=True)
+    zd_run = zd_sub.add_parser("run", help="run 1-min 0DTE shadow loop (read-only, zero orders)")
+    zd_run.add_argument("--symbol", default="^SPX", help="underlying ticker (^SPX for SPXW or SPY)")
+    zd_run.add_argument("--feed", default="yfinance", choices=["yfinance", "alpaca", "schwab"], help="quote feed (yfinance=15m delayed SPXW, alpaca=live SPY, schwab=live SPXW)")
+    zd_run.add_argument("--width", type=float, default=None, help="long wing width (default 50 for ^SPX, 5 for SPY)")
+    zd_run.add_argument("--interval", type=int, default=60, help="poll interval seconds (default 60)")
+    zd_run.add_argument("--cycles", type=int, default=0, help="number of cycles (0 = run until 16:02 ET)")
+    zd_sub.add_parser("status", help="show open/closed 0DTE shadow positions and P&L")
+    zd.set_defaults(run=_zero_dte)
 
     cef = sub.add_parser("cef", help="closed-end fund (CEF) NAV discount cache and scanner")
     cef_sub = cef.add_subparsers(dest="action", required=True)
@@ -728,6 +907,33 @@ def main() -> int:
     cef_ref.add_argument("--days", type=int, default=3650, help="history lookback days (default 10 yrs)")
     cef_sub.add_parser("scan", help="rank @cef funds by current 252d discount-to-NAV z-score")
     cef.set_defaults(run=_cef)
+
+    fds = sub.add_parser("feeds", help="zero-key official feeds: Cboe VIX term, CFTC, skew, Form 4, FINRA short vol, 13F")
+    fds_sub = fds.add_subparsers(dest="action", required=True)
+    fds_ref = fds_sub.add_parser("refresh", help="cache multi-year Cboe VIX term + CFTC TFF CSVs for strategy backtesting")
+    fds_ref.add_argument("--cftc-years", type=int, default=15, help="years of weekly CFTC TFF history (default 15)")
+    fds_vix = fds_sub.add_parser("vix", help="Cboe VIX9D/VIX/VIX3M/VIX6M/VVIX term structure")
+    fds_vix.add_argument("--years", type=int, default=3)
+    fds_cftc = fds_sub.add_parser("cftc", help="CFTC Leveraged Funds TFF futures positioning")
+    fds_cftc.add_argument("--years", type=int, default=3)
+    fds_cftc.add_argument("--markets", default="all", help="comma-separated CFTC market labels or 'all'")
+    fds_skew = fds_sub.add_parser("skew", help="Yahoo 30d 25-delta option skew & top OI pins")
+    fds_skew.add_argument("--symbols", default="SPY,QQQ")
+    fds_f4 = fds_sub.add_parser("form4", help="SEC EDGAR Form 4 open-market insider buys (code P)")
+    fds_f4.add_argument("--days", type=int, default=2)
+    fds_f4.add_argument("--max-filings", type=int, default=300)
+    fds_f4.add_argument("--min-dollars", type=float, default=25_000.0)
+    fds_f4.add_argument("--symbols", default="")
+    fds_sv = fds_sub.add_parser("short-vol", help="FINRA Reg SHO daily short-sale volume vs 20d norm")
+    fds_sv.add_argument("--symbols", default="")
+    fds_sv.add_argument("--window", type=int, default=20)
+    fds_13f = fds_sub.add_parser("13f", help="SEC 13F-HR institutional consensus adds & cuts")
+    fds_13f.add_argument("--funds", default="all")
+    fds_13f.add_argument("--top", type=int, default=15)
+    fds_all = fds_sub.add_parser("all", help="run all daily official market feeds")
+    fds_all.add_argument("--symbols", default="SPY,QQQ")
+    fds_all.add_argument("--with-13f", action="store_true")
+    fds.set_defaults(run=_feeds)
 
     pair = sub.add_parser("pair", help="walk-forward a signed strategy on a long/inverse ETF pair, with charts")
     pair.add_argument("strategy", choices=sorted(n for n, s in REGISTRY.items() if s.signed))
@@ -744,7 +950,7 @@ def main() -> int:
         return args.run(args)
     except (
         BarsError, StrategyError, DeployError, IdeaError, CatalystError,
-        CefError, CondorError, VerifierError, RailsTampered, AccountGuardError, ValueError,
+        CefError, CondorError, FeedError, VerifierError, RailsTampered, AccountGuardError, ValueError,
     ) as error:  # PairError is a ValueError
         print(f"error: {error}", file=sys.stderr)
         return 1

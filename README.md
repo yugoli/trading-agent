@@ -38,6 +38,13 @@ uv run trader condor backtest                               # 5-yr modeled weekl
 uv run trader condor plan --log-shadow                      # live Alpaca L3 QQQ condor quotes vs BS model credit
 uv run trader cef refresh                                   # cache 10-yr Yahoo CEF prices + X<SYM>X NAV discounts
 uv run trader cef scan                                      # rank 17-fund @cef universe by 252d discount z-score
+uv run trader feeds refresh                                 # cache Cboe VIX term + CFTC TFF history CSVs for strategies
+uv run trader feeds vix                                     # Cboe VIX9D/VIX/VIX3M/VIX6M/VVIX term structure
+uv run trader feeds cftc                                    # CFTC TFF Leveraged Funds futures positioning
+uv run trader feeds skew --symbols SPY,QQQ                  # 30d 25-delta option skew & top OI strikes
+uv run trader feeds form4                                   # SEC EDGAR Form 4 open-market insider cluster buys
+uv run trader feeds short-vol --symbols @core               # FINRA Reg SHO daily short-sale volume z-scores
+uv run trader feeds 13f                                     # quarterly SEC 13F-HR multi-fund consensus adds/cuts
 uv run pytest --cov
 ```
 
@@ -116,8 +123,9 @@ How each principle is enforced in code: [_shared/pm-discipline.md](_shared/pm-di
 | `verifier.py` | Deflated Sharpe, trial ledger, 5-fold stability, cost stress, locked holdout |
 | `risk.py` | deterministic risk gate and order planning |
 | `rails.py` | SHA-256 hash-locked risk rails (`config/rails.json`) + paper/live account guard |
-| `crash_monitor.py` | FRED credit spreads + VIX + breadth macro crash overlay (NORMAL/ELEVATED/HIGH) |
-| `options_condor.py` | weekly QQQ iron condor BS pricer, RV<=VXN filter, backtest & Alpaca L3 quote/ledger |
+| `crash_monitor.py` | FRED credit spreads + VIX/VIX3M + breadth + CFTC/macro overlay (NORMAL/ELEVATED/HIGH) |
+| `market_feeds.py` | zero-key official feeds: Cboe VIX term, option skew/OI, CFTC TFF, Form 4, FINRA short vol, 13F |
+| `options_condor.py` | weekly QQQ iron condor BS pricer, RV<=VXN & term filter, backtest & Alpaca L3 quote/ledger |
 | `cef.py` | closed-end fund (CEF) Yahoo NAV discount cache (`@cef`, 17 liquid funds) & scanner |
 | `slippage.py` | realized paper fill slippage audit + Alpaca order reconciliation |
 | `sizing.py` | half-Kelly and risk-based position size |

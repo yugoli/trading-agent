@@ -12,9 +12,10 @@ Sources:
   - Lockups & major M&A/deal-break milestones: LOCKUPS, MA_EVENTS
   - Optional event-driven history flags (all $0 free feeds):
       --edgar     SEC EDGAR 8-K (Item 1.02 terminations / M&A) & SC 13D activist filings
+      --form4     SEC EDGAR Form 4 open-market insider cluster buys
       --news      Alpaca NewsClient historical catalyst headlines (M&A, deal breaks, buybacks, FDA, CEO)
       --analysts  Yahoo Finance upgrades/downgrades for watchlist tickers
-      --all-feeds enable --edgar, --news, and --analysts
+      --all-feeds enable --edgar, --form4, --news, and --analysts
 
 Run from the repo root:  uv run python scripts/build_events.py [--all-feeds]
 """
@@ -345,7 +346,45 @@ def _analyst_revision_rows(tickers: list[str] = CATALYST_WATCHLIST) -> list[dict
     return rows
 
 
-def build(*, include_edgar: bool = False, include_news: bool = False, include_analysts: bool = False) -> list[dict[str, str]]:
+def _form4_rows(
+    days: int = 5,
+    max_filings: int = 500,
+    min_dollars: float = 50_000.0,
+) -> list[dict[str, str]]:
+    """Fetch recent EDGAR Form 4 open-market insider buys (code P) into insider_buy event rows."""
+    try:
+        from trader.market_feeds import fetch_form4_insider_buys
+
+        _, clusters = fetch_form4_insider_buys(
+            days=days,
+            max_filings=max_filings,
+            min_dollars=min_dollars,
+            symbols=CATALYST_WATCHLIST,
+        )
+    except Exception as error:
+        print(f"warn: Form 4 scan skipped: {error}", file=sys.stderr)
+        return []
+    rows: list[dict[str, str]] = []
+    for c in clusters:
+        if not c.latest_date:
+            continue
+        who = ", ".join(c.who)
+        rows.append({
+            "date": c.latest_date,
+            "kind": "insider_buy",
+            "affects": c.ticker,
+            "label": f"{c.ticker} Form 4 ({c.insiders} ins, ${c.total_dollars:,.0f}): {who}"[:120],
+        })
+    return rows
+
+
+def build(
+    *,
+    include_edgar: bool = False,
+    include_form4: bool = False,
+    include_news: bool = False,
+    include_analysts: bool = False,
+) -> list[dict[str, str]]:
     rows = []
     for kind, days, label in [
         ("fomc", FOMC, "FOMC decision"), ("cpi", CPI, "CPI"), ("nfp", NFP, "jobs report"), ("pce", PCE, "PCE"),
@@ -360,6 +399,8 @@ def build(*, include_edgar: bool = False, include_news: bool = False, include_an
     rows += _treasury_auction_rows()
     if include_edgar:
         rows += _edgar_rows()
+    if include_form4:
+        rows += _form4_rows()
     if include_news:
         rows += _alpaca_news_rows()
     if include_analysts:
@@ -371,12 +412,14 @@ def main() -> int:
     load_dotenv()
     parser = argparse.ArgumentParser(description="Build data/events.csv from scheduled + corporate event sources")
     parser.add_argument("--edgar", action="store_true", help="include SEC EDGAR 8-K & SC 13D filings")
+    parser.add_argument("--form4", action="store_true", help="include SEC EDGAR Form 4 open-market insider buys")
     parser.add_argument("--news", action="store_true", help="include Alpaca historical catalyst headlines")
     parser.add_argument("--analysts", action="store_true", help="include Yahoo analyst upgrades/downgrades")
-    parser.add_argument("--all-feeds", action="store_true", help="enable --edgar, --news, and --analysts")
+    parser.add_argument("--all-feeds", action="store_true", help="enable --edgar, --form4, --news, and --analysts")
     args = parser.parse_args()
     rows = build(
         include_edgar=args.edgar or args.all_feeds,
+        include_form4=args.form4 or args.all_feeds,
         include_news=args.news or args.all_feeds,
         include_analysts=args.analysts or args.all_feeds,
     )

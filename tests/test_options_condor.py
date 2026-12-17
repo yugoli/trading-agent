@@ -45,6 +45,8 @@ def test_bs_parity_and_deltas():
 
 def test_vol_filter_and_next_weekly_friday():
     assert vol_filter_ok(0.18, 0.22) is True
+    assert vol_filter_ok(0.18, 0.22, vix_3m_ratio=0.90) is True
+    assert vol_filter_ok(0.18, 0.22, vix_3m_ratio=1.05) is False
     assert vol_filter_ok(0.25, 0.22) is False
     assert vol_filter_ok(None, 0.22) is False
     # Monday Dec 7, 2026 -> Friday Dec 11 (4 DTE >= 4)
@@ -83,10 +85,19 @@ def test_backtest_weekly_condor_synthetic_range_market():
     assert res.total_pnl_usd > 0 and res.win_rate_pct > 50.0
     assert "Modeled Weekly Iron Condor" in render_backtest(res)
 
+    # Term-structure backwardation filter skips weeks where VIX/VIX3M > 1.0
+    ratio = pd.Series(np.where(np.arange(160) % 20 < 10, 0.90, 1.08), index=idx)
+    res_filtered = backtest_weekly_condor(closes, vxn, sleeve_usd=10_000.0, width=10.0, vix_3m_ratio=ratio)
+    assert res_filtered.weeks_skipped > res.weeks_skipped
+    assert res_filtered.weeks_traded < res.weeks_traded
+
 
 def test_options_ledger_round_trip(tmp_path):
     strikes = [float(k) for k in range(440, 560)]
-    p = plan_condor("QQQ", "2026-12-18", 500.0, 0.22, 0.18, 7, strikes)
+    p = plan_condor(
+        "QQQ", "2026-12-18", 500.0, 0.22, 0.18, 7, strikes,
+        vix_3m_ratio=0.91, term_shape="full_contango", skew_25d_pts=5.2,
+    )
     q = LiveCondorQuote(
         plan=p,
         occ_lp="QQQ261218P00475000",
@@ -97,11 +108,24 @@ def test_options_ledger_round_trip(tmp_path):
         broker_nat_credit=round(p.model_credit - 0.20, 3),
         model_minus_mid=0.10,
         leg_quotes={},
+        positioning={
+            "skew_25d_pts": 5.2,
+            "put25_iv_pct": 25.0,
+            "call25_iv_pct": 19.8,
+            "implied_put_skew_per_pct": 1.1,
+            "implied_call_skew_per_pct": 0.45,
+            "pc_oi": 1.35,
+            "top_oi_strikes": [{"strike": 490.0, "total_oi": 25000}],
+        },
     )
-    assert "Weekly Iron Condor Plan" in render_live_quote(q)
+    rendered = render_live_quote(q)
+    assert "Weekly Iron Condor Plan" in rendered
+    assert "VIX/3M 0.910 (full_contango)" in rendered
+    assert "25d skew +5.2 pts" in rendered and "Top OI pins: 490" in rendered
     ledger = OptionsLedger(tmp_path / "options_ledger.jsonl")
     ledger.append(q, mode="shadow")
     recs = ledger.records()
     assert len(recs) == 1 and recs[0]["model_minus_mid"] == pytest.approx(0.10)
+    assert recs[0]["positioning"]["skew_25d_pts"] == pytest.approx(5.2)
     assert "Model - Mid gap" in render_ledger(recs)
     assert realized_vol([100.0] * 25, window=20) == pytest.approx(0.0)

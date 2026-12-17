@@ -24,9 +24,14 @@ from trader.catalysts import (
     load_catalysts,
     render_scan_markdown,
     save_catalysts,
+    scan_all_sources,
+    scan_edgar_13f,
+    scan_edgar_form4,
+    scan_finra_short_volume,
     set_catalyst_status,
     suggest_instrument,
 )
+from trader.market_feeds import Form4Cluster, Institutional13FReport, ShortVolumeReading
 from trader.dashboard import build_snapshot, dispatch
 from trader.deploy import Deployment, DeployError, add_deployment, load_deployments, remove_deployment, save_deployments
 from trader.events import Calendar, Event
@@ -310,3 +315,59 @@ def test_classify_headline_jev_falls_back_to_regex_on_error():
         "long",
     )
     assert classify_headline("Quiet market session", jev_client=failing) is None
+
+
+def test_new_catalyst_scanners_form4_short_vol_and_13f():
+    cluster = Form4Cluster(
+        ticker="NVDA",
+        company="NVIDIA CORP",
+        latest_date="2026-12-15",
+        insiders=3,
+        buys=4,
+        total_dollars=750_000.0,
+        who=("CEO", "CFO", "Director"),
+        roles=("CEO", "CFO", "Director"),
+        filing_url="https://sec.gov/f4",
+    )
+    with patch("trader.market_feeds.fetch_form4_insider_buys", return_value=([], [cluster])):
+        hits_f4 = scan_edgar_form4()
+    assert len(hits_f4) == 1
+    assert hits_f4[0].archetype == "insider_cluster" and hits_f4[0].direction == "long"
+
+    sv_rows = [
+        ShortVolumeReading("2026-12-15", "TSLA", 1_500_000, 2_000_000, 75.0, 45.0, 30.0, 2.8, 1.5),
+        ShortVolumeReading("2026-12-15", "AAPL", 200_000, 1_000_000, 20.0, 48.0, -28.0, -2.4, 1.1),
+        ShortVolumeReading("2026-12-15", "SPY", 500_000, 1_000_000, 50.0, 49.0, 1.0, 0.2, 1.0),
+    ]
+    with patch("trader.market_feeds.fetch_finra_short_volume", return_value=(sv_rows, [])):
+        hits_sv = scan_finra_short_volume(["TSLA", "AAPL", "SPY"], min_zscore=2.0)
+    assert [h.symbols[0] for h in hits_sv] == ["TSLA", "AAPL"]
+    assert hits_sv[0].archetype == "short_volume_spike" and hits_sv[0].direction == "short_via_inverse"
+    assert hits_sv[1].direction == "long"
+
+    rep_13f = Institutional13FReport(
+        funds_compared=(("Citadel Advisors", "2026-09-30"), ("Millennium", "2026-09-30"), ("AQR", "2026-09-30")),
+        most_added=({"cusip": "67066G104", "name": "NVIDIA CORP", "funds": 3, "est_traded": 50_000_000.0, "who": "AQR, Citadel Advisors, Millennium"},),
+        most_cut=({"cusip": "88160R101", "name": "TESLA INC", "funds": 2, "est_traded": -10_000_000.0, "who": "AQR, Millennium"},),
+        warnings=(),
+    )
+    with patch("trader.market_feeds.fetch_13f_consensus", return_value=rep_13f):
+        hits_13f = scan_edgar_13f(min_funds=3)
+    assert len(hits_13f) == 1
+    assert hits_13f[0].archetype == "institutional_13f" and hits_13f[0].symbols == ("NVDA",)
+
+    # Verify new archetypes are accepted by Catalyst validation
+    add_catalyst((), replace(SAMPLE, archetype="short_volume_spike"))
+    add_catalyst((), replace(SAMPLE, archetype="institutional_13f"))
+
+    # scan_all_sources collects working feeds and logs broken ones as warnings
+    with (
+        patch("trader.catalysts.scan_alpaca_news", return_value=[]),
+        patch("trader.catalysts.scan_edgar_filings", side_effect=RuntimeError("edgar busy")),
+        patch("trader.catalysts.scan_polymarket", return_value=[]),
+        patch("trader.catalysts.scan_kalshi", return_value=[]),
+        patch("trader.catalysts.scan_edgar_form4", return_value=hits_f4),
+        patch("trader.catalysts.scan_finra_short_volume", return_value=hits_sv),
+    ):
+        all_hits, warns = scan_all_sources()
+    assert len(all_hits) == 3 and len(warns) == 1 and "sec_edgar" in warns[0]

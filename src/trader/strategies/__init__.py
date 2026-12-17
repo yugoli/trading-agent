@@ -3,6 +3,7 @@
 from trader.strategies import (  # noqa: F401
     calendar_effects,
     cef_discount,
+    cftc_crowding,
     gap_fade,
     ibs_reversion,
     late_day_gamma,
@@ -16,5 +17,6 @@ from trader.strategies import (  # noqa: F401
     sma_cross,
     stockbond_corr_trend,
     turn_of_month,
+    vix_vrp_timing,
     vwap_reversion,
 )

@@ -413,8 +413,8 @@ def _read_verification_health(root: Path) -> dict[str, Any]:
             verifier_info = {"status": "error", "error": str(err)}
 
     crash_snap = load_crash_snapshot(root / CRASH_MONITOR_FILE, max_age_days=None)
-    crash_info: dict[str, Any] = (
-        {
+    if crash_snap is not None:
+        crash_info: dict[str, Any] = {
             "status": "ok",
             "as_of": crash_snap.as_of,
             "generated_at": crash_snap.generated_at,
@@ -423,9 +423,14 @@ def _read_verification_health(root: Path) -> dict[str, Any]:
             "exposure_multiplier": crash_snap.exposure_multiplier,
             "signals": [asdict(s) for s in crash_snap.signals],
         }
-        if crash_snap is not None
-        else {"status": "missing"}
-    )
+        if crash_snap.vix_term is not None:
+            crash_info["vix_term"] = crash_snap.vix_term
+        if crash_snap.cftc_positioning:
+            crash_info["cftc_positioning"] = list(crash_snap.cftc_positioning)
+        if crash_snap.macro_context:
+            crash_info["macro_context"] = list(crash_snap.macro_context)
+    else:
+        crash_info = {"status": "missing"}
 
     return {"rails": rails_info, "verifier": verifier_info, "crash_monitor": crash_info}
 

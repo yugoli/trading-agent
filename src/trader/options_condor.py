@@ -93,11 +93,21 @@ def realized_vol(closes: Sequence[float], window: int = 20) -> float | None:
     return math.sqrt(sum((r - mean) ** 2 for r in rets) / (window - 1) * 252.0)
 
 
-def vol_filter_ok(rv_20d: float | None, vxn: float) -> bool:
-    """Trade only when implied vol (VXN) >= 20-day realized vol."""
+def vol_filter_ok(
+    rv_20d: float | None,
+    vxn: float,
+    *,
+    vix_3m_ratio: float | None = None,
+    max_vix_3m_ratio: float = 1.0,
+) -> bool:
+    """Trade only when implied vol (VXN) >= 20-day realized vol and VIX/VIX3M <= max_vix_3m_ratio."""
     if rv_20d is None or vxn <= 0:
         return False
-    return rv_20d <= vxn
+    if rv_20d > vxn:
+        return False
+    if vix_3m_ratio is not None and vix_3m_ratio > max_vix_3m_ratio:
+        return False
+    return True
 
 
 def next_weekly_friday(today: dt.date, min_dte: int = 4) -> dt.date:
@@ -132,6 +142,9 @@ class CondorPlan:
     model_credit: float
     max_loss_usd: float
     take_profit_debit: float
+    vix_3m_ratio: float | None = None
+    term_shape: str = ""
+    skew_25d_pts: float | None = None
 
     @property
     def width(self) -> float:
@@ -156,6 +169,10 @@ def plan_condor(
     take_profit_frac: float = 0.50,
     put_skew: float = 1.0,
     call_skew: float = 0.5,
+    vix_3m_ratio: float | None = None,
+    max_vix_3m_ratio: float = 1.0,
+    term_shape: str = "",
+    skew_25d_pts: float | None = None,
 ) -> CondorPlan:
     if spot <= 0 or vxn <= 0 or dte_days <= 0:
         raise CondorError(f"spot, vxn, dte_days must be positive; got {spot}, {vxn}, {dte_days}")
@@ -192,7 +209,7 @@ def plan_condor(
         spot=round(spot, 2),
         vxn=round(vxn, 4),
         rv_20d=round(rv_20d, 4) if rv_20d is not None else None,
-        vol_ok=vol_filter_ok(rv_20d, vxn),
+        vol_ok=vol_filter_ok(rv_20d, vxn, vix_3m_ratio=vix_3m_ratio, max_vix_3m_ratio=max_vix_3m_ratio),
         lp=lp,
         sp=sp,
         sc=sc,
@@ -204,6 +221,9 @@ def plan_condor(
         model_credit=round(credit, 3),
         max_loss_usd=round(max_loss, 2),
         take_profit_debit=tp_debit,
+        vix_3m_ratio=round(vix_3m_ratio, 4) if vix_3m_ratio is not None else None,
+        term_shape=term_shape,
+        skew_25d_pts=round(skew_25d_pts, 2) if skew_25d_pts is not None else None,
     )
 
 
@@ -259,11 +279,18 @@ def backtest_weekly_condor(
     call_skew: float = 0.5,
     slip_per_leg: float = 0.02,
     commission_per_leg: float = 0.65,
+    vix_3m_ratio: pd.Series | None = None,
+    max_vix_3m_ratio: float = 1.0,
 ) -> CondorBacktestResult:
     """Modeled Black-Scholes weekly iron condor backtest (Fri close entry, 50% TP, RV<=VXN filter)."""
     df = pd.DataFrame({"close": closes, "vxn": vxn / 100.0}).dropna().sort_index()
     if len(df) < 40:
         raise CondorError(f"need at least 40 aligned daily bars, got {len(df)}")
+
+    ratio_vals: np.ndarray | None = None
+    if vix_3m_ratio is not None:
+        aligned_ratio = vix_3m_ratio.reindex(df.index).ffill()
+        ratio_vals = aligned_ratio.to_numpy(dtype=float)
 
     dates = df.index
     close_vals = df["close"].to_numpy(dtype=float)
@@ -284,7 +311,10 @@ def backtest_weekly_condor(
         spot = float(close_vals[entry_i])
         iv = float(vxn_vals[entry_i])
         rv = realized_vol(close_vals[: entry_i + 1], window=20)
-        if not vol_filter_ok(rv, iv):
+        r_val: float | None = None
+        if ratio_vals is not None and not math.isnan(ratio_vals[entry_i]):
+            r_val = float(ratio_vals[entry_i])
+        if not vol_filter_ok(rv, iv, vix_3m_ratio=r_val, max_vix_3m_ratio=max_vix_3m_ratio):
             skipped += 1
             continue
         # Synthetic $1 strike grid around spot (+/- 25%)
@@ -296,6 +326,7 @@ def backtest_weekly_condor(
                 symbol, str(dates[exit_i].date()), spot, iv, rv, dte, strikes,
                 width=width, target_put_delta=target_put_delta, target_call_delta=target_call_delta,
                 take_profit_frac=take_profit_frac, put_skew=put_skew, call_skew=call_skew,
+                vix_3m_ratio=r_val, max_vix_3m_ratio=max_vix_3m_ratio,
             )
         except CondorError:
             skipped += 1
@@ -393,6 +424,7 @@ class LiveCondorQuote:
     broker_nat_credit: float | None
     model_minus_mid: float | None
     leg_quotes: dict[str, dict[str, float]]
+    positioning: dict[str, Any] | None = None
 
 
 def build_mleg_condor_order(
@@ -480,9 +512,30 @@ def fetch_live_condor_quote(
             calls_by_k[k] = str(c.symbol)
 
     common_strikes = sorted(set(puts_by_k) | set(calls_by_k))
+
+    vix_3m_ratio: float | None = None
+    term_shape = ""
+    skew_25d_pts: float | None = None
+    positioning_dict: dict[str, Any] | None = None
+    from trader.market_feeds import fetch_options_positioning, fetch_vix_term_structure
+
+    try:
+        vt = fetch_vix_term_structure()
+        vix_3m_ratio = vt.ratio_vix_3m
+        term_shape = vt.shape
+    except Exception:
+        pass
+    try:
+        pos = fetch_options_positioning(sym)
+        skew_25d_pts = pos.skew_25d_pts
+        positioning_dict = asdict(pos)
+    except Exception:
+        pass
+
     p = plan_condor(
         sym, exp.isoformat(), spot, vxn, rv, dte, common_strikes,
         width=width, target_put_delta=target_put_delta, target_call_delta=target_call_delta,
+        vix_3m_ratio=vix_3m_ratio, term_shape=term_shape, skew_25d_pts=skew_25d_pts,
     )
     occ_lp = puts_by_k.get(p.lp)
     occ_sp = puts_by_k.get(p.sp)
@@ -528,6 +581,7 @@ def fetch_live_condor_quote(
         broker_nat_credit=broker_nat,
         model_minus_mid=model_gap,
         leg_quotes=leg_quotes,
+        positioning=positioning_dict,
     )
 
 
@@ -567,6 +621,8 @@ class OptionsLedger:
             "model_minus_mid": quote.model_minus_mid,
             "fill_credit": fill_credit,
         }
+        if quote.positioning is not None:
+            entry["positioning"] = quote.positioning
         with self.path.open("a") as fh:
             fh.write(json.dumps(entry, default=str) + "\n")
         return entry
@@ -575,13 +631,43 @@ class OptionsLedger:
 def render_live_quote(q: LiveCondorQuote) -> str:
     p = q.plan
     rv_txt = f"{p.rv_20d * 100:.1f}%" if p.rv_20d is not None else "n/a"
-    vol_status = "PASS (RV <= IV)" if p.vol_ok else "SKIP (RV > IV)"
+    if p.vol_ok:
+        vol_status = "PASS (RV <= IV)"
+    elif p.rv_20d is not None and p.rv_20d <= p.vxn:
+        vol_status = "SKIP (backwardation)"
+    elif p.vix_3m_ratio is not None and p.vix_3m_ratio > 1.0:
+        vol_status = "SKIP (RV > IV & backwardation)"
+    else:
+        vol_status = "SKIP (RV > IV)"
+    term_txt = f" | VIX/3M {p.vix_3m_ratio:.3f} ({p.term_shape})" if p.vix_3m_ratio is not None else ""
     lines = [
         f"Weekly Iron Condor Plan: {p.describe()} ({p.dte} DTE)",
-        f"  Spot ${p.spot:.2f} | IV {p.vxn * 100:.1f}% | 20d RV {rv_txt} | Vol filter: {vol_status}",
+        f"  Spot ${p.spot:.2f} | IV {p.vxn * 100:.1f}% | 20d RV {rv_txt} | Vol filter: {vol_status}{term_txt}",
         f"  Deltas: short put {p.put_delta:.3f} ({p.sp:g}P) | short call {p.call_delta:.3f} ({p.sc:g}C)",
         f"  BS model credit: ${p.model_credit:.2f} (put ${p.put_credit:.2f} + call ${p.call_credit:.2f}) | 50% TP buyback: ${p.take_profit_debit:.2f} | max loss: ${p.max_loss_usd:.0f}/ct",
     ]
+    if q.positioning:
+        pos = q.positioning
+        skew_pts = pos.get("skew_25d_pts")
+        pc_oi = pos.get("pc_oi")
+        skew_str = (
+            f"25d skew {skew_pts:+.1f} pts (25dP {pos.get('put25_iv_pct'):.1f}% vs 25dC {pos.get('call25_iv_pct'):.1f}%)"
+            if skew_pts is not None and pos.get("put25_iv_pct") is not None and pos.get("call25_iv_pct") is not None
+            else "25d skew n/a"
+        )
+        ps = pos.get("implied_put_skew_per_pct")
+        cs = pos.get("implied_call_skew_per_pct")
+        slope_str = (
+            f" | live smile {ps:.2f}/{cs:.2f} vs model 1.00/0.50"
+            if ps is not None and cs is not None
+            else ""
+        )
+        pc_str = f" | P/C OI {pc_oi:.2f}" if pc_oi is not None else ""
+        lines.append(f"  Options Positioning: {skew_str}{slope_str}{pc_str}")
+        pins = pos.get("top_oi_strikes") or []
+        if pins:
+            pin_txt = ", ".join(f"{s['strike']:g} ({s['total_oi']:,})" for s in pins[:3])
+            lines.append(f"  Top OI pins: {pin_txt}")
     if q.broker_mid_credit is not None:
         pct = (q.model_minus_mid / q.broker_mid_credit * 100.0) if q.broker_mid_credit > 0 else 0.0
         lines.append(

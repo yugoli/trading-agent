@@ -39,6 +39,8 @@ ARCHETYPES = frozenset({
     "exec_change",
     "prediction_market_shift",
     "news_shock",
+    "short_volume_spike",
+    "institutional_13f",
 })
 
 DIRECTIONS = frozenset({"long", "short_via_inverse"})
@@ -255,7 +257,7 @@ def evaluate_catalyst(
 
 @dataclass(frozen=True)
 class ScannedCatalyst:
-    source_kind: str  # "alpaca_news" | "sec_edgar" | "polymarket" | "kalshi"
+    source_kind: str  # "alpaca_news" | "sec_edgar" | "polymarket" | "kalshi" | "sec_form4" | "finra_short_vol" | "sec_13f"
     timestamp: str
     symbols: tuple[str, ...]
     archetype: str
@@ -280,6 +282,8 @@ _JEV_ARCHETYPE_CRITERIA: dict[str, str] = {
     "buyback": "Large share repurchase authorization or accelerated buyback program.",
     "exec_change": "Sudden CEO/CFO departure, resignation, ouster, or high-profile replacement.",
     "news_shock": "Other material breaking corporate or macro event likely to move the stock sharply.",
+    "short_volume_spike": "FINRA Reg SHO daily short-sale volume ratio spikes or drops sharply vs 20-day norm.",
+    "institutional_13f": "Consensus institutional accumulation or exit across major SEC 13F-HR filers.",
 }
 
 _JEV_DIRECTION_CRITERIA: dict[str, str] = {
@@ -672,6 +676,129 @@ def scan_kalshi(limit: int = 40) -> list[ScannedCatalyst]:
     return hits
 
 
+DEFAULT_SHORT_VOL_WATCHLIST: tuple[str, ...] = (
+    "SPY", "QQQ", "IWM", "NVDA", "TSLA", "AAPL", "MSFT", "AMD", "PLTR", "COIN", "MSTR",
+)
+
+
+def scan_edgar_form4(
+    days: int = 2,
+    *,
+    max_filings: int = 300,
+    min_dollars: float = 25_000.0,
+    symbols: list[str] | None = None,
+) -> list[ScannedCatalyst]:
+    """Scan SEC EDGAR Form 4 filings for open-market insider cluster buys (code P)."""
+    from trader.market_feeds import fetch_form4_insider_buys
+
+    _, clusters = fetch_form4_insider_buys(
+        days=days,
+        max_filings=max_filings,
+        min_dollars=min_dollars,
+        symbols=symbols,
+    )
+    hits: list[ScannedCatalyst] = []
+    for c in clusters:
+        who = ", ".join(c.who)
+        kind_tag = f"{c.insiders}-insider cluster" if c.insiders >= 2 else "large insider buy"
+        headline = f"Form 4 {kind_tag}: {c.ticker} (${c.total_dollars:,.0f})"
+        detail = f"{c.buys} buy(s) by {who}" if who else f"{c.buys} open-market buy(s)"
+        hits.append(
+            ScannedCatalyst(
+                "sec_form4",
+                c.latest_date,
+                (c.ticker,),
+                "insider_cluster",
+                "long",
+                headline,
+                c.filing_url,
+                detail,
+            )
+        )
+    return hits
+
+
+def scan_finra_short_volume(
+    symbols: list[str] | None = None,
+    *,
+    window: int = 20,
+    min_zscore: float = 2.0,
+) -> list[ScannedCatalyst]:
+    """Scan FINRA Reg SHO daily short-sale volume for z-score extremes vs trailing window."""
+    from trader.market_feeds import fetch_finra_short_volume
+
+    watchlist = (
+        list(dict.fromkeys(s.upper().strip() for s in symbols if s.strip()))
+        if symbols
+        else list(DEFAULT_SHORT_VOL_WATCHLIST)
+    )
+    readings, _ = fetch_finra_short_volume(watchlist, window=window)
+    hits: list[ScannedCatalyst] = []
+    for r in readings:
+        if r.zscore is None or abs(r.zscore) < min_zscore:
+            continue
+        if r.zscore >= min_zscore:
+            direction = "short_via_inverse"
+            headline = f"FINRA short-volume surge ({r.short_ratio_pct:.1f}%, z={r.zscore:+.1f}): {r.symbol}"
+        else:
+            direction = "long"
+            headline = f"FINRA short-volume drop ({r.short_ratio_pct:.1f}%, z={r.zscore:+.1f}): {r.symbol}"
+        avg_txt = f"{r.avg_ratio_pct:.1f}%" if r.avg_ratio_pct is not None else "n/a"
+        vol_txt = f"{r.vol_vs_avg:.2f}x" if r.vol_vs_avg is not None else "n/a"
+        detail = f"{window}d avg {avg_txt}, vol {vol_txt} ({r.total_vol:,} sh)"
+        url = f"https://cdn.finra.org/equity/regsho/daily/CNMSshvol{r.date.replace('-', '')}.txt"
+        hits.append(
+            ScannedCatalyst(
+                "finra_short_vol",
+                r.date,
+                (r.symbol,),
+                "short_volume_spike",
+                direction,
+                headline,
+                url,
+                detail,
+            )
+        )
+    return hits
+
+
+def scan_edgar_13f(
+    funds: list[str] | None = None,
+    *,
+    top: int = 10,
+    min_funds: int = 3,
+) -> list[ScannedCatalyst]:
+    """Scan SEC EDGAR 13F-HR filings for multi-fund consensus adds and cuts."""
+    from trader.market_feeds import fetch_13f_consensus
+
+    report = fetch_13f_consensus(funds, top=top)
+    period = max((p for _, p in report.funds_compared), default="")
+    hits: list[ScannedCatalyst] = []
+    for rows, direction, verb in (
+        (report.most_added, "long", "consensus add"),
+        (report.most_cut, "short_via_inverse", "consensus cut"),
+    ):
+        for r in rows:
+            if int(r["funds"]) < min_funds:
+                continue
+            sym_tuple = _infer_tickers(str(r["name"]))
+            headline = f"13F {verb} ({r['funds']} funds): {r['name']} ({r['cusip']})"
+            detail = f"est ${abs(float(r['est_traded'])):,.0f} ({r['who']})"
+            hits.append(
+                ScannedCatalyst(
+                    "sec_13f",
+                    period,
+                    sym_tuple,
+                    "institutional_13f",
+                    direction,
+                    headline,
+                    "https://www.sec.gov/edgar/searchedgar/companysearch",
+                    detail,
+                )
+            )
+    return hits
+
+
 def scan_all_sources(
     symbols: list[str] | None = None,
     *,
@@ -679,6 +806,12 @@ def scan_all_sources(
     edgar_days: int = 3,
     include_polymarket: bool = True,
     include_kalshi: bool = True,
+    include_form4: bool = True,
+    form4_days: int = 2,
+    form4_max_filings: int = 300,
+    include_short_volume: bool = True,
+    short_vol_min_z: float = 2.0,
+    include_13f: bool = False,
 ) -> tuple[list[ScannedCatalyst], list[str]]:
     """Run all free catalyst scanners; never crash if one upstream source is down."""
     results: list[ScannedCatalyst] = []
@@ -691,6 +824,16 @@ def scan_all_sources(
         scanners.append(("polymarket", scan_polymarket))
     if include_kalshi:
         scanners.append(("kalshi", scan_kalshi))
+    if include_form4:
+        scanners.append(
+            ("sec_form4", lambda: scan_edgar_form4(days=form4_days, max_filings=form4_max_filings, symbols=symbols))
+        )
+    if include_short_volume:
+        scanners.append(
+            ("finra_short_vol", lambda: scan_finra_short_volume(symbols, min_zscore=short_vol_min_z))
+        )
+    if include_13f:
+        scanners.append(("sec_13f", scan_edgar_13f))
     for name, fn in scanners:
         try:
             results.extend(fn())

@@ -203,7 +203,7 @@ def permute_bars(bars: pd.DataFrame, rng: np.random.Generator) -> pd.DataFrame:
     new_log_o[0] = log_o[0]
     new_log_o[1:] = log_o[0] + np.cumsum(r_c_p[:-1] + r_gap_p)
 
-    return pd.DataFrame(
+    out = pd.DataFrame(
         {
             "Open": np.exp(new_log_o),
             "High": np.exp(new_log_o + r_h_p),
@@ -213,6 +213,8 @@ def permute_bars(bars: pd.DataFrame, rng: np.random.Generator) -> pd.DataFrame:
         },
         index=bars.index,
     )
+    out.attrs.update(bars.attrs)
+    return out
 
 
 def _fast_sharpe(

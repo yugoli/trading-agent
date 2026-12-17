@@ -105,3 +105,58 @@ def test_snapshot_save_load_and_staleness_fail_open(tmp_path):
     future = dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=10)
     assert load_snapshot(p, max_age_days=4, now=future) is None
     assert current_exposure_multiplier(tmp_path / "missing.json") == (1.0, None)
+
+
+def test_vix_term_backwardation_macro_context_and_legacy_json(tmp_path):
+    prices, fred = _calm_frames()
+    prices.loc[prices.index[-1], "^VIX"] = 20.0  # normally GREEN (< 25)
+    fred["T10Y2Y"] = np.full(len(fred), -0.25)  # inverted
+    fred["SAHMREALTIME"] = np.full(len(fred), 0.55)  # triggered
+
+    contango = {
+        "as_of": "2026-12-15",
+        "vix": 20.0,
+        "vix3m": 22.5,
+        "ratio_vix_3m": 0.8889,
+        "pctile_vix_3m_3y": 42.0,
+        "shape": "full_contango",
+        "backwardation": False,
+    }
+    snap_ok = evaluate_signals(prices, fred, vix_term=contango)
+    m8_ok = [s for s in snap_ok.signals if s.id == "M8"][0]
+    assert m8_ok.status == "GREEN" and snap_ok.score == 0
+    assert "VIX/3M 0.89 (full_contango)" in m8_ok.reading
+    assert len(snap_ok.macro_context) == 2
+    assert all(item["flag"] == "RED" for item in snap_ok.macro_context)
+
+    backw = {
+        "as_of": "2026-12-15",
+        "vix": 20.0,
+        "vix3m": 18.8,
+        "ratio_vix_3m": 1.0638,
+        "pctile_vix_3m_3y": 95.0,
+        "shape": "backwardation",
+        "backwardation": True,
+    }
+    cftc = [{"market": "E-mini S&P 500", "net": 120000, "net_wk_chg": 5000, "net_pct_oi": 6.5, "pctile_3y": 92.0, "extreme": "LONG_CROWDED"}]
+    snap_bw = evaluate_signals(prices, fred, vix_term=backw, cftc_positioning=cftc)
+    m8_bw = [s for s in snap_bw.signals if s.id == "M8"][0]
+    assert m8_bw.status == "AMBER" and snap_bw.score == 1
+
+    # Round-trip new fields and check legacy JSON without extra keys
+    p_new = tmp_path / "new.json"
+    save_snapshot(snap_bw, p_new)
+    loaded = load_snapshot(p_new)
+    assert loaded is not None and loaded.vix_term is not None
+    assert loaded.vix_term["backwardation"] is True
+    assert len(loaded.cftc_positioning) == 1 and len(loaded.macro_context) == 2
+    rendered = render_snapshot(loaded)
+    assert "VIX Term Structure (Cboe" in rendered and "LONG_CROWDED" in rendered and "FRED Macro Context" in rendered
+
+    legacy_path = tmp_path / "legacy.json"
+    legacy_path.write_text(
+        '{"as_of": "2026-12-01", "generated_at": "2026-12-01T12:00:00+00:00", '
+        '"score": 0, "level": "NORMAL", "exposure_multiplier": 1.0, "signals": []}'
+    )
+    legacy = load_snapshot(legacy_path, max_age_days=None)
+    assert legacy is not None and legacy.vix_term is None and legacy.cftc_positioning == () and legacy.macro_context == ()
