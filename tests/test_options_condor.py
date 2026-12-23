@@ -55,6 +55,33 @@ def test_vol_filter_and_next_weekly_friday():
     assert next_weekly_friday(dt.date(2026, 12, 9), min_dte=4) == dt.date(2026, 12, 18)
 
 
+@pytest.mark.parametrize(
+    ("today", "expected"),
+    [
+        (dt.date(2026, 12, 18), dt.date(2026, 12, 24)),  # Christmas Friday -> Thursday
+        (dt.date(2026, 12, 24), dt.date(2026, 12, 31)),  # New Year's Friday -> Thursday
+        (dt.date(2026, 3, 27), dt.date(2026, 4, 2)),  # Good Friday -> Thursday
+        (dt.date(2026, 12, 21), dt.date(2026, 12, 31)),  # Dec 24 is 3 DTE (< 4) -> next week
+    ],
+)
+def test_next_weekly_friday_moves_back_from_market_holiday(today, expected):
+    assert next_weekly_friday(today, min_dte=4) == expected
+
+
+def test_condor_shadow_run_skips_when_market_closed(monkeypatch, capsys):
+    from trader import cli, live
+    from trader.strategies import _calendar
+
+    def _fail():
+        raise AssertionError("must not reach Alpaca when the market is closed")
+
+    monkeypatch.setattr(_calendar, "is_trading_day", lambda day: False)
+    monkeypatch.setattr(live, "_require_keys", _fail)
+    monkeypatch.setattr("sys.argv", ["trader", "condor", "plan", "--log-shadow"])
+    assert cli.main() == 0
+    assert "market closed" in capsys.readouterr().out
+
+
 def test_plan_condor_sizing_and_mleg_order():
     strikes = [float(k) for k in range(440, 560)]
     p = plan_condor("QQQ", "2026-12-18", spot=500.0, vxn=0.22, rv_20d=0.18, dte_days=7, strikes=strikes, width=10.0)

@@ -585,6 +585,16 @@ def _condor(args: argparse.Namespace) -> int:
         return 0
 
     # plan: read-only live Alpaca Level 3 chain + mid quote vs BS model
+    if args.log_shadow:
+        import pandas as pd
+
+        from trader.strategies import _calendar
+
+        today = dt.date.today()
+        if not _calendar.is_trading_day(pd.Timestamp(today)):
+            print(f"market closed {today}; skipped condor shadow run")
+            return 0
+
     from alpaca.data.historical.option import OptionHistoricalDataClient
 
     from trader.live import _paper_client, _require_keys

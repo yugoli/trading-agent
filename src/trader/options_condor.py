@@ -23,6 +23,8 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from trader.strategies._calendar import is_trading_day
+
 OPTIONS_LEDGER_PATH = Path("registry/options_ledger.jsonl")
 DEFAULT_RATE = 0.04
 CONTRACT_MULT = 100
@@ -111,12 +113,18 @@ def vol_filter_ok(
 
 
 def next_weekly_friday(today: dt.date, min_dte: int = 4) -> dt.date:
-    """Find the upcoming Friday expiration with at least `min_dte` calendar days."""
-    days_ahead = (4 - today.weekday()) % 7
-    cand = today + dt.timedelta(days=days_ahead)
-    if (cand - today).days < min_dte:
-        cand += dt.timedelta(days=7)
-    return cand
+    """Find the upcoming weekly expiration with at least `min_dte` calendar days.
+
+    Weeklies expire on Friday, or on the previous trading day when Friday is a market holiday.
+    """
+    friday = today + dt.timedelta(days=(4 - today.weekday()) % 7)
+    while True:
+        cand = friday
+        while not is_trading_day(pd.Timestamp(cand)):
+            cand -= dt.timedelta(days=1)
+        if (cand - today).days >= min_dte:
+            return cand
+        friday += dt.timedelta(days=7)
 
 
 # --- Planning & sizing ----------------------------------------------------------------------
