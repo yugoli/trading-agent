@@ -12,3 +12,4 @@ KILL
 logs/
 reports/
 registry/
+.agents/
