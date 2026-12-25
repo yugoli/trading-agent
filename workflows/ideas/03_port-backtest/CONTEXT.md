@@ -22,15 +22,15 @@ Do NOT load: the whole `src/` tree, `live.py`, past reports.
    - apply the EVENT FILTER using `data/events.csv` where applicable
    - import it in `src/trader/strategies/__init__.py` and add to `INTRADAY` in `tests/test_strategy.py` if it must be flat overnight.
 3. Run `uv run pytest`, which includes the no-lookahead test. Fix the strategy, never the tests.
-4. For each strategy:
-   - Long-only intraday (`5m`/`15m`/`1h`, `session="rth"`): run `uv run trader compare <idea symbols + @core or @sectors/@highbeta/@midcap> --strategy <name> --days 700 --cost-bps 2` and stress-test at `--cost-bps 5`.
-   - Extended / `23x5` overnight strategies (`session="23x5"`): register with `session="23x5"` and stress-test at `--cost-bps 10` and `--cost-bps 15` (overnight spreads are wider; live runner automatically uses collared limit orders with `extended_hours=True`).
-   - Daily (`1d`) / event-driven strategies: refresh events if needed (`uv run python scripts/build_events.py --all-feeds`) and run `uv run trader compare <idea symbols + @expanded or relevant @universe> --strategy <name> --days 2500 --cost-bps 2` and `--cost-bps 5`.
-   - Signed pair (`signed=True`): run `uv run trader pair <name> <long_sym> <short_sym> --days 700 --cost-bps 2 5` (e.g. `TSLA TSLQ`, `NVDA NVDS`, `QQQ PSQ`, `SPY SH`).
-   - Read BOTH single-symbol `PAPER` verdicts and the `POOLED PAPER` basket verdict (essential for event/calendar/filing strategies across wider baskets like `@midcap`, `@highbeta`, `@sectors`, `@expanded`).
-5. For every idea earning single-symbol `PAPER` or `POOLED PAPER`:
+4. For each strategy (screen **dev-only first** so holdout stays blind until `verify`):
+   - Long-only intraday (`5m`/`15m`/`1h`, `session="rth"`): run `uv run trader compare <idea symbols + @core or @sectors/@highbeta/@midcap> --strategy <name> --days 700 --cost-bps 2 --dev-only --idea-id <id>`.
+   - Extended / `23x5` overnight strategies (`session="23x5"`): register with `session="23x5"` and screen with `--cost-bps 10 --dev-only --idea-id <id>` (stress at 15 bps; live runner automatically uses collared limit orders with `extended_hours=True`).
+   - Daily (`1d`) / event-driven strategies: refresh events if needed (`uv run python scripts/build_events.py --all-feeds`) and run `uv run trader compare <idea symbols + @expanded or relevant @universe> --strategy <name> --days 2500 --cost-bps 2 --dev-only --idea-id <id>`.
+   - Signed pair (`signed=True`): run `uv run trader verify <name> <long_sym> --short-symbol <short_sym> --days 700 --cost-bps 2 --idea-id <id> --coach` first (and `uv run trader pair <name> <long_sym> <short_sym> --days 700 --cost-bps 2 5 --idea-id <id>` only on dev survivors).
+   - For dev survivors, run full `uv run trader compare ... --cost-bps 2` and `--cost-bps 5` to inspect both single-symbol `PAPER` verdicts and the `POOLED PAPER` basket verdict (essential for event/calendar/filing strategies across wider baskets like `@midcap`, `@highbeta`, `@sectors`, `@expanded`).
+5. For every idea surviving dev screening (or earning single-symbol `PAPER` / `POOLED PAPER`):
    - Run the two-stage verifier against dev + trial ledger (`config/verifier.json`, `registry/trials.jsonl`):
-     `uv run trader verify <name> <best_symbol> --days 700 --cost-bps 2 --coach` (use `--days 2500` for `1d` strategies).
+     `uv run trader verify <name> <best_symbol> --days 700 --cost-bps 2 --idea-id <id> --coach` (use `--days 2500` for `1d` strategies; add `--short-symbol <inverse_etf>` for signed pairs).
    - **Bounded dev-only refinement (max 2 retries / 3 total attempts):** If `dev_passed` is `false`, inspect ONLY the `--coach` JSON (`dev`, `folds_sharpe`, `dsr_dev`, `cost_stress_return_pct`, `mcpt`, `dev_fails` — holdout stays blind).
      - Only adjust structural/economic rules (e.g., volatility/trend/session/event filter, exit rule, lookback family); never grid-search magic numbers.
      - Re-run `uv run pytest` and `uv run trader verify ... --coach`. Every attempt appends to `registry/trials.jsonl` so DSR honestly penalizes the extra trials.

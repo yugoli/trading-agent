@@ -44,6 +44,7 @@ def run_pair_backtest(
     short_bars: pd.DataFrame,
     cash: float = DEFAULT_CASH,
     cost_bps: float = DEFAULT_COST_BPS,
+    target: pd.Series | None = None,
 ) -> BacktestResult:
     if not spec.signed:
         raise PairError(f"{spec.name} is not a signed strategy; use the single-symbol backtest")
@@ -52,7 +53,7 @@ def run_pair_backtest(
         raise PairError("long and inverse bars do not overlap")
     long_bars, short_bars = long_bars.loc[common], short_bars.loc[common]
 
-    target = target_positions(spec, long_bars)
+    target = target_positions(spec, long_bars) if target is None else target.reindex(common).fillna(0.0)
     held = target.shift(1).fillna(0.0)  # decided at bar t's close, held from bar t+1's open
     long_w, short_w = held.clip(lower=0), (-held).clip(lower=0)
     gross = long_w * _open_to_open(long_bars) + short_w * _open_to_open(short_bars)

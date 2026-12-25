@@ -202,57 +202,145 @@ def _treasury_auction_rows() -> list[dict[str, str]]:
     return rows
 
 
+TARGET_8K_ITEMS = frozenset({"1.01", "1.02", "2.01", "5.02"})
+
+
+def _fetch_ticker_to_cik(headers: dict[str, str]) -> dict[str, str]:
+    """Fetch SEC official ticker -> 10-digit zero-padded CIK mapping."""
+    import requests
+
+    resp = requests.get("https://www.sec.gov/files/company_tickers.json", headers=headers, timeout=20)
+    resp.raise_for_status()
+    mapping: dict[str, str] = {}
+    for entry in resp.json().values():
+        t = str(entry.get("ticker", "")).upper().strip()
+        cik = entry.get("cik_str")
+        if t and cik is not None:
+            mapping[t] = f"{int(cik):010d}"
+    return mapping
+
+
+def _extract_8k_events_from_submissions(
+    ticker: str,
+    payload: dict,
+    start: str,
+    end: str,
+) -> list[dict[str, str]]:
+    """Extract material 8-K items (1.01/1.02/2.01/5.02) strictly from the company's own submissions JSON."""
+    recent = payload.get("filings", {}).get("recent", {})
+    forms = recent.get("form") or []
+    dates = recent.get("filingDate") or []
+    items_list = recent.get("items") or []
+    rows: list[dict[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    for form, day_raw, items in zip(forms, dates, items_list):
+        if form != "8-K":
+            continue
+        day = str(day_raw or "")[:10]
+        if not day or day < start or day > end:
+            continue
+        matched = sorted({str(it).strip() for it in (items or []) if str(it).strip() in TARGET_8K_ITEMS})
+        if not matched:
+            continue
+        key = (day, ticker)
+        if key in seen:
+            continue
+        seen.add(key)
+        rows.append({
+            "date": day,
+            "kind": "sec_8k",
+            "affects": ticker,
+            "label": f"{ticker} 8-K (Item {','.join(matched)})",
+        })
+    return rows
+
+
+def _source_matches_cik(src: dict, cik10: str) -> bool:
+    """Return True iff `cik10` matches one of the filing's actual subject/filer CIKs."""
+    target = str(cik10).lstrip("0")
+    if not target:
+        return False
+    ciks = {str(c).lstrip("0") for c in (src.get("ciks") or []) if c is not None}
+    return target in ciks
+
+
 def _edgar_rows(tickers: list[str] = CATALYST_WATCHLIST, start: str = "2023-01-01") -> list[dict[str, str]]:
-    """Fetch dated SEC EDGAR SC 13D (activist) and 8-K Item 1.02 (material termination/deal break) filings."""
+    """Fetch company-matched SEC EDGAR 8-K (submissions API) and SC 13D (CIK-filtered EFTS) filings."""
     import requests
 
     headers = {"User-Agent": os.getenv("SEC_USER_AGENT", SEC_USER_AGENT), "Accept": "application/json"}
     end = dt.date.today().isoformat()
+    try:
+        ticker_to_cik = _fetch_ticker_to_cik(headers)
+    except Exception as error:
+        print(f"warn: EDGAR ticker-to-CIK lookup failed; skipping EDGAR events: {error}", file=sys.stderr)
+        return []
+
     rows: list[dict[str, str]] = []
     seen: set[tuple[str, str, str]] = set()
-    queries = [
-        ("SC 13D", "activist_13d", ""),
-        ("8-K", "sec_8k", '"1.02" OR "merger" OR "termination"'),
-    ]
     for ticker in tickers:
-        for form, kind, q in queries:
-            params = {
-                "q": f'"{ticker}" {q}'.strip(),
-                "forms": form,
-                "dateRange": "custom",
-                "startdt": start,
-                "enddt": end,
-                "from": "0",
-                "size": "15",
-            }
-            try:
-                resp = requests.get(
-                    "https://efts.sec.gov/LATEST/search-index",
-                    params=params,
-                    headers=headers,
-                    timeout=15,
-                )
-                resp.raise_for_status()
-                hits = resp.json().get("hits", {}).get("hits", [])
-            except Exception as error:
-                print(f"warn: EDGAR {form} for {ticker} skipped: {error}", file=sys.stderr)
+        sym = ticker.upper().strip()
+        cik10 = ticker_to_cik.get(sym)
+        if not cik10:
+            print(f"warn: EDGAR CIK not found for {sym}; skipping", file=sys.stderr)
+            continue
+
+        # 1) 8-K filings directly from the company's own official submissions JSON (zero mention noise)
+        try:
+            sub_resp = requests.get(
+                f"https://data.sec.gov/submissions/CIK{cik10}.json",
+                headers=headers,
+                timeout=20,
+            )
+            sub_resp.raise_for_status()
+            for row in _extract_8k_events_from_submissions(sym, sub_resp.json(), start, end):
+                key = (row["date"], row["kind"], row["affects"])
+                if key not in seen:
+                    seen.add(key)
+                    rows.append(row)
+        except Exception as error:
+            print(f"warn: EDGAR 8-K submissions for {sym} skipped: {error}", file=sys.stderr)
+
+        # 2) SC 13D activist filings strictly filtered to subject/filer CIK
+        params = {
+            "forms": "SC 13D",
+            "ciks": cik10,
+            "dateRange": "custom",
+            "startdt": start,
+            "enddt": end,
+            "from": "0",
+            "size": "25",
+        }
+        try:
+            resp = requests.get(
+                "https://efts.sec.gov/LATEST/search-index",
+                params=params,
+                headers=headers,
+                timeout=15,
+            )
+            resp.raise_for_status()
+            hits = resp.json().get("hits", {}).get("hits", [])
+        except Exception as error:
+            print(f"warn: EDGAR SC 13D for {sym} skipped: {error}", file=sys.stderr)
+            continue
+        for hit in hits:
+            src = hit.get("_source", {})
+            if not _source_matches_cik(src, cik10):
                 continue
-            for hit in hits:
-                src = hit.get("_source", {})
-                day = (src.get("file_date") or "")[:10]
-                if not day:
-                    continue
-                desc = (src.get("display_names") or [ticker])[0]
-                key = (day, kind, ticker)
-                if key in seen:
-                    continue
-                seen.add(key)
-                rows.append({
-                    "date": day,
-                    "kind": kind,
-                    "affects": ticker,
-                    "label": f"{ticker} {form}: {str(desc)[:80]}",
-                })
+            day = (src.get("file_date") or "")[:10]
+            if not day:
+                continue
+            desc = (src.get("display_names") or [sym])[0]
+            key = (day, "activist_13d", sym)
+            if key in seen:
+                continue
+            seen.add(key)
+            rows.append({
+                "date": day,
+                "kind": "activist_13d",
+                "affects": sym,
+                "label": f"{sym} SC 13D: {str(desc)[:80]}",
+            })
     return rows
 
 

@@ -22,6 +22,7 @@ import datetime as dt
 
 import pandas as pd
 
+from trader.strategies._calendar import intraday_flat_time
 from trader.strategy import register
 
 OR_MINUTES = 15
@@ -45,6 +46,7 @@ def _one_day(day: pd.DataFrame) -> list[float]:
     targets = [0.0] * len(opening)
 
     side, entry, take_profit = 0, 0.0, 0.0
+    flat_from = intraday_flat_time(day.index[0], 15)
     trades, last_exit_was_stop, armed = 0, False, True
     for ts, close in day.loc[day.index >= range_end, "Close"].items():
         now = ts.time()
@@ -52,9 +54,9 @@ def _one_day(day: pd.DataFrame) -> list[float]:
             move = side * (close / entry - 1) * 100  # % gain on the ETF held
             if move <= -STOP_PCT:
                 side, last_exit_was_stop, armed = 0, True, not REENTRY_FRESH
-            elif move >= take_profit or now >= FLAT_FROM:
+            elif move >= take_profit or now >= flat_from:
                 side, last_exit_was_stop = 0, False
-        elif now < FLAT_FROM:
+        elif now < flat_from:
             if low <= close <= high:
                 armed = True
             first = trades == 0 and now < ENTRY_CUTOFF

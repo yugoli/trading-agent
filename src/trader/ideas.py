@@ -9,11 +9,21 @@ and only the owner approves.
 
 from __future__ import annotations
 
+import difflib
 import json
+import re
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
 IDEAS_FILE = Path("ideas.json")
+
+_TITLE_STOPWORDS = frozenset({
+    "the", "a", "an", "of", "on", "in", "for", "to", "and", "or", "with", "after",
+    "by", "at", "from", "into", "via", "vs", "is", "be", "long", "short", "signed",
+    "rth", "23x5", "extended", "5m", "15m", "1h", "1d", "etf", "etfs", "daily",
+    "intraday", "strategy",
+})
 
 # criterion -> weight. Each criterion is graded 0 (absent) to 5 (excellent).
 RUBRIC = {
@@ -89,7 +99,51 @@ def save_ideas(path: Path, ideas: tuple[Idea, ...]) -> None:
     path.write_text(json.dumps([asdict(idea) for idea in ideas], indent=2) + "\n")
 
 
-def add_idea(ideas: tuple[Idea, ...], idea: Idea) -> tuple[Idea, ...]:
+def _title_tokens(title: str) -> set[str]:
+    words = re.findall(r"[a-z0-9]+", title.lower())
+    return {w for w in words if len(w) >= 2 and w not in _TITLE_STOPWORDS}
+
+
+def find_similar_ideas(
+    ideas: tuple[Idea, ...],
+    title: str,
+    symbols: Sequence[str] = (),
+    *,
+    min_similarity: float = 0.60,
+) -> list[tuple[Idea, float]]:
+    """Return prior ideas whose normalized title tokens closely match `title`."""
+    t1 = _title_tokens(title)
+    if not t1:
+        return []
+    s1 = {s.upper().strip() for s in symbols if s.strip()}
+    t1_str = " ".join(sorted(t1))
+    matches: list[tuple[Idea, float]] = []
+    for existing in ideas:
+        t2 = _title_tokens(existing.title)
+        if not t2:
+            continue
+        union = t1 | t2
+        tok_j = len(t1 & t2) / len(union) if union else 0.0
+        seq = difflib.SequenceMatcher(None, t1_str, " ".join(sorted(t2))).ratio()
+        title_sim = max(tok_j, seq * 0.85)
+        s2 = {s.upper().strip() for s in existing.symbols if s.strip()}
+        if s1 and s2 and not (s1 & s2):
+            effective_thresh = max(min_similarity, 0.75)
+        else:
+            effective_thresh = min_similarity
+        if title_sim >= effective_thresh:
+            matches.append((existing, round(title_sim, 3)))
+    matches.sort(key=lambda pair: (-pair[1], pair[0].id))
+    return matches
+
+
+def add_idea(
+    ideas: tuple[Idea, ...],
+    idea: Idea,
+    *,
+    check_similar: bool = False,
+    min_similarity: float = 0.65,
+) -> tuple[Idea, ...]:
     if not idea.id.strip() or not idea.title.strip():
         raise IdeaError("idea needs an id and a title")
     if not idea.edge.strip():
@@ -101,6 +155,14 @@ def add_idea(ideas: tuple[Idea, ...], idea: Idea) -> tuple[Idea, ...]:
         raise IdeaError(f"idea {idea.id!r} already exists")
     if any(existing.source == idea.source for existing in ideas):
         raise IdeaError(f"an idea from source {idea.source!r} was already proposed")
+    if check_similar:
+        similar = find_similar_ideas(ideas, idea.title, idea.symbols, min_similarity=min_similarity)
+        if similar:
+            top, sim = similar[0]
+            note = f" | note: {top.note[:120]}" if top.note else ""
+            raise IdeaError(
+                f"similar idea already exists: {top.id} [{top.status}] '{top.title}' (sim={sim:.2f}){note}"
+            )
     return (*ideas, idea)
 
 

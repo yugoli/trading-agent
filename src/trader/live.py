@@ -39,6 +39,7 @@ from trader.net import harden
 from trader.rails import check_account_config, check_broker_login, load_rails, resolve_limits
 from trader.risk import Decision, OrderIntent, RiskLimits, RiskState, check, plan_order
 from trader.sessions import in_session, is_rth, seconds_until_active, seconds_until_pause, session_phase
+from trader.strategies._calendar import rth_close_time
 from trader.slippage import reconcile_fills, summarize as summarize_slippage
 from trader.status import AccountStatus, DeploymentStatus, Fill, day_pnl, render_report
 from trader.strategy import REGISTRY, target_positions
@@ -406,7 +407,7 @@ def run_paper(deployments: tuple[Deployment, ...]) -> None:
             return
         # Never send a regular RTH DAY buy order after the 16:00 ET close (e.g., calendar strategies
         # that signal on the 15:55 closing bar); the strategy re-signals on the next session open.
-        if spec.session == "rth" and intent.side == "buy" and closed_at.time() >= SESSION_END:
+        if spec.session == "rth" and intent.side == "buy" and closed_at.time() >= rth_close_time(closed_at):
             journal.record(leg_symbol, spec.name, leg_target, None, None, None)
             log.info("%s deferred post-close buy on %s until next session open", spec.name, leg_symbol)
             return

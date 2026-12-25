@@ -15,8 +15,7 @@ import numpy as np
 import pandas as pd
 
 from trader.strategies._intraday import (
-    FLAT_FROM,
-    at_or_after,
+    at_or_after_flat,
     day_codes,
     previous_close,
     session_open,
@@ -43,7 +42,7 @@ def noise_breakout(bars: pd.DataFrame) -> pd.Series:
 
     close = bars["Close"].to_numpy()
     days = day_codes(bars)
-    closing = at_or_after(bars, FLAT_FROM)
+    closing = at_or_after_flat(bars)
     decision = (bars.index.minute + BAR_MINUTES) % DECISION_EVERY_MINUTES == 0
 
     targets = np.zeros(len(bars))

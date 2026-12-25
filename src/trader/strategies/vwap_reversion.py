@@ -16,7 +16,7 @@ import datetime as dt
 import numpy as np
 import pandas as pd
 
-from trader.strategies._intraday import FLAT_FROM, at_or_after, bar_number, day_codes, session_dates, session_vwap
+from trader.strategies._intraday import at_or_after, at_or_after_flat, bar_number, day_codes, session_dates, session_vwap
 from trader.strategy import register
 
 BAND_WIDTH = 2.0
@@ -59,7 +59,7 @@ def vwap_reversion(bars: pd.DataFrame) -> pd.Series:
     low = bars["Low"].to_numpy()
     atr = _lagged_atr(bars).to_numpy()
     days = day_codes(bars)
-    closing = at_or_after(bars, FLAT_FROM)
+    closing = at_or_after_flat(bars)
 
     targets = np.zeros(len(bars))
     in_position = False

@@ -14,6 +14,7 @@ import datetime as dt
 
 import pandas as pd
 
+from trader.strategies._calendar import intraday_flat_time
 from trader.strategy import register
 
 SESSION_OPEN = dt.time(9, 30)
@@ -34,6 +35,7 @@ def _one_day(day: pd.DataFrame) -> list[float]:
     range_high = float(opening["High"].max())
     range_low = float(opening["Low"].min())
     height = range_high - range_low
+    exit_time = intraday_flat_time(day.index[0], 10)
     in_position = False
     traded = False
     take_profit = 0.0
@@ -41,7 +43,7 @@ def _one_day(day: pd.DataFrame) -> list[float]:
     for ts, close in day.loc[day.index >= range_end, "Close"].items():
         bar_time = ts.time()
         if in_position:
-            if close <= range_low or close >= take_profit or bar_time >= EXIT_TIME:
+            if close <= range_low or close >= take_profit or bar_time >= exit_time:
                 in_position = False
         elif not traded and height > 0 and bar_time < ENTRY_CUTOFF and close > range_high:
             in_position = True

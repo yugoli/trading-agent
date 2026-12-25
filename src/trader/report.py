@@ -7,12 +7,12 @@ from dataclasses import dataclass
 
 import pandas as pd
 
-from trader.backtest import BacktestResult, walk_forward, walk_forward_locked
+from trader.backtest import BacktestResult, run_backtest, split_locked, walk_forward, walk_forward_locked
 from trader.bars import BarsError
 from trader.cef import CEF_UNIVERSE
 from trader.data import load_bars
 from trader.sizing import DEFAULT_RISK_PER_TRADE, position_fraction
-from trader.strategy import REGISTRY
+from trader.strategy import REGISTRY, target_positions
 from trader.verdict import Verdict, correlated_pairs, judge, judge_pooled
 
 ROW = "{:<16}{:<6}{:>8}{:>8}{:>8}{:>7}{:>7}{:>7}{:>8}{:>8}  {}"
@@ -169,3 +169,87 @@ def print_comparison(rows: list[Comparison], risk_per_trade: float = DEFAULT_RIS
         print("\nSame bet (daily returns correlated). Run one, or split size between them:")
         for first, second, correlation in pairs:
             print(f"  {first}  ~  {second}   corr {correlation:.2f}")
+
+
+@dataclass(frozen=True)
+class DevComparison:
+    strategy: str
+    symbol: str
+    dev: BacktestResult
+    folds_positive: int
+    folds_total: int
+
+    @property
+    def label(self) -> str:
+        return f"{self.strategy}/{self.symbol}"
+
+
+def run_comparison_dev_only(
+    symbols: list[str],
+    days: int,
+    source: str,
+    holdout_start: str,
+    cost_bps: float,
+    only_strategies: set[str] | None = None,
+    feed: str = "auto",
+    folds: int = 5,
+) -> list[DevComparison]:
+    """Evaluate strategies ONLY on dev bars strictly before `holdout_start` (holdout blind)."""
+    from trader.verifier import fold_sharpes
+
+    bars: dict[tuple[str, str, str], pd.DataFrame | None] = {}
+    rows: list[DevComparison] = []
+    for spec in REGISTRY.values():
+        if spec.signed:
+            continue
+        if only_strategies is not None and spec.name not in only_strategies:
+            continue
+        for symbol in symbols:
+            key = (symbol, spec.timeframe, spec.session)
+            if key not in bars:
+                try:
+                    bars[key] = load_bars(symbol, spec.timeframe, days, source, session=spec.session, feed=feed)
+                except BarsError:
+                    bars[key] = None
+            frame = bars[key]
+            if frame is None:
+                continue
+            try:
+                dev_bars, _ = split_locked(frame, holdout_start)
+            except ValueError:
+                continue
+            dev_target = target_positions(spec, frame).loc[dev_bars.index]
+            dev_res = run_backtest(spec, dev_bars, cost_bps=cost_bps, target=dev_target)
+            f_srs = fold_sharpes(dev_res.daily_returns, k=folds)
+            rows.append(
+                DevComparison(
+                    strategy=spec.name,
+                    symbol=symbol,
+                    dev=dev_res,
+                    folds_positive=sum(1 for s in f_srs if s > 0),
+                    folds_total=len(f_srs),
+                )
+            )
+    return sorted(rows, key=lambda row: row.dev.sharpe, reverse=True)
+
+
+def print_dev_comparison(rows: list[DevComparison], holdout_start: str) -> None:
+    hdr = "{:<18}{:<7}{:>9}{:>9}{:>8}{:>9}{:>8}{:>7}{:>8}"
+    print(f"DEV-ONLY screen (holdout >= {holdout_start} locked & untouched)")
+    print(hdr.format("strategy", "sym", "dev ret%", "dev b&h%", "Sharpe", "maxDD%", "trades", "PF", "folds+"))
+    for row in rows:
+        d = row.dev
+        print(
+            hdr.format(
+                row.strategy,
+                row.symbol,
+                f"{d.return_pct:.1f}",
+                f"{d.buy_hold_pct:.1f}",
+                f"{d.sharpe:.2f}",
+                f"{d.max_drawdown_pct:.1f}",
+                d.trades,
+                f"{d.profit_factor:.2f}",
+                f"{row.folds_positive}/{row.folds_total}",
+            )
+        )
+    print(f"\n{len(rows)} pair(s) evaluated on dev only. Run `trader verify` on top candidate(s).")

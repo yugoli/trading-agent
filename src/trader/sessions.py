@@ -17,7 +17,7 @@ from collections.abc import Iterable
 import pandas as pd
 
 from trader.bars import MARKET_TZ
-from trader.strategies._calendar import is_trading_day, next_trading_day
+from trader.strategies._calendar import is_trading_day, next_trading_day, rth_close_time
 
 SESSIONS = frozenset({"rth", "extended", "23x5"})
 
@@ -66,7 +66,7 @@ def session_phase(ts: pd.Timestamp) -> str:
         return "OVERNIGHT"
     if t < RTH_START:
         return "PREMARKET"
-    if t < RTH_END:
+    if t < rth_close_time(day):
         return "RTH"
     return "AFTERHOURS"
 
@@ -108,7 +108,7 @@ def _wait_for_one(local: pd.Timestamp, session: str, buffer_min: int) -> float:
     day = local.normalize()
     if session == "rth":
         open_at = _day_at(day, RTH_START, -buffer_min)
-        close_at = _day_at(day, RTH_END, buffer_min)
+        close_at = _day_at(day, rth_close_time(day), buffer_min)
         if is_trading_day(day) and open_at <= local < close_at:
             return 0.0
         if is_trading_day(day) and local < open_at:
@@ -163,6 +163,6 @@ def seconds_until_pause(now: pd.Timestamp, sessions: Iterable[str], buffer_min: 
             cutoff = _day_at(day, AFTERHOURS_END, buffer_min)
         return max(0.0, (cutoff - local).total_seconds())
 
-    end_clock = AFTERHOURS_END if "extended" in active_sessions else RTH_END
+    end_clock = AFTERHOURS_END if "extended" in active_sessions else rth_close_time(day)
     cutoff = _day_at(day, end_clock, buffer_min)
     return max(0.0, (cutoff - local).total_seconds())

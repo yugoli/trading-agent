@@ -16,7 +16,7 @@ import datetime as dt
 import numpy as np
 import pandas as pd
 
-from trader.strategies._calendar import next_trading_day
+from trader.strategies._calendar import intraday_flat_time, is_half_day, next_trading_day
 from trader.strategy import register
 
 ENTRY_BAR = dt.time(15, 50)  # overnight: last bar whose next open is still inside the session
@@ -51,10 +51,13 @@ def overnight_hold(bars: pd.DataFrame) -> pd.Series:
 def monday_intraday(bars: pd.DataFrame) -> pd.Series:
     dates = bars.index.normalize()
     times = _times(bars)
+    exit_by_day = {d: intraday_flat_time(pd.Timestamp(d), 10) for d in set(dates.date)}
+    close_by_day = {d: (dt.time(12, 55) if is_half_day(pd.Timestamp(d)) else CLOSING_BAR) for d in set(dates.date)}
     targets = np.zeros(len(bars))
     for i, (day, now) in enumerate(zip(dates, times)):
-        if day.weekday() == MONDAY and now < MONDAY_EXIT_BAR:
+        d = day.date()
+        if day.weekday() == MONDAY and now < exit_by_day[d]:
             targets[i] = 1.0
-        elif now == CLOSING_BAR and next_trading_day(day).weekday() == MONDAY:
+        elif now == close_by_day[d] and next_trading_day(day).weekday() == MONDAY:
             targets[i] = 1.0  # decided at the close, fills at Monday's open
     return pd.Series(targets, index=bars.index)

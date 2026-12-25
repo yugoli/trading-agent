@@ -5,7 +5,9 @@ import datetime as dt
 import numpy as np
 import pandas as pd
 
-FLAT_FROM = dt.time(15, 50)  # bar start at which every intraday strategy signals flat
+from trader.strategies._calendar import intraday_flat_time
+
+FLAT_FROM = dt.time(15, 50)  # bar start at which every intraday strategy signals flat on full days
 
 
 def session_dates(bars: pd.DataFrame) -> pd.DatetimeIndex:
@@ -43,3 +45,11 @@ def day_codes(bars: pd.DataFrame) -> np.ndarray:
 
 def at_or_after(bars: pd.DataFrame, when: dt.time) -> np.ndarray:
     return np.array([t >= when for t in bars.index.time])
+
+
+def at_or_after_flat(bars: pd.DataFrame, minutes_before_close: int = 10) -> np.ndarray:
+    """Boolean mask for bars at/after each session's flat time (12:50 on half days, 15:50 full days)."""
+    dates = bars.index.date
+    times = bars.index.time
+    flat_by_date = {d: intraday_flat_time(pd.Timestamp(d), minutes_before_close) for d in set(dates)}
+    return np.array([t >= flat_by_date[d] for t, d in zip(times, dates)])

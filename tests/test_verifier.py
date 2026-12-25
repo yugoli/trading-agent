@@ -12,17 +12,25 @@ from tests.conftest import make_bars
 from trader import strategies  # noqa: F401
 from trader.backtest import split_locked, walk_forward_locked
 from trader.strategy import REGISTRY, StrategySpec
+from trader.report import run_comparison_dev_only
 from trader.verifier import (
+    CSCVResult,
+    SPAResult,
     TrialLedger,
     VerifierError,
     coach_view,
+    cscv_pbo,
     deflated_sharpe,
+    dsr_sensitivity,
+    expected_max_sharpe,
     fold_sharpes,
+    hansen_spa_test,
     load_verifier_rules,
     mcpt_test,
     permute_bars,
     render_verification,
     rules_fingerprint,
+    strategy_fingerprint,
     verify_strategy,
 )
 
@@ -234,3 +242,192 @@ def test_verifier_mcpt_gate_blocks_always_long_and_exposes_in_coach_view(tmp_pat
     cv = coach_view(rep.record)
     assert cv["mcpt"]["n_permutations"] == 40
     assert cv["mcpt"]["p_value"] > 0.05
+
+
+def test_expected_max_sharpe_and_dsr_sensitivity():
+    assert expected_max_sharpe(1, 0.01) == 0.0
+    sr_50 = expected_max_sharpe(50, 1.0 / 252)
+    sr_200 = expected_max_sharpe(200, 1.0 / 252)
+    sr_1000 = expected_max_sharpe(1000, 1.0 / 252)
+    assert 0.0 < sr_50 < sr_200 < sr_1000
+
+    rng = np.random.default_rng(7)
+    r = pd.Series(rng.normal(0.0008, 0.01, size=500))
+    ladder = dsr_sensitivity(r, trial_counts=(50, 200, 1000))
+    assert [row["n_trials"] for row in ladder] == [50, 200, 1000]
+    assert ladder[0]["dsr"] >= ladder[1]["dsr"] >= ladder[2]["dsr"]
+    assert ladder[0]["luck_sharpe_ann"] < ladder[1]["luck_sharpe_ann"] < ladder[2]["luck_sharpe_ann"]
+
+
+def test_cscv_pbo_separates_noise_from_real_edge():
+    rng = np.random.default_rng(123)
+    noise = pd.DataFrame(rng.normal(0.0, 0.01, size=(800, 12)), columns=[f"v{i}" for i in range(12)])
+    res_noise = cscv_pbo(noise, n_blocks=16)
+    assert isinstance(res_noise, CSCVResult)
+    assert res_noise.n_blocks == 16
+    assert res_noise.n_combinations == 12870
+    assert res_noise.pbo > 0.30
+
+    planted = noise.copy()
+    planted["winner"] = rng.normal(0.0020, 0.01, size=800)  # ~3.1 ann Sharpe
+    res_edge = cscv_pbo(planted, n_blocks=16)
+    assert res_edge.pbo < 0.05
+    assert res_edge.median_oos_rank_pct > 85.0
+
+    with pytest.raises(VerifierError):
+        cscv_pbo(noise[["v0"]])
+    with pytest.raises(VerifierError):
+        cscv_pbo(noise, n_blocks=7)
+
+
+def test_hansen_spa_and_white_rc_block_bootstrap():
+    rng = np.random.default_rng(123)
+    noise = pd.DataFrame(rng.normal(0.0, 0.01, size=(400, 12)), columns=[f"s{i}" for i in range(12)])
+    res_noise = hansen_spa_test(noise, n_bootstrap=500, avg_block_len=5.0, seed=42)
+    assert isinstance(res_noise, SPAResult)
+    assert res_noise.spa_p_value > 0.05
+    assert res_noise.spa_beats_luck_pct < 95.0
+
+    # Plant 1 genuine winner + several clearly dominated negative strategies
+    planted = noise.copy()
+    for col in ("s0", "s1", "s2", "s3"):
+        planted[col] = rng.normal(-0.0025, 0.01, size=400)
+    planted["true_edge"] = rng.normal(0.0018, 0.01, size=400)
+    res_edge = hansen_spa_test(planted, n_bootstrap=500, avg_block_len=5.0, seed=42)
+    assert res_edge.best_variant == "true_edge"
+    assert res_edge.spa_p_value < 0.05
+    assert res_edge.spa_beats_luck_pct > 95.0
+    assert res_edge.spa_p_value <= res_edge.rc_p_value + 1e-9
+
+
+def test_strategy_fingerprint_stable_and_sensitive():
+    s1 = StrategySpec("a", "test", "5m", lambda b: pd.Series(0.0, index=b.index), edge="test")
+    s2 = StrategySpec("a", "test", "15m", s1.fn, edge="test")
+    fp1 = strategy_fingerprint(s1)
+    assert len(fp1) == 12
+    assert fp1 == strategy_fingerprint(s1)
+    assert fp1 != strategy_fingerprint(s2)
+
+
+def test_record_trial_counts_without_burning_holdout_touches_and_dedups_ideas(tmp_path):
+    bars = make_bars(days=30, drift=0.04, seed=9)
+    cutoff = str(sorted(set(bars.index.normalize()))[20].date())
+    dev_b, ho_b = split_locked(bars, cutoff)
+    spec = StrategySpec("always_long", "test", "5m", lambda b: pd.Series(1.0, index=b.index), edge="test")
+
+    from trader.backtest import run_backtest
+
+    dev_res = run_backtest(spec, dev_b, cost_bps=2.0)
+    ho_res = run_backtest(spec, ho_b, cost_bps=2.0)
+
+    ideas_path = tmp_path / "ideas.json"
+    ideas_path.write_text(
+        json.dumps(
+            [
+                {
+                    "id": "2026-12-01-a",
+                    "created": "2026-12-01",
+                    "title": "Idea A",
+                    "source": "https://example.com/a",
+                    "edge": "e",
+                    "rules": "r",
+                    "symbols": ["SPY"],
+                    "status": "rejected",
+                },
+                {
+                    "id": "2026-12-01-b",
+                    "created": "2026-12-01",
+                    "title": "Idea B",
+                    "source": "https://example.com/b",
+                    "edge": "e",
+                    "rules": "r",
+                    "symbols": ["QQQ"],
+                    "status": "rejected",
+                },
+            ]
+        )
+    )
+    ledger = TrialLedger(tmp_path / "trials.jsonl")
+    rules = _rules(cutoff, external_trials=10)
+
+    for kind, iid in (("backtest", "2026-12-01-a"), ("compare", "2026-12-01-a"), ("pair", "")):
+        ledger.record_trial(
+            kind=kind,
+            strategy="always_long",
+            symbol="SPY",
+            short_symbol="SH" if kind == "pair" else "",
+            cost_bps=2.0,
+            dev_result=dev_res,
+            holdout_result=ho_res,
+            spec_hash=strategy_fingerprint(spec),
+            idea_id=iid,
+        )
+
+    counts = ledger.trial_count(rules, ideas_path=ideas_path)
+    # 3 ledger rows + 1 undeduped idea (2026-12-01-b; -a is already in ledger) + 10 external
+    assert counts == {"ledger": 3, "ideas": 1, "external": 10, "total": 14}
+    # Non-verify trials must NEVER burn locked holdout touches
+    assert ledger.holdout_touches() == (0, 0)
+    # sr_variance incorporates logged dev_sr_daily
+    assert ledger.sr_variance([], 252) > 0.0
+
+
+def test_verify_signed_pair_requires_and_uses_inverse_leg(tmp_path):
+    long_bars = make_bars(days=30, drift=0.04, seed=5)
+    short_bars = long_bars.copy()
+    for col in ("Open", "High", "Low", "Close"):
+        short_bars[col] = 10000.0 / long_bars[col]
+    cutoff = str(sorted(set(long_bars.index.normalize()))[20].date())
+    cfg = _rules(cutoff)
+    cfg["dev"]["mcpt_permutations"] = 20
+    cfg["dev"]["mcpt_max_pvalue"] = 1.0
+    rules_path = tmp_path / "verifier.json"
+    rules_path.write_text(json.dumps(cfg))
+    rules = load_verifier_rules(rules_path)
+    ledger = TrialLedger(tmp_path / "trials.jsonl")
+    ideas_path = tmp_path / "ideas.json"
+    ideas_path.write_text("[]")
+
+    signed_spec = StrategySpec(
+        "signed_long",
+        "test",
+        "5m",
+        lambda b: pd.Series(0.5, index=b.index),
+        edge="test signed",
+        signed=True,
+    )
+
+    with pytest.raises(VerifierError, match="--short-symbol"):
+        verify_strategy(
+            signed_spec, long_bars, rules, ledger, symbol="SPY",
+            ideas_path=ideas_path, rules_path=rules_path,
+        )
+
+    rep = verify_strategy(
+        signed_spec, long_bars, rules, ledger, symbol="SPY", short_bars=short_bars,
+        short_symbol="SH", idea_id="2026-12-25-pair", cost_bps=1.0,
+        ideas_path=ideas_path, check_holdout=True, rules_path=rules_path,
+    )
+    assert rep.dev_passed is True
+    assert rep.holdout is not None
+    assert rep.mcpt is not None
+    assert rep.record["short_symbol"] == "SH"
+    assert rep.record["idea_id"] == "2026-12-25-pair"
+    assert "SPY/SH" in render_verification(rep)
+    assert ledger.holdout_touches() == (1, 1)
+
+
+def test_run_comparison_dev_only_excludes_holdout(monkeypatch):
+    bars = make_bars(days=30, drift=0.04, seed=11)
+    dates = sorted(set(bars.index.normalize()))
+    cutoff = str(dates[20].date())
+
+    import trader.report as report_mod
+
+    monkeypatch.setattr(report_mod, "load_bars", lambda *a, **kw: bars)
+    rows = run_comparison_dev_only(
+        ["SPY"], 30, "yahoo", cutoff, cost_bps=2.0, only_strategies={"sma_cross"}, folds=2
+    )
+    assert len(rows) == 1
+    assert rows[0].dev.end.date() < dates[20].date()
+    assert rows[0].folds_total == 2

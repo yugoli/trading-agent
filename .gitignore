@@ -10,6 +10,6 @@ KILL
 *.html
 !src/trader/dashboard_ui.html
 logs/
-reports/
+/reports/
 registry/
 .agents/

@@ -7,12 +7,12 @@ One job: source at least 12 new, qualifying systematic strategy ideas across div
 - Reference (every run): `_shared/grading-rubric.md` (the "What qualifies" section only)
 - Reference (every run): `_shared/event-filter.md`
 - Reference (every run): `_shared/catalyst-playbook.md`
-- Working (this run): output of `uv run trader ideas list`, `uv run trader list`, and `uv run trader catalysts list`
+- Working (this run): output of `uv run trader context brief`, `uv run trader list`, and `uv run trader catalysts list`
 
 Do NOT load: the source code, past `reports/`, `ideas.json` directly (use the CLI).
 
 ## Process
-1. Run `uv run trader ideas list`, `uv run trader list`, and `uv run trader catalysts expire && uv run trader catalysts list`. Never re-add an existing strategy, idea, or trivial variant.
+1. Run `uv run trader catalysts expire && uv run trader catalysts postmortem && uv run trader context brief`. Never re-add an existing strategy, idea, or trivial variant (use `uv run trader ideas check --title "..." --symbols "..."` before adding a candidate, and respect the archetype base rates in the brief when sizing Track B setups).
 2. **Run the live catalyst scanner first:**
    `uv run trader catalysts scan --symbols @expanded --hours 36 --edgar-days 4 --out reports/ideas/<date>/catalysts.md`
    (Scans Alpaca News, SEC EDGAR 8-K/13D/Form 4 open-market insider buys, FINRA Reg SHO short-volume spikes, Polymarket, and Kalshi; pass `--with-13f` on 13F release weeks.)

@@ -45,6 +45,7 @@ from trader.ideas import (
     Idea,
     IdeaError,
     add_idea,
+    find_similar_ideas,
     grade_idea,
     load_ideas,
     promote,
@@ -83,6 +84,8 @@ def _print_results(symbol: str, results: dict[str, BacktestResult]) -> None:
 
 
 def _backtest(args: argparse.Namespace) -> int:
+    from trader.verifier import TRIAL_LEDGER_PATH, TrialLedger, strategy_fingerprint
+
     spec = REGISTRY[args.strategy]
     timeframe = args.tf or spec.timeframe
     session = args.session or spec.session
@@ -93,25 +96,88 @@ def _backtest(args: argparse.Namespace) -> int:
     else:
         in_sample, holdout = walk_forward(spec, bars, args.split, cash=args.cash, cost_bps=args.cost_bps)
         split_label = f"split {args.split:.0%}"
+    if not args.no_ledger:
+        TrialLedger(TRIAL_LEDGER_PATH).record_trial(
+            kind="backtest",
+            strategy=spec.name,
+            symbol=args.symbol,
+            cost_bps=args.cost_bps,
+            dev_result=in_sample,
+            holdout_result=holdout,
+            spec_hash=strategy_fingerprint(spec),
+            idea_id=args.idea_id,
+        )
     print(f"{spec.name} on {timeframe} bars [{session}], {args.cost_bps} bps/side ({split_label}), source: {spec.source}")
     _print_results(args.symbol.upper(), {"in-sample": in_sample, "holdout": holdout})
     return 0
 
 
 def _compare(args: argparse.Namespace) -> int:
-    from trader.report import print_comparison, resolve_symbols, run_comparison
+    from trader.report import (
+        print_comparison,
+        print_dev_comparison,
+        resolve_symbols,
+        run_comparison,
+        run_comparison_dev_only,
+    )
+    from trader.verifier import (
+        TRIAL_LEDGER_PATH,
+        VERIFIER_RULES_PATH,
+        TrialLedger,
+        load_verifier_rules,
+        strategy_fingerprint,
+    )
 
     symbols = resolve_symbols(args.symbols)
     only = {s.strip() for s in args.strategy.split(",") if s.strip()} if args.strategy else None
+    ledger = TrialLedger(TRIAL_LEDGER_PATH) if not args.no_ledger else None
+
+    if args.dev_only:
+        holdout_start = args.holdout_start or str(load_verifier_rules(VERIFIER_RULES_PATH)["holdout_start"])
+        print(f"{args.days} days, {args.cost_bps} bps/side, DEV-ONLY (< {holdout_start}) ({len(symbols)} symbols)")
+        dev_rows = run_comparison_dev_only(
+            symbols,
+            args.days,
+            args.source,
+            holdout_start,
+            args.cost_bps,
+            only_strategies=only,
+            feed=args.feed,
+        )
+        if ledger is not None:
+            for row in dev_rows:
+                ledger.record_trial(
+                    kind="compare",
+                    strategy=row.strategy,
+                    symbol=row.symbol,
+                    cost_bps=args.cost_bps,
+                    dev_result=row.dev,
+                    holdout_result=None,
+                    spec_hash=strategy_fingerprint(REGISTRY[row.strategy]),
+                    idea_id=args.idea_id,
+                )
+        print_dev_comparison(dev_rows, holdout_start)
+        return 0
+
     hold_label = f"locked holdout >= {args.holdout_start}" if args.holdout_start else f"holdout = last {100 - args.split * 100:.0f}% of history"
     print(f"{args.days} days, {args.cost_bps} bps/side, {hold_label} ({len(symbols)} symbols)")
-    print_comparison(
-        run_comparison(
-            symbols, args.days, args.source, args.split, args.cost_bps,
-            only_strategies=only, feed=args.feed, holdout_start=args.holdout_start,
-        ),
-        args.risk,
+    rows = run_comparison(
+        symbols, args.days, args.source, args.split, args.cost_bps,
+        only_strategies=only, feed=args.feed, holdout_start=args.holdout_start,
     )
+    if ledger is not None:
+        for row in rows:
+            ledger.record_trial(
+                kind="compare",
+                strategy=row.strategy,
+                symbol=row.symbol,
+                cost_bps=args.cost_bps,
+                dev_result=row.in_sample,
+                holdout_result=row.holdout,
+                spec_hash=strategy_fingerprint(REGISTRY[row.strategy]),
+                idea_id=args.idea_id,
+            )
+    print_comparison(rows, args.risk)
     return 0
 
 
@@ -147,13 +213,27 @@ def _pair(args: argparse.Namespace) -> int:
     from trader.pair import run_pair_backtest, walk_forward_pair
     from trader.sizing import position_fraction
     from trader.verdict import judge
+    from trader.verifier import TRIAL_LEDGER_PATH, TrialLedger, strategy_fingerprint
 
     spec = REGISTRY[args.strategy]
     long_sym, short_sym = args.long_symbol.upper(), args.short_symbol.upper()
     long_bars = load_bars(long_sym, spec.timeframe, args.days, args.source)
     short_bars = load_bars(short_sym, spec.timeframe, args.days, args.source)
+    ledger = TrialLedger(TRIAL_LEDGER_PATH) if not args.no_ledger else None
     for cost in args.cost_bps:
         in_sample, holdout = walk_forward_pair(spec, long_bars, short_bars, args.split, cost_bps=cost)
+        if ledger is not None:
+            ledger.record_trial(
+                kind="pair",
+                strategy=spec.name,
+                symbol=long_sym,
+                short_symbol=short_sym,
+                cost_bps=cost,
+                dev_result=in_sample,
+                holdout_result=holdout,
+                spec_hash=strategy_fingerprint(spec),
+                idea_id=args.idea_id,
+            )
         verdict = judge(in_sample, holdout)
         print(f"\n{spec.name} on {long_sym}/{short_sym} {spec.timeframe}, {cost:g} bps/side  (b&h = {long_sym})")
         _print_results(f"{long_sym}/{short_sym}", {"in-sample": in_sample, "holdout": holdout})
@@ -244,6 +324,68 @@ def _catalysts(args: argparse.Namespace) -> int:
         return 0
 
     catalysts = load_catalysts()
+    if args.action == "postmortem":
+        import datetime as dt
+        import json
+
+        from trader.catalyst_postmortem import (
+            POSTMORTEMS_FILE,
+            append_postmortem,
+            evaluate_catalyst_postmortem,
+            load_postmortems,
+            postmortem_to_dict,
+            render_postmortems,
+        )
+        from trader.journal import JOURNAL_FILE, Journal
+
+        ref_today = dt.date.fromisoformat(args.today) if args.today else dt.date.today()
+        existing_ids = {pm.catalyst_id for pm in load_postmortems(POSTMORTEMS_FILE)}
+        journal = Journal(JOURNAL_FILE) if JOURNAL_FILE.exists() else None
+        if args.id:
+            targets = tuple(c for c in catalysts if c.id == args.id)
+            if not targets:
+                raise CatalystError(f"no catalyst with id {args.id!r}")
+        else:
+            targets = tuple(
+                c
+                for c in catalysts
+                if (c.status in ("closed", "expired") or dt.date.fromisoformat(c.expires) < ref_today)
+                and (args.force or c.id not in existing_ids)
+            )
+        graded = []
+        for c in targets:
+            fills = journal.slippage_records(strategy=f"catalyst:{c.id}") if journal is not None else ()
+            try:
+                bars_1d = load_bars(c.instrument, "1d", days=90, source=args.source)
+            except Exception:
+                bars_1d = None
+            pm = evaluate_catalyst_postmortem(c, bars_1d, journal_fills=fills)
+            append_postmortem(pm, POSTMORTEMS_FILE)
+            graded.append(pm)
+        if args.json:
+            print(json.dumps([postmortem_to_dict(pm) for pm in graded], indent=2))
+        else:
+            print(render_postmortems(graded))
+        return 0
+
+    if args.action == "stats":
+        import json
+
+        from trader.catalyst_postmortem import (
+            POSTMORTEMS_FILE,
+            archetype_stats,
+            load_postmortems,
+            render_archetype_stats,
+            stats_to_dict,
+        )
+
+        stats = archetype_stats(load_postmortems(POSTMORTEMS_FILE))
+        if args.json:
+            print(json.dumps(stats_to_dict(stats), indent=2))
+        else:
+            print(render_archetype_stats(stats))
+        return 0
+
     if args.action == "add":
         instrument = args.instrument or suggest_instrument(args.symbol, args.direction)
         new = Catalyst(
@@ -264,7 +406,10 @@ def _catalysts(args: argparse.Namespace) -> int:
             status=args.status,
             note=args.note,
         )
-        save_catalysts(CATALYSTS_FILE, add_catalyst(catalysts, new))
+        save_catalysts(
+            CATALYSTS_FILE,
+            add_catalyst(catalysts, new, allow_duplicate_symbol=args.allow_duplicate),
+        )
         print(f"added catalyst {new.id} ({new.symbol} -> {new.instrument}, {new.archetype}, size {new.size:.0%})")
     elif args.action == "set":
         save_catalysts(CATALYSTS_FILE, set_catalyst_status(catalysts, args.id, args.status, args.note))
@@ -309,8 +454,17 @@ def _ideas(args: argparse.Namespace) -> int:
             rules=args.rules, symbols=tuple(s.strip().upper() for s in args.symbols.split(",") if s.strip()),
             grades=_parse_grades(args.grades), rationale=args.rationale,
         )
-        save_ideas(IDEAS_FILE, add_idea(ideas, new))
+        save_ideas(IDEAS_FILE, add_idea(ideas, new, check_similar=not args.allow_similar))
         print(f"added {new.id} to the pool, score {score(new.grades):.0f}/100")
+    elif args.action == "check":
+        syms = tuple(s.strip().upper() for s in args.symbols.split(",") if s.strip())
+        matches = find_similar_ideas(ideas, args.title, syms, min_similarity=args.min_similarity)
+        if not matches:
+            print("no similar prior ideas")
+        else:
+            for item, sim in matches[:10]:
+                note = f" | {item.note[:100]}" if item.note else ""
+                print(f"[{item.status}] {item.id}  sim={sim:.2f}  {item.title} ({', '.join(item.symbols)}){note}")
     elif args.action == "grade":
         save_ideas(IDEAS_FILE, grade_idea(ideas, args.id, _parse_grades(args.grades), args.rationale))
         print(f"{args.id} graded and back in the pool")
@@ -413,6 +567,11 @@ def _verify(args: argparse.Namespace) -> int:
     rules = load_verifier_rules(rules_path)
     ledger = TrialLedger(TRIAL_LEDGER_PATH)
     bars = load_bars(args.symbol, timeframe, args.days, args.source, session=session, feed=args.feed)
+    short_bars = (
+        load_bars(args.short_symbol, timeframe, args.days, args.source, session=session, feed=args.feed)
+        if args.short_symbol
+        else None
+    )
     check_holdout = args.check_holdout and not args.coach
     rep = verify_strategy(
         spec,
@@ -425,6 +584,9 @@ def _verify(args: argparse.Namespace) -> int:
         check_holdout=check_holdout,
         record=not args.dry_run,
         rules_path=rules_path,
+        short_bars=short_bars,
+        short_symbol=args.short_symbol,
+        idea_id=args.idea_id,
     )
     if args.coach:
         print(json.dumps(coach_view(rep.record), indent=2))
@@ -737,6 +899,8 @@ def main() -> int:
     bt.add_argument("--holdout-start", default="", help="fixed holdout cutoff YYYY-MM-DD (overrides --split)")
     bt.add_argument("--cash", type=float, default=DEFAULT_CASH)
     bt.add_argument("--cost-bps", type=float, default=DEFAULT_COST_BPS)
+    bt.add_argument("--idea-id", default="", help="optional idea id to link in trial ledger")
+    bt.add_argument("--no-ledger", action="store_true", help="do not append to registry/trials.jsonl")
     bt.set_defaults(run=_backtest)
 
     cmp = sub.add_parser("compare", help="walk-forward every strategy across several symbols")
@@ -747,8 +911,11 @@ def main() -> int:
     cmp.add_argument("--feed", default="auto", choices=["auto", "iex", "sip", "delayed_sip", "overnight", "boats"])
     cmp.add_argument("--split", type=float, default=0.7)
     cmp.add_argument("--holdout-start", default="", help="fixed holdout cutoff YYYY-MM-DD (overrides --split)")
+    cmp.add_argument("--dev-only", action="store_true", help="screen strictly on dev bars before holdout_start (holdout blind)")
     cmp.add_argument("--cost-bps", type=float, default=DEFAULT_COST_BPS)
     cmp.add_argument("--risk", type=float, default=0.01, help="fraction of equity risked per trade, for sizing")
+    cmp.add_argument("--idea-id", default="", help="optional idea id to link in trial ledger")
+    cmp.add_argument("--no-ledger", action="store_true", help="do not append to registry/trials.jsonl")
     cmp.set_defaults(run=_compare)
 
     sub.add_parser("paper", help="run every deployed strategy on the Alpaca PAPER account").set_defaults(run=_paper)
@@ -799,12 +966,21 @@ def main() -> int:
     cat_add.add_argument("--size", type=float, default=0.10, help="fraction of MAX_POSITION_USD (capped at 0.20)")
     cat_add.add_argument("--status", default="proposed", choices=["detected", "proposed"])
     cat_add.add_argument("--note", default="")
+    cat_add.add_argument("--allow-duplicate", action="store_true", help="allow adding even if open catalyst exists for same symbol/direction")
     cat_set = cat_sub.add_parser("set", help="update catalyst status")
     cat_set.add_argument("id")
     cat_set.add_argument("status", choices=sorted(CATALYST_TRANSITIONS))
     cat_set.add_argument("--note", default="")
     cat_exp = cat_sub.add_parser("expire", help="mark catalysts past their expiry date as expired")
     cat_exp.add_argument("--today", default="", help="override reference date YYYY-MM-DD")
+    cat_pm = cat_sub.add_parser("postmortem", help="grade closed/expired/past-expiry catalysts into registry/catalyst_postmortems.jsonl")
+    cat_pm.add_argument("--today", default="", help="override reference date YYYY-MM-DD")
+    cat_pm.add_argument("--id", default="", help="grade a single catalyst id")
+    cat_pm.add_argument("--source", default="auto", choices=["auto", "alpaca", "yahoo"])
+    cat_pm.add_argument("--force", action="store_true", help="re-grade catalysts that already have a post-mortem")
+    cat_pm.add_argument("--json", action="store_true", help="print JSON output")
+    cat_st = cat_sub.add_parser("stats", help="show empirical hit rates and suggested sizes by catalyst archetype")
+    cat_st.add_argument("--json", action="store_true", help="print JSON output")
     cat.set_defaults(run=_catalysts)
 
     idea = sub.add_parser("ideas", help="idea queue: proposed -> approved -> backtested -> paper")
@@ -813,6 +989,11 @@ def main() -> int:
     idea_add = idea_sub.add_parser("add", help="add a graded idea to the pool")
     for flag in ("id", "created", "title", "source", "edge", "rules", "symbols", "grades", "rationale"):
         idea_add.add_argument(f"--{flag}", required=True)
+    idea_add.add_argument("--allow-similar", action="store_true", help="bypass fuzzy duplicate guard")
+    idea_chk = idea_sub.add_parser("check", help="check if a candidate title/symbols resembles prior ideas")
+    idea_chk.add_argument("--title", required=True)
+    idea_chk.add_argument("--symbols", default="")
+    idea_chk.add_argument("--min-similarity", type=float, default=0.60)
     idea_grade = idea_sub.add_parser("grade", help="grade an ungraded idea")
     idea_grade.add_argument("id")
     idea_grade.add_argument("--grades", required=True)
@@ -859,10 +1040,31 @@ def main() -> int:
     ver.add_argument("--cash", type=float, default=DEFAULT_CASH)
     ver.add_argument("--cost-bps", type=float, default=2.0)
     ver.add_argument("--rules", default="config/verifier.json", help="verifier rules JSON path")
+    ver.add_argument("--short-symbol", default="", help="inverse ETF leg for signed pair strategies (e.g. TSLQ, PSQ, SH)")
+    ver.add_argument("--idea-id", default="", help="optional idea id to link in trial ledger")
     ver.add_argument("--check-holdout", action="store_true", help="spend 1 holdout touch if dev passes")
     ver.add_argument("--coach", action="store_true", help="print dev-only coach_view JSON (strips holdout; for bounded refinement)")
     ver.add_argument("--dry-run", action="store_true", help="do not append to registry/trials.jsonl")
     ver.set_defaults(run=_verify)
+
+    def _context(args: argparse.Namespace) -> int:
+        import json
+
+        from trader.context import build_context_brief, render_context_brief
+
+        brief = build_context_brief(pathlib.Path("."), max_rejected=args.max_rejected)
+        if args.json:
+            print(json.dumps(brief, indent=2))
+        else:
+            print(render_context_brief(brief))
+        return 0
+
+    ctx = sub.add_parser("context", help="canonical compact context brief for scout/research runs")
+    ctx_sub = ctx.add_subparsers(dest="action", required=True)
+    ctx_brief = ctx_sub.add_parser("brief", help="print live deployments, trials, open catalysts, base rates, and recent rejects")
+    ctx_brief.add_argument("--max-rejected", type=int, default=25)
+    ctx_brief.add_argument("--json", action="store_true")
+    ctx.set_defaults(run=_context)
 
     rl = sub.add_parser("rails", help="verify or re-lock SHA-256 hash on config/rails.json")
     rl_sub = rl.add_subparsers(dest="action", required=True)
@@ -953,6 +1155,8 @@ def main() -> int:
     pair.add_argument("--source", default="auto", choices=["auto", "alpaca", "yahoo"])
     pair.add_argument("--split", type=float, default=0.7)
     pair.add_argument("--cost-bps", type=float, nargs="+", default=[2.0, 5.0])
+    pair.add_argument("--idea-id", default="", help="optional idea id to link in trial ledger")
+    pair.add_argument("--no-ledger", action="store_true", help="do not append to registry/trials.jsonl")
     pair.set_defaults(run=_pair)
 
     args = parser.parse_args()

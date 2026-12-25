@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import datetime as dt
 import hashlib
+import inspect
+import itertools
 import json
 import math
 from collections.abc import Sequence
@@ -25,6 +27,7 @@ import pandas as pd
 
 from trader.backtest import DEFAULT_CASH, DEFAULT_COST_BPS, BacktestResult, run_backtest, split_locked
 from trader.ideas import IDEAS_FILE, load_ideas
+from trader.pair import run_pair_backtest
 from trader.strategy import StrategySpec, target_positions
 
 VERIFIER_RULES_PATH = Path("config/verifier.json")
@@ -97,12 +100,47 @@ def rules_fingerprint(path: Path = VERIFIER_RULES_PATH) -> str:
     return h.hexdigest()[:12]
 
 
+def strategy_fingerprint(spec: StrategySpec) -> str:
+    """12-char SHA-256 digest capturing strategy identity, settings, and code."""
+    h = hashlib.sha256()
+    header = f"{spec.name}|{spec.timeframe}|{spec.session}|{spec.signed}\n"
+    h.update(header.encode("utf-8"))
+    try:
+        src = inspect.getsource(spec.fn).replace("\r\n", "\n")
+        h.update(src.encode("utf-8"))
+    except (OSError, TypeError):
+        code = getattr(spec.fn, "__code__", None)
+        if code is not None:
+            h.update(code.co_code)
+            h.update(repr(code.co_consts).encode("utf-8"))
+        else:
+            h.update(repr(spec.fn).encode("utf-8"))
+    return h.hexdigest()[:12]
+
+
 def daily_sharpe(daily_returns: pd.Series) -> float | None:
     r = daily_returns.dropna()
     if len(r) < 2:
         return None
     sd = float(r.std(ddof=1))
     return float(r.mean() / sd) if sd > 0 else None
+
+
+def expected_max_sharpe(
+    n_trials: int,
+    sr_trials_var: float,
+    *,
+    annualize: bool = True,
+) -> float:
+    """Expected maximum Sharpe ratio from luck alone across `n_trials` independent tries."""
+    n = max(1, int(n_trials))
+    if n <= 1 or sr_trials_var <= 0.0:
+        return 0.0
+    sr0_daily = math.sqrt(max(sr_trials_var, 0.0)) * (
+        (1.0 - _EULER_GAMMA) * _NORMAL.inv_cdf(1.0 - 1.0 / n)
+        + _EULER_GAMMA * _NORMAL.inv_cdf(1.0 - 1.0 / (n * math.e))
+    )
+    return sr0_daily * math.sqrt(252.0) if annualize else sr0_daily
 
 
 def deflated_sharpe(
@@ -127,15 +165,253 @@ def deflated_sharpe(
     g3 = float(((r - mean) ** 3).mean() / (sd_pop ** 3))
     g4 = float(((r - mean) ** 4).mean() / (sd_pop ** 4))
     var_sr = sr_trials_var if sr_trials_var is not None else 1.0 / t
-    n = max(1, int(n_trials))
-    sr0 = 0.0
-    if n > 1:
-        sr0 = math.sqrt(max(var_sr, 0.0)) * (
-            (1.0 - _EULER_GAMMA) * _NORMAL.inv_cdf(1.0 - 1.0 / n)
-            + _EULER_GAMMA * _NORMAL.inv_cdf(1.0 - 1.0 / (n * math.e))
-        )
+    sr0 = expected_max_sharpe(n_trials, var_sr, annualize=False)
     denom = math.sqrt(max(1e-12, 1.0 - g3 * sr + (g4 - 1.0) / 4.0 * (sr ** 2)))
     return float(_NORMAL.cdf((sr - sr0) * math.sqrt(t - 1) / denom))
+
+
+def dsr_sensitivity(
+    daily_returns: pd.Series,
+    trial_counts: Sequence[int] = (50, 200, 1000),
+    sr_trials_var: float | None = None,
+) -> list[dict[str, float]]:
+    """Evaluate DSR and expected luck-only annualized Sharpe across a ladder of trial counts."""
+    r = daily_returns.dropna()
+    t = len(r)
+    var_sr = sr_trials_var if sr_trials_var is not None else (1.0 / max(t, 2))
+    out: list[dict[str, float]] = []
+    for n in trial_counts:
+        out.append(
+            {
+                "n_trials": int(n),
+                "dsr": round(deflated_sharpe(r, n_trials=int(n), sr_trials_var=var_sr), 4),
+                "luck_sharpe_ann": round(expected_max_sharpe(int(n), var_sr, annualize=True), 3),
+            }
+        )
+    return out
+
+
+@dataclass(frozen=True)
+class CSCVResult:
+    """Combinatorially Symmetric Cross-Validation (Bailey et al. 2014) overfitting audit."""
+
+    pbo: float                  # Probability of Backtest Overfitting in [0, 1]
+    n_blocks: int               # S even blocks used
+    n_combinations: int         # C(S, S/2) train/test splits evaluated
+    n_variants: int             # M columns in return matrix
+    median_oos_rank_pct: float  # Median OOS rank percentile of IS-best variant (0..100, >50 good)
+    prob_oos_loss: float        # Share of splits where IS-best has OOS Sharpe <= 0
+
+
+def cscv_pbo(
+    returns_matrix: pd.DataFrame,
+    *,
+    n_blocks: int | None = None,
+) -> CSCVResult:
+    """Compute Probability of Backtest Overfitting (PBO) via CSCV on a T x M daily return matrix.
+
+    Splits T observations into S even blocks (default: 16 if T>=800, 12 if T>=480, 8 if T>=160, else 4),
+    evaluates all C(S, S/2) train/test splits, selects the highest-Sharpe variant on train, and computes
+    the fraction of splits where it lands in the worse half (rank <= median) on test.
+    """
+    mat = returns_matrix.dropna(how="all").fillna(0.0).to_numpy(dtype=np.float64)
+    t_total, m = mat.shape
+    if m < 2:
+        raise VerifierError(f"CSCV requires at least 2 variants, got {m}")
+
+    if n_blocks is None:
+        if t_total >= 800:
+            s = 16
+        elif t_total >= 480:
+            s = 12
+        elif t_total >= 160:
+            s = 8
+        else:
+            s = 4
+    else:
+        s = int(n_blocks)
+        if s < 4 or s % 2 != 0:
+            raise VerifierError(f"n_blocks must be an even integer >= 4, got {s}")
+
+    block_len = t_total // s
+    if block_len < 5:
+        raise VerifierError(f"too few observations ({t_total}) for {s} CSCV blocks")
+
+    # Use most recent s * block_len rows so all S blocks have identical length
+    mat = mat[t_total - s * block_len :]
+    blocks = mat.reshape(s, block_len, m)
+    sum_b = blocks.sum(axis=1)              # (S, M)
+    sumsq_b = (blocks * blocks).sum(axis=1) # (S, M)
+    tot_sum = sum_b.sum(axis=0)             # (M,)
+    tot_sumsq = sumsq_b.sum(axis=0)         # (M,)
+
+    half = s // 2
+    n_half = half * block_len
+    combos = list(itertools.combinations(range(s), half))
+    n_combos = len(combos)
+
+    oos_rank_pcts = np.empty(n_combos, dtype=np.float64)
+    oos_sharpes = np.empty(n_combos, dtype=np.float64)
+
+    chunk = 2048
+    for start in range(0, n_combos, chunk):
+        sub = combos[start : start + chunk]
+        c_len = len(sub)
+        mask = np.zeros((c_len, s), dtype=np.float64)
+        for row_i, idxs in enumerate(sub):
+            mask[row_i, list(idxs)] = 1.0
+
+        tr_sum = mask @ sum_b
+        tr_sumsq = mask @ sumsq_b
+        te_sum = tot_sum[None, :] - tr_sum
+        te_sumsq = tot_sumsq[None, :] - tr_sumsq
+
+        tr_mean = tr_sum / n_half
+        tr_var = np.maximum(0.0, (tr_sumsq - n_half * tr_mean * tr_mean) / max(n_half - 1, 1))
+        tr_sd = np.sqrt(tr_var)
+        tr_sr = np.full_like(tr_mean, -1e9)
+        np.divide(tr_mean, tr_sd, out=tr_sr, where=tr_sd > 1e-12)
+
+        te_mean = te_sum / n_half
+        te_var = np.maximum(0.0, (te_sumsq - n_half * te_mean * te_mean) / max(n_half - 1, 1))
+        te_sd = np.sqrt(te_var)
+        te_sr = np.zeros_like(te_mean)
+        np.divide(te_mean, te_sd, out=te_sr, where=te_sd > 1e-12)
+
+        best_idx = np.argmax(tr_sr, axis=1)
+        row_arange = np.arange(c_len)
+        best_te_sr = te_sr[row_arange, best_idx]
+
+        # Average rank strictly in (0, 1): 1 = worst, M = best
+        less = np.sum(te_sr < best_te_sr[:, None] - 1e-12, axis=1)
+        equal = np.sum(np.abs(te_sr - best_te_sr[:, None]) <= 1e-12, axis=1)
+        avg_rank = less + 0.5 * (equal + 1.0)  # in [1, M]
+        w_bar = avg_rank / (m + 1.0)           # in (0, 1), 0.5 = exact median
+
+        oos_rank_pcts[start : start + c_len] = w_bar
+        oos_sharpes[start : start + c_len] = best_te_sr
+
+    pbo = float(np.mean(oos_rank_pcts <= 0.5))
+    prob_loss = float(np.mean(oos_sharpes <= 0.0))
+    return CSCVResult(
+        pbo=round(pbo, 4),
+        n_blocks=s,
+        n_combinations=n_combos,
+        n_variants=m,
+        median_oos_rank_pct=round(float(np.median(oos_rank_pcts) * 100.0), 1),
+        prob_oos_loss=round(prob_loss, 4),
+    )
+
+
+@dataclass(frozen=True)
+class SPAResult:
+    """Hansen (2005) SPA & White (2000) Reality Check via stationary block bootstrap."""
+
+    spa_p_value: float        # Hansen SPA consistent p-value (lower = stronger edge)
+    spa_beats_luck_pct: float # (1 - spa_p_value) * 100; require > 95%
+    rc_p_value: float         # White's Reality Check p-value (more conservative)
+    rc_beats_luck_pct: float  # (1 - rc_p_value) * 100
+    best_variant: str         # Column name of best studentized variant
+    observed_t_stat: float    # Max studentized mean statistic across variants
+    n_bootstrap: int
+    n_variants: int
+
+
+def _newey_west_std(mat: np.ndarray, max_lag: int) -> np.ndarray:
+    """Long-run Newey-West (Bartlett kernel) standard deviation for each column of T x M matrix."""
+    t, m = mat.shape
+    centered = mat - mat.mean(axis=0, keepdims=True)
+    gamma0 = np.sum(centered * centered, axis=0) / max(t - 1, 1)
+    lrv = gamma0.copy()
+    for lag in range(1, min(max_lag, t - 1) + 1):
+        w = 1.0 - lag / (max_lag + 1.0)
+        cov = np.sum(centered[lag:] * centered[:-lag], axis=0) / max(t - 1, 1)
+        lrv += 2.0 * w * cov
+    # Floor at 0.5 * sample variance so pathological negative HAC estimates stay stable
+    lrv = np.maximum(lrv, 0.5 * gamma0)
+    return np.sqrt(np.maximum(lrv, 0.0))
+
+
+def _stationary_bootstrap_indices(
+    t: int,
+    n_bootstrap: int,
+    avg_block_len: float,
+    rng: np.random.Generator,
+) -> np.ndarray:
+    """Politis & Romano (1994) stationary block bootstrap index matrix of shape (n_bootstrap, t)."""
+    p_new = min(1.0, max(1e-6, 1.0 / max(avg_block_len, 1.0)))
+    starts = rng.integers(0, t, size=(n_bootstrap, t))
+    new_block = rng.random(size=(n_bootstrap, t)) < p_new
+    new_block[:, 0] = True
+    idx = np.empty((n_bootstrap, t), dtype=np.int64)
+    idx[:, 0] = starts[:, 0]
+    for col in range(1, t):
+        cont = (idx[:, col - 1] + 1) % t
+        idx[:, col] = np.where(new_block[:, col], starts[:, col], cont)
+    return idx
+
+
+def hansen_spa_test(
+    returns_matrix: pd.DataFrame,
+    *,
+    n_bootstrap: int = 1000,
+    avg_block_len: float = 5.0,
+    seed: int = 42,
+) -> SPAResult:
+    """Run Hansen's SPA and White's Reality Check on a T x M daily returns DataFrame.
+
+    Preserves serial dependence via stationary block bootstrap and cross-variant correlation
+    by resampling identical date indices across all M columns simultaneously.
+    """
+    clean = returns_matrix.dropna(how="all").fillna(0.0)
+    mat = clean.to_numpy(dtype=np.float64)
+    t, m = mat.shape
+    if t < 20 or m < 1:
+        raise VerifierError(f"SPA requires T>=20 and M>=1, got shape {(t, m)}")
+
+    means = mat.mean(axis=0)
+    max_lag = max(1, int(round(avg_block_len)))
+    omega = _newey_west_std(mat, max_lag=max_lag)
+    valid = omega > 1e-12
+    t_stats = np.where(valid, math.sqrt(t) * means / np.where(valid, omega, 1.0), -1e9)
+    best_i = int(np.argmax(t_stats))
+    obs_t = float(max(0.0, t_stats[best_i]))
+
+    # Re-centering: White RC subtracts full mean; Hansen SPA keeps clearly negative strategies below 0
+    thresh = -math.sqrt(2.0 * math.log(max(math.log(max(t, 3)), 1.0001)))
+    mu_spa = np.where(t_stats >= thresh, means, 0.0)
+    mat_rc = mat - means[None, :]
+    mat_spa = mat - mu_spa[None, :]
+
+    rng = np.random.default_rng(seed)
+    idx = _stationary_bootstrap_indices(t, n_bootstrap, avg_block_len, rng)
+
+    spa_exceed = 0
+    rc_exceed = 0
+    inv_omega = np.where(valid, math.sqrt(t) / np.where(valid, omega, 1.0), 0.0)
+    # Process in batches to keep memory small
+    batch = 100
+    for start in range(0, n_bootstrap, batch):
+        sub_idx = idx[start : start + batch]  # (B, T)
+        b_rc_means = mat_rc[sub_idx].mean(axis=1)   # (B, M)
+        b_spa_means = mat_spa[sub_idx].mean(axis=1) # (B, M)
+        t_rc = np.maximum(0.0, np.max(b_rc_means * inv_omega[None, :], axis=1))
+        t_spa = np.maximum(0.0, np.max(b_spa_means * inv_omega[None, :], axis=1))
+        rc_exceed += int(np.sum(t_rc >= obs_t))
+        spa_exceed += int(np.sum(t_spa >= obs_t))
+
+    p_spa = (spa_exceed + 1) / (n_bootstrap + 1)
+    p_rc = (rc_exceed + 1) / (n_bootstrap + 1)
+    return SPAResult(
+        spa_p_value=round(float(p_spa), 4),
+        spa_beats_luck_pct=round(float((1.0 - p_spa) * 100.0), 1),
+        rc_p_value=round(float(p_rc), 4),
+        rc_beats_luck_pct=round(float((1.0 - p_rc) * 100.0), 1),
+        best_variant=str(clean.columns[best_i]),
+        observed_t_stat=round(obs_t, 3),
+        n_bootstrap=n_bootstrap,
+        n_variants=m,
+    )
 
 
 def fold_sharpes(daily_returns: pd.Series, k: int = 5) -> list[float]:
@@ -256,6 +532,100 @@ def _fast_sharpe(
     return float(math.sqrt(252.0) * daily.mean() / sd) if sd > 0 else 0.0
 
 
+def permute_pair_bars(
+    long_bars: pd.DataFrame,
+    short_bars: pd.DataFrame,
+    rng: np.random.Generator,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Permute aligned long/inverse pair bars using identical indices to preserve inverse correlation."""
+    n = len(long_bars)
+    if n < 3:
+        return long_bars.copy(), short_bars.copy()
+
+    bar_perm = rng.permutation(n)
+    dates = long_bars.index.normalize()
+    is_overnight = np.asarray(dates[1:] != dates[:-1], dtype=bool)
+    gap_perm = np.arange(n - 1)
+    for mask in (is_overnight, ~is_overnight):
+        idx = np.flatnonzero(mask)
+        if len(idx) > 1:
+            gap_perm[idx] = rng.permutation(idx)
+
+    def _rebuild(bars: pd.DataFrame) -> pd.DataFrame:
+        log_o = np.log(bars["Open"].to_numpy(dtype=float))
+        log_h = np.log(bars["High"].to_numpy(dtype=float))
+        log_l = np.log(bars["Low"].to_numpy(dtype=float))
+        log_c = np.log(bars["Close"].to_numpy(dtype=float))
+        vol = bars["Volume"].to_numpy()
+
+        r_h_p = (log_h - log_o)[bar_perm]
+        r_l_p = (log_l - log_o)[bar_perm]
+        r_c_p = (log_c - log_o)[bar_perm]
+        r_gap_p = (log_o[1:] - log_c[:-1])[gap_perm]
+        vol_p = vol[bar_perm]
+
+        new_log_o = np.empty(n, dtype=float)
+        new_log_o[0] = log_o[0]
+        new_log_o[1:] = log_o[0] + np.cumsum(r_c_p[:-1] + r_gap_p)
+
+        out = pd.DataFrame(
+            {
+                "Open": np.exp(new_log_o),
+                "High": np.exp(new_log_o + r_h_p),
+                "Low": np.exp(new_log_o + r_l_p),
+                "Close": np.exp(new_log_o + r_c_p),
+                "Volume": vol_p,
+            },
+            index=bars.index,
+        )
+        out.attrs.update(bars.attrs)
+        return out
+
+    return _rebuild(long_bars), _rebuild(short_bars)
+
+
+def _fast_pair_sharpe(
+    long_bars: pd.DataFrame,
+    short_bars: pd.DataFrame,
+    target: pd.Series,
+    cost_bps: float,
+) -> float:
+    """Vectorized next-bar-open annualized daily Sharpe for a signed long/inverse pair."""
+    n = len(long_bars)
+    if n < 3:
+        return 0.0
+    t_arr = target.reindex(long_bars.index).fillna(0.0).to_numpy(dtype=float)
+    held = np.empty(n, dtype=float)
+    held[0] = 0.0
+    held[1:] = t_arr[:-1]
+    long_w = np.clip(held, 0.0, None)
+    short_w = np.clip(-held, 0.0, None)
+
+    def _o2o(bars: pd.DataFrame) -> np.ndarray:
+        opens = bars["Open"].to_numpy(dtype=float)
+        closes = bars["Close"].to_numpy(dtype=float)
+        ret = np.empty(n, dtype=float)
+        ret[:-1] = opens[1:] / opens[:-1] - 1.0
+        ret[-1] = closes[-1] / opens[-1] - 1.0
+        return ret
+
+    gross = long_w * _o2o(long_bars) + short_w * _o2o(short_bars)
+    turnover = np.abs(np.diff(long_w, prepend=0.0)) + np.abs(np.diff(short_w, prepend=0.0))
+    net = gross - turnover * (cost_bps / 10_000.0)
+    equity = np.cumprod(1.0 + np.clip(net, -0.999, None))
+
+    dates = long_bars.index.normalize()
+    if len(dates.unique()) == n:
+        eq_daily = pd.Series(equity, index=dates)
+    else:
+        eq_daily = pd.Series(equity, index=long_bars.index).groupby(dates).last()
+    daily = eq_daily.pct_change().dropna()
+    if len(daily) < 2:
+        return 0.0
+    sd = float(daily.std(ddof=1))
+    return float(math.sqrt(252.0) * daily.mean() / sd) if sd > 0 else 0.0
+
+
 def mcpt_test(
     spec: StrategySpec,
     bars: pd.DataFrame,
@@ -264,19 +634,35 @@ def mcpt_test(
     n_permutations: int = 200,
     seed: int = 42,
     real_target: pd.Series | None = None,
+    short_bars: pd.DataFrame | None = None,
 ) -> PermutationResult:
     """Run Monte Carlo Permutation Test on `bars` to separate timing alpha from market drift/noise."""
     if n_permutations <= 0:
         raise ValueError(f"n_permutations must be > 0, got {n_permutations}")
-    target = target_positions(spec, bars) if real_target is None else real_target
-    real_sr = _fast_sharpe(bars, target, cost_bps, signed=spec.signed)
+    use_pair = spec.signed and short_bars is not None
+    if use_pair:
+        assert short_bars is not None
+        common = bars.index.intersection(short_bars.index)
+        bars = bars.loc[common]
+        short_bars = short_bars.loc[common]
+        target = target_positions(spec, bars) if real_target is None else real_target.reindex(common).fillna(0.0)
+        real_sr = _fast_pair_sharpe(bars, short_bars, target, cost_bps)
+    else:
+        target = target_positions(spec, bars) if real_target is None else real_target
+        real_sr = _fast_sharpe(bars, target, cost_bps, signed=spec.signed)
 
     rng = np.random.default_rng(seed)
     perm_srs = np.empty(n_permutations, dtype=float)
     for i in range(n_permutations):
-        pbars = permute_bars(bars, rng)
-        ptarget = target_positions(spec, pbars)
-        perm_srs[i] = _fast_sharpe(pbars, ptarget, cost_bps, signed=spec.signed)
+        if use_pair:
+            assert short_bars is not None
+            plong, pshort = permute_pair_bars(bars, short_bars, rng)
+            ptarget = target_positions(spec, plong)
+            perm_srs[i] = _fast_pair_sharpe(plong, pshort, ptarget, cost_bps)
+        else:
+            pbars = permute_bars(bars, rng)
+            ptarget = target_positions(spec, pbars)
+            perm_srs[i] = _fast_sharpe(pbars, ptarget, cost_bps, signed=spec.signed)
 
     exceedances = int(np.sum(perm_srs >= real_sr))
     p_value = (exceedances + 1) / (n_permutations + 1)
@@ -315,6 +701,41 @@ class TrialLedger:
         with self.path.open("a") as fh:
             fh.write(json.dumps(entry, default=str) + "\n")
 
+    def record_trial(
+        self,
+        *,
+        kind: str,
+        strategy: str,
+        symbol: str,
+        cost_bps: float,
+        dev_result: BacktestResult,
+        holdout_result: BacktestResult | None = None,
+        spec_hash: str = "",
+        idea_id: str = "",
+        short_symbol: str = "",
+        extra: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Append a standardized trial record for backtest, compare, pair, or verify runs."""
+        sr = daily_sharpe(dev_result.daily_returns)
+        rec: dict[str, Any] = {
+            "kind": kind,
+            "strategy": strategy,
+            "symbol": symbol.upper(),
+            "spec_hash": spec_hash,
+            "cost_bps": cost_bps,
+            "dev": _result_summary(dev_result),
+            "dev_sr_daily": round(sr, 6) if sr is not None else None,
+            "holdout": _result_summary(holdout_result) if holdout_result is not None else None,
+        }
+        if short_symbol:
+            rec["short_symbol"] = short_symbol.upper()
+        if idea_id:
+            rec["idea_id"] = idea_id
+        if extra:
+            rec.update(extra)
+        self.append(rec)
+        return rec
+
     def trial_count(
         self,
         rules: dict[str, Any],
@@ -322,10 +743,15 @@ class TrialLedger:
     ) -> dict[str, int]:
         recs = self.records()
         n_ledger = sum(1 for r in recs if "dev" in r)
+        ledger_idea_ids = {str(r["idea_id"]) for r in recs if r.get("idea_id")}
         n_ideas = 0
         if ideas_path.exists():
             try:
-                n_ideas = sum(1 for idea in load_ideas(ideas_path) if idea.status in TESTED_IDEA_STATUSES)
+                n_ideas = sum(
+                    1
+                    for idea in load_ideas(ideas_path)
+                    if idea.status in TESTED_IDEA_STATUSES and idea.id not in ledger_idea_ids
+                )
             except Exception:
                 n_ideas = 0
         ext = int(rules.get("external_trials", 0))
@@ -341,11 +767,11 @@ class TrialLedger:
         now: dt.datetime | None = None,
         days: int = 30,
     ) -> tuple[int, int]:
-        """Return (touches in rolling `days`, touches ever)."""
+        """Return (touches in rolling `days`, touches ever). Only locked `verify` touches count."""
         now = now or dt.datetime.now(dt.timezone.utc)
         stamps: list[dt.datetime] = []
         for rec in self.records():
-            if "holdout" not in rec or rec["holdout"] is None:
+            if rec.get("holdout") is None or rec.get("kind", "verify") != "verify":
                 continue
             try:
                 ts = dt.datetime.fromisoformat(rec["ts"])
@@ -422,13 +848,33 @@ def verify_strategy(
     check_holdout: bool = False,
     record: bool = True,
     rules_path: Path = VERIFIER_RULES_PATH,
+    short_bars: pd.DataFrame | None = None,
+    short_symbol: str = "",
+    idea_id: str = "",
 ) -> VerificationReport:
     """Run two-stage verification: dev first (always), locked holdout only if dev passes + requested."""
+    use_pair = spec.signed
+    if use_pair:
+        if short_bars is None:
+            raise VerifierError(f"{spec.name} is a signed pair strategy; pass --short-symbol <inverse_etf>")
+        common = bars.index.intersection(short_bars.index)
+        if len(common) < 2:
+            raise VerifierError(f"{spec.name}: long and inverse bars do not overlap")
+        bars = bars.loc[common]
+        short_bars = short_bars.loc[common]
+
     dev_bars, hold_bars = split_locked(bars, rules["holdout_start"])
+    dev_short = short_bars.loc[dev_bars.index] if (use_pair and short_bars is not None) else None
+    hold_short = short_bars.loc[hold_bars.index] if (use_pair and short_bars is not None) else None
+
     full_target = target_positions(spec, bars)
     dev_target = full_target.loc[dev_bars.index]
     hold_target = full_target.loc[hold_bars.index]
-    dev_res = run_backtest(spec, dev_bars, cash=cash, cost_bps=cost_bps, target=dev_target)
+    if use_pair:
+        assert dev_short is not None
+        dev_res = run_pair_backtest(spec, dev_bars, dev_short, cash=cash, cost_bps=cost_bps, target=dev_target)
+    else:
+        dev_res = run_backtest(spec, dev_bars, cash=cash, cost_bps=cost_bps, target=dev_target)
 
     counts = ledger.trial_count(rules, ideas_path=ideas_path)
     n_trials = counts["total"] + 1  # include this trial
@@ -460,7 +906,13 @@ def verify_strategy(
     mcpt_res: PermutationResult | None = None
     if not dev_fails:
         stress_mult = float(dev_rules["cost_stress_mult"])
-        cost_stress = run_backtest(spec, dev_bars, cash=cash, cost_bps=cost_bps * stress_mult, target=dev_target)
+        if use_pair:
+            assert dev_short is not None
+            cost_stress = run_pair_backtest(
+                spec, dev_bars, dev_short, cash=cash, cost_bps=cost_bps * stress_mult, target=dev_target
+            )
+        else:
+            cost_stress = run_backtest(spec, dev_bars, cash=cash, cost_bps=cost_bps * stress_mult, target=dev_target)
         if cost_stress.return_pct <= 0 or cost_stress.sharpe <= 0:
             dev_fails.append(
                 f"fails {stress_mult:g}x cost stress ({cost_bps * stress_mult:g} bps): "
@@ -469,7 +921,11 @@ def verify_strategy(
         if neighbour_specs:
             nb_tested = len(neighbour_specs)
             for nspec in neighbour_specs:
-                nres = run_backtest(nspec, dev_bars, cash=cash, cost_bps=cost_bps)
+                if use_pair and nspec.signed:
+                    assert dev_short is not None
+                    nres = run_pair_backtest(nspec, dev_bars, dev_short, cash=cash, cost_bps=cost_bps)
+                else:
+                    nres = run_backtest(nspec, dev_bars, cash=cash, cost_bps=cost_bps)
                 if nres.sharpe > 0 and nres.return_pct > 0:
                     nb_positive += 1
             share = nb_positive / nb_tested
@@ -480,7 +936,12 @@ def verify_strategy(
         n_perms = int(dev_rules["mcpt_permutations"])
         if n_perms > 0:
             mcpt_res = mcpt_test(
-                spec, dev_bars, cost_bps=cost_bps, n_permutations=n_perms, real_target=dev_target
+                spec,
+                dev_bars,
+                cost_bps=cost_bps,
+                n_permutations=n_perms,
+                real_target=dev_target,
+                short_bars=dev_short,
             )
             max_p = float(dev_rules["mcpt_max_pvalue"])
             if mcpt_res.p_value > max_p:
@@ -508,7 +969,13 @@ def verify_strategy(
                 f"holdout budget exhausted ({touches_30d}/{rules['holdout_touches_per_30d']} touches in last 30d)"
             )
         else:
-            hold_res = run_backtest(spec, hold_bars, cash=cash, cost_bps=cost_bps, target=hold_target)
+            if use_pair:
+                assert hold_short is not None
+                hold_res = run_pair_backtest(
+                    spec, hold_bars, hold_short, cash=cash, cost_bps=cost_bps, target=hold_target
+                )
+            else:
+                hold_res = run_backtest(spec, hold_bars, cash=cash, cost_bps=cost_bps, target=hold_target)
             touches_30d += 1
             touches_ever += 1
             dsr_hold = deflated_sharpe(hold_res.daily_returns, n_trials=max(1, touches_ever), sr_trials_var=None)
@@ -535,8 +1002,12 @@ def verify_strategy(
 
     fp = rules_fingerprint(rules_path)
     rec: dict[str, Any] = {
+        "kind": "verify",
         "strategy": spec.name,
         "symbol": symbol.upper(),
+        "short_symbol": short_symbol.upper() if short_symbol else None,
+        "spec_hash": strategy_fingerprint(spec),
+        "idea_id": idea_id or None,
         "cost_bps": cost_bps,
         "holdout_start": str(rules["holdout_start"]),
         "rules_fingerprint": fp,
@@ -602,10 +1073,14 @@ def coach_view(record: dict[str, Any]) -> dict[str, Any]:
 
 def render_verification(rep: VerificationReport) -> str:
     d = rep.dev
+    t_dev = max(len(d.daily_returns.dropna()), 2)
+    luck_sr = expected_max_sharpe(rep.n_trials, 1.0 / t_dev, annualize=True)
+    short_sym = rep.record.get("short_symbol")
+    sym_label = f"{rep.symbol}/{short_sym}" if short_sym else rep.symbol
     lines = [
-        f"Verify {rep.strategy} on {rep.symbol} | holdout_start={rep.holdout_start} | rules={rep.rules_fingerprint}",
+        f"Verify {rep.strategy} on {sym_label} | holdout_start={rep.holdout_start} | rules={rep.rules_fingerprint}",
         f"Dev ({d.start:%Y-%m-%d} -> {d.end:%Y-%m-%d}): "
-        f"ret {d.return_pct:+.2f}% (b&h {d.buy_hold_pct:+.2f}%) | Sharpe {d.sharpe:.2f} | "
+        f"ret {d.return_pct:+.2f}% (b&h {d.buy_hold_pct:+.2f}%) | Sharpe {d.sharpe:.2f} (luck SR0 {luck_sr:.2f}) | "
         f"DSR {rep.dsr_dev:.3f} (n={rep.n_trials} trials) | trades {d.trades} | PF {d.profit_factor:.2f} | maxDD {d.max_drawdown_pct:.2f}%",
         f"  Folds Sharpe: {list(rep.folds_sharpe)} ({sum(s > 0 for s in rep.folds_sharpe)}/{len(rep.folds_sharpe)} positive)",
     ]

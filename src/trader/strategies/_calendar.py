@@ -6,6 +6,7 @@ closures (national days of mourning, storms) are not modelled.
 
 from __future__ import annotations
 
+import datetime as dt
 from functools import lru_cache
 
 import pandas as pd
@@ -56,3 +57,32 @@ def next_trading_day(day: pd.Timestamp) -> pd.Timestamp:
     while not is_trading_day(candidate):
         candidate += pd.Timedelta(days=1)
     return candidate
+
+
+def is_half_day(day: pd.Timestamp) -> bool:
+    """True on standard NYSE 13:00 ET early-close days (July 3, Black Friday, Christmas Eve)."""
+    d = pd.Timestamp(day).tz_localize(None).normalize() if pd.Timestamp(day).tzinfo else pd.Timestamp(day).normalize()
+    if not is_trading_day(d):
+        return False
+    # July 3 (skipped automatically if observed July 4 holiday since is_trading_day is False)
+    if d.month == 7 and d.day == 3:
+        return True
+    # Black Friday: Friday after 4th Thursday in November (Nov 23..29)
+    if d.month == 11 and d.weekday() == 4 and 23 <= d.day <= 29:
+        return True
+    # Christmas Eve
+    if d.month == 12 and d.day == 24:
+        return True
+    return False
+
+
+def rth_close_time(day: pd.Timestamp) -> dt.time:
+    """Regular-session close time in ET (13:00 on NYSE half days, else 16:00)."""
+    return dt.time(13, 0) if is_half_day(day) else dt.time(16, 0)
+
+
+def intraday_flat_time(day: pd.Timestamp, minutes_before_close: int = 10) -> dt.time:
+    """Clock time `minutes_before_close` prior to that day's RTH close."""
+    close_t = rth_close_time(day)
+    total_min = close_t.hour * 60 + close_t.minute - minutes_before_close
+    return dt.time(total_min // 60, total_min % 60)

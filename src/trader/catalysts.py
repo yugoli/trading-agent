@@ -44,6 +44,7 @@ ARCHETYPES = frozenset({
 })
 
 DIRECTIONS = frozenset({"long", "short_via_inverse"})
+OPEN_CATALYST_STATUSES = frozenset({"detected", "proposed", "approved", "active"})
 
 CATALYST_TRANSITIONS: dict[str, tuple[str, ...]] = {
     "detected": ("proposed", "rejected", "expired"),
@@ -450,10 +451,31 @@ def save_catalysts(path: Path, catalysts: tuple[Catalyst, ...]) -> None:
     path.write_text(json.dumps([asdict(c) for c in catalysts], indent=2) + "\n")
 
 
-def add_catalyst(catalysts: tuple[Catalyst, ...], item: Catalyst) -> tuple[Catalyst, ...]:
+def add_catalyst(
+    catalysts: tuple[Catalyst, ...],
+    item: Catalyst,
+    *,
+    allow_duplicate_symbol: bool = False,
+) -> tuple[Catalyst, ...]:
     clean = _validate_catalyst(item)
     if any(existing.id == clean.id for existing in catalysts):
         raise CatalystError(f"catalyst {clean.id!r} already exists")
+    if not allow_duplicate_symbol and clean.status in OPEN_CATALYST_STATUSES:
+        dup = next(
+            (
+                existing
+                for existing in catalysts
+                if existing.status in OPEN_CATALYST_STATUSES
+                and existing.symbol == clean.symbol
+                and existing.direction == clean.direction
+            ),
+            None,
+        )
+        if dup is not None:
+            raise CatalystError(
+                f"open catalyst {dup.id!r} [{dup.status}] already exists for {clean.symbol} ({clean.direction}); "
+                "expire/reject it or pass --allow-duplicate"
+            )
     return (*catalysts, clean)
 
 

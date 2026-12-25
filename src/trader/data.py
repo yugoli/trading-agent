@@ -9,6 +9,7 @@ import pandas as pd
 
 from trader.bars import COLUMNS, MARKET_TZ, TIMEFRAMES, BarsError, validate_bars
 from trader.sessions import in_session, validate_session
+from trader.strategies._calendar import rth_close_time
 
 SESSION_START = dt.time(9, 30)
 SESSION_END = dt.time(16, 0)
@@ -27,7 +28,10 @@ def _filter_session(bars: pd.DataFrame, timeframe: str = "5m", session: str = "r
         return local
     if session == "rth":
         times = local.index.time
-        return local[(times >= SESSION_START) & (times < SESSION_END)]
+        dates = local.index.date
+        close_by_date = {d: rth_close_time(pd.Timestamp(d)) for d in set(dates)}
+        mask = [SESSION_START <= t < close_by_date[d] for t, d in zip(times, dates)]
+        return local[mask]
     mask = [in_session(ts, session) for ts in local.index]
     return local[mask]
 
