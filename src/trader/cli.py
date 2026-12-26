@@ -61,6 +61,7 @@ from trader.ideas import (
 from trader.cef import CefError
 from trader.market_feeds import FeedError
 from trader.options_condor import CondorError
+from trader.options_wheel import WheelError
 from trader.rails import AccountGuardError, RailsTampered
 from trader.strategy import REGISTRY, StrategyError
 from trader.verifier import VerifierError
@@ -857,6 +858,141 @@ def _condor(args: argparse.Namespace) -> int:
     return 0
 
 
+def _wheel(args: argparse.Namespace) -> int:
+    import datetime as dt
+
+    from trader.options_wheel import (
+        WHEEL_LEDGER_PATH,
+        WheelLedger,
+        backtest_wheel,
+        fetch_live_wheel_quote,
+        render_live_wheel_quote,
+        render_wheel_backtest,
+        render_wheel_backtest_table,
+        render_wheel_ledger,
+        render_wheel_scan,
+        scan_wheel_candidates,
+    )
+    from trader.report import resolve_symbols
+
+    if args.action == "ledger":
+        print(render_wheel_ledger(WheelLedger(WHEEL_LEDGER_PATH).records()))
+        return 0
+
+    if args.action == "scan":
+        syms = resolve_symbols(args.symbols)
+        vix_3m_ratio = None
+        try:
+            from trader.market_feeds import fetch_vix_term_structure
+
+            vix_3m_ratio = fetch_vix_term_structure().ratio_vix_3m
+        except Exception:
+            pass
+        rows, warns = scan_wheel_candidates(
+            syms,
+            min_price=args.min_price,
+            max_price=args.max_price,
+            min_dte=args.min_dte,
+            max_dte=args.max_dte,
+            target_put_delta=args.delta,
+            min_oi=args.min_oi,
+            max_spread_pct=args.max_spread_pct,
+            vix_3m_ratio=vix_3m_ratio,
+        )
+        print(render_wheel_scan(rows, warns))
+        return 0
+
+    if args.action == "backtest":
+        import yfinance as yf
+
+        from trader.events import load_calendar
+
+        syms = resolve_symbols(args.symbols)
+        start = (dt.date.today() - dt.timedelta(days=args.days)).isoformat()
+        vix_ser = None
+        try:
+            vraw = yf.download("^VIX", start=start, auto_adjust=True, progress=False)["Close"]
+            vix_ser = vraw.iloc[:, 0] if hasattr(vraw, "iloc") and getattr(vraw, "ndim", 1) == 2 else vraw
+        except Exception:
+            pass
+        vix_3m_ratio = None
+        if args.use_term_filter:
+            try:
+                from trader.market_feeds import fetch_vix_term_history
+
+                vdf = fetch_vix_term_history(("VIX", "VIX3M"))
+                vix_3m_ratio = (vdf["VIX"] / vdf["VIX3M"]).dropna()
+            except Exception:
+                pass
+        cal = load_calendar()
+        earn_kinds = frozenset({"earnings_bmo", "earnings_amc"})
+        results = []
+        for sym in syms:
+            try:
+                raw = yf.download(sym, start=start, auto_adjust=True, progress=False)["Close"]
+                closes = raw.iloc[:, 0] if hasattr(raw, "iloc") and getattr(raw, "ndim", 1) == 2 else raw
+                ed = cal.days(earn_kinds, sym)
+                results.append(
+                    backtest_wheel(
+                        closes,
+                        symbol=sym,
+                        vix=vix_ser,
+                        vix_3m_ratio=vix_3m_ratio,
+                        earnings_dates=ed,
+                        target_put_delta=args.delta,
+                        target_call_delta=args.delta,
+                        target_dte=args.dte,
+                        take_profit_frac=args.tp,
+                        iv_premium=args.iv_premium,
+                        max_vix_3m_ratio=args.max_vix_3m,
+                    )
+                )
+            except Exception as err:
+                print(f"warn: {sym} skipped: {err}", file=sys.stderr)
+        if len(results) == 1:
+            print(render_wheel_backtest(results[0]))
+        else:
+            print(render_wheel_backtest_table(results))
+        return 0
+
+    # plan: read-only Alpaca L3 quote vs BS model
+    if args.log_shadow:
+        import pandas as pd
+
+        from trader.strategies import _calendar
+
+        today = dt.date.today()
+        if not _calendar.is_trading_day(pd.Timestamp(today)):
+            print(f"market closed {today}; skipped wheel shadow run")
+            return 0
+
+    from alpaca.data.historical.option import OptionHistoricalDataClient
+
+    from trader.events import load_calendar
+    from trader.live import _paper_client, _require_keys
+
+    key, secret = _require_keys()
+    trading_client = _paper_client()
+    opt_data_client = OptionHistoricalDataClient(key, secret)
+    exp = dt.date.fromisoformat(args.expiry) if args.expiry else None
+    ed = load_calendar().days(frozenset({"earnings_bmo", "earnings_amc"}), args.symbol.upper())
+    quote = fetch_live_wheel_quote(
+        trading_client,
+        opt_data_client,
+        symbol=args.symbol,
+        target_put_delta=args.delta,
+        min_dte=args.min_dte,
+        max_dte=args.max_dte,
+        expiry=exp,
+        earnings_dates=ed,
+    )
+    print(render_live_wheel_quote(quote))
+    if args.log_shadow:
+        WheelLedger(WHEEL_LEDGER_PATH).append(quote, mode="shadow")
+        print(f"\nlogged shadow entry to {WHEEL_LEDGER_PATH}")
+    return 0
+
+
 def _cef(args: argparse.Namespace) -> int:
     from trader.cef import ALL_CEF_UNIVERSE, CEF_DISCOUNTS_FILE, refresh_cef_discounts, render_cef_scan, scan_cef_discounts
 
@@ -1197,6 +1333,36 @@ def main() -> int:
     cnd_sub.add_parser("ledger", help="show model vs live broker mid vs fill ledger")
     cnd.set_defaults(run=_condor)
 
+    whl = sub.add_parser("wheel", help="small-cap/BDC VRP options wheel (backtest, live Yahoo scan, read-only Alpaca L3 plan)")
+    whl_sub = whl.add_subparsers(dest="action", required=True)
+    whl_bt = whl_sub.add_parser("backtest", help="modeled daily mark-to-market wheel backtest vs Buy & Hold")
+    whl_bt.add_argument("symbols", help="comma-separated symbols or @bdc/@smallcap")
+    whl_bt.add_argument("--days", type=int, default=1825)
+    whl_bt.add_argument("--delta", type=float, default=0.25)
+    whl_bt.add_argument("--dte", type=int, default=35)
+    whl_bt.add_argument("--tp", type=float, default=0.50)
+    whl_bt.add_argument("--iv-premium", type=float, default=0.05)
+    whl_bt.add_argument("--use-term-filter", action="store_true")
+    whl_bt.add_argument("--max-vix-3m", type=float, default=1.0)
+    whl_sc = whl_sub.add_parser("scan", help="scan live Yahoo option chains for VRP/spread/OI/earnings-clean CSPs")
+    whl_sc.add_argument("--symbols", default="@bdc,@smallcap")
+    whl_sc.add_argument("--min-price", type=float, default=10.0)
+    whl_sc.add_argument("--max-price", type=float, default=40.0)
+    whl_sc.add_argument("--min-dte", type=int, default=25)
+    whl_sc.add_argument("--max-dte", type=int, default=45)
+    whl_sc.add_argument("--delta", type=float, default=0.25)
+    whl_sc.add_argument("--min-oi", type=int, default=200)
+    whl_sc.add_argument("--max-spread-pct", type=float, default=8.0)
+    whl_pl = whl_sub.add_parser("plan", help="read-only Alpaca L3 CSP quote vs BS model")
+    whl_pl.add_argument("symbol")
+    whl_pl.add_argument("--delta", type=float, default=0.25)
+    whl_pl.add_argument("--min-dte", type=int, default=25)
+    whl_pl.add_argument("--max-dte", type=int, default=45)
+    whl_pl.add_argument("--expiry", default="")
+    whl_pl.add_argument("--log-shadow", action="store_true")
+    whl_sub.add_parser("ledger", help="show wheel model vs live broker mid ledger")
+    whl.set_defaults(run=_wheel)
+
     zd = sub.add_parser("zero-dte", help="read-only 0DTE credit spread shadow runner (SPXW / SPY)")
     zd_sub = zd.add_subparsers(dest="action", required=True)
     zd_run = zd_sub.add_parser("run", help="run 1-min 0DTE shadow loop (read-only, zero orders)")
@@ -1331,7 +1497,7 @@ def main() -> int:
         return args.run(args)
     except (
         BarsError, StrategyError, DeployError, IdeaError, CatalystError,
-        CefError, CondorError, FeedError, VerifierError, RailsTampered, AccountGuardError, ValueError,
+        CefError, CondorError, WheelError, FeedError, VerifierError, RailsTampered, AccountGuardError, ValueError,
     ) as error:  # PairError is a ValueError
         print(f"error: {error}", file=sys.stderr)
         return 1
