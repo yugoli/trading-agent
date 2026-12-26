@@ -11,7 +11,18 @@ from trader.catalyst_postmortem import CatalystPostmortem, append_postmortem
 from trader.catalysts import Catalyst, save_catalysts
 from trader.context import build_context_brief, render_context_brief
 from trader.deploy import Deployment, save_deployments
-from trader.ideas import Idea, IdeaError, add_idea, find_similar_ideas, promote, save_ideas, set_status
+from trader.ideas import (
+    Idea,
+    IdeaError,
+    add_idea,
+    find_similar_ideas,
+    promote,
+    record_rejected,
+    render_rejected_log,
+    save_ideas,
+    set_status,
+    sync_rejected_log,
+)
 from trader.verifier import TrialLedger
 
 GRADES = {"edge": 4, "evidence": 3, "testability": 4, "asymmetry": 3, "novelty": 4}
@@ -168,3 +179,42 @@ def test_context_brief_empty_and_populated(tmp_path):
     assert "PASS: MCPT p=0.45" in text
     assert "N=102" in text
     assert len(text.splitlines()) <= 80
+
+
+def test_record_rejected_and_sync_rejected_log(tmp_path):
+    adhoc = Idea(
+        id="2026-12-25-adhoc-mom60",
+        created="2026-12-25",
+        title="60-day momentum rule on SPY",
+        source="ad-hoc",
+        edge="Trend crash filter",
+        rules="Long if 60d return > 0",
+        symbols=("SPY", "QQQ"),
+        status="graded",  # forced to rejected by record_rejected
+        note="REJECT: 2008-only edge | fails cross-asset",
+    )
+    ideas = record_rejected((), adhoc)
+    assert len(ideas) == 1
+    assert ideas[0].status == "rejected"
+
+    # Duplicate id rejected
+    with pytest.raises(IdeaError, match="already exists"):
+        record_rejected(ideas, adhoc)
+
+    # Empty note rejected
+    with pytest.raises(IdeaError, match="note"):
+        record_rejected(ideas, Idea(id="2026-12-25-adhoc-x", created="2026-12-25", title="X", source="s", edge="", rules="", symbols=("SPY",), note=" "))
+
+    # Fuzzy dedupe catches re-proposals against ad-hoc rejected ideas
+    matches = find_similar_ideas(ideas, "60-day momentum rule SPY", ("SPY",))
+    assert matches and matches[0][0].id == "2026-12-25-adhoc-mom60"
+
+    # Markdown log renders cleanly with escaped pipes and excludes non-rejected
+    ideas = add_idea(ideas, _make_idea("2026-12-24-pm-z", "Active graded idea", ("DIA",)))
+    out = sync_rejected_log(ideas, tmp_path / "REJECTED.md")
+    md = out.read_text()
+    assert "Total rejected: **1**" in md
+    assert "2026-12-25-adhoc-mom60" in md
+    assert r"2008-only edge \| fails cross-asset" in md
+    assert "Active graded idea" not in md
+    assert md == render_rejected_log(ideas)

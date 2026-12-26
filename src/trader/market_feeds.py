@@ -719,6 +719,8 @@ class Form4Buy:
     price: float
     dollars: float
     filing_url: str
+    filing_date: str = ""
+    is_10b5_1: bool = False
 
 
 @dataclass(frozen=True)
@@ -776,7 +778,7 @@ def parse_edgar_company_index_form4(index_text: str) -> list[str]:
     return items
 
 
-def parse_form4_xml(filing_text: str, filing_url: str = "") -> list[Form4Buy]:
+def parse_form4_xml(filing_text: str, filing_url: str = "", *, filing_date: str = "") -> list[Form4Buy]:
     """Parse an EDGAR Form 4 filing and keep only open-market buys (code P, Acquired)."""
     m = _OWNERSHIP_DOC_RE.search(filing_text)
     if not m:
@@ -791,6 +793,7 @@ def parse_form4_xml(filing_text: str, filing_url: str = "") -> list[Form4Buy]:
     if not ticker or ticker in {"NONE", "N/A", "NA"}:
         return []
     company = _find_text(issuer, ("issuerName",))
+    is_10b5_1 = _find_text(root, ("aff10b5One",)).lower() in ("1", "true")
 
     owners: list[tuple[str, str]] = []
     for ro in root:
@@ -836,6 +839,8 @@ def parse_form4_xml(filing_text: str, filing_url: str = "") -> list[Form4Buy]:
                 price=price,
                 dollars=shares * price,
                 filing_url=filing_url,
+                filing_date=filing_date,
+                is_10b5_1=is_10b5_1,
             )
         )
     return rows

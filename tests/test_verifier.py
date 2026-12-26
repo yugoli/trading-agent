@@ -12,9 +12,10 @@ from tests.conftest import make_bars
 from trader import strategies  # noqa: F401
 from trader.backtest import split_locked, walk_forward_locked
 from trader.strategy import REGISTRY, StrategySpec
-from trader.report import run_comparison_dev_only
+from trader.report import pool_overfit_audit, run_comparison_dev_only
 from trader.verifier import (
     CSCVResult,
+    MonteCarloDDResult,
     SPAResult,
     TrialLedger,
     VerifierError,
@@ -27,6 +28,7 @@ from trader.verifier import (
     hansen_spa_test,
     load_verifier_rules,
     mcpt_test,
+    monte_carlo_trade_dd,
     permute_bars,
     render_verification,
     rules_fingerprint,
@@ -431,3 +433,58 @@ def test_run_comparison_dev_only_excludes_holdout(monkeypatch):
     assert len(rows) == 1
     assert rows[0].dev.end.date() < dates[20].date()
     assert rows[0].folds_total == 2
+
+
+def test_monte_carlo_trade_dd_and_backtest_trade_returns():
+    # Alternating wins/losses: observed DD is small (peak 1.02 -> final trough ~0.99 -> 2.94%),
+    # while reshuffled p95 DD is much larger due to loss clustering.
+    seq = [0.02, -0.02] * 25
+    res1 = monte_carlo_trade_dd(seq, n_sims=500, seed=7)
+    res2 = monte_carlo_trade_dd(seq, n_sims=500, seed=7)
+    assert isinstance(res1, MonteCarloDDResult)
+    assert res1 == res2  # deterministic seed
+    assert res1.n_trades == 50
+    assert res1.real_max_dd_pct == pytest.approx(2.94, abs=0.02)
+    assert res1.p99_dd_pct >= res1.p95_dd_pct >= res1.median_dd_pct > res1.real_max_dd_pct
+    assert res1.dd_ratio_p95 > 1.5
+
+    # Small sample edge case
+    tiny = monte_carlo_trade_dd([0.05])
+    assert tiny.real_max_dd_pct == 0.0 and tiny.dd_ratio_p95 == 0.0
+
+    # run_backtest populates trade_returns
+    from trader.backtest import run_backtest
+
+    bars = make_bars(days=25, drift=0.02, seed=4)
+    bt = run_backtest(REGISTRY["sma_cross"], bars, cost_bps=1.0)
+    assert len(bt.trade_returns) == bt.trades
+
+
+def test_pool_overfit_audit_and_verifier_mc_dd(tmp_path):
+    rng = np.random.default_rng(19)
+    idx = pd.bdate_range("2022-01-03", periods=200)
+    streams = {f"S{i}": pd.Series(rng.normal(0.0, 0.01, size=200), index=idx) for i in range(6)}
+    assert pool_overfit_audit({"S0": streams["S0"]}) is None
+    audit = pool_overfit_audit(streams, n_bootstrap=200, seed=42)
+    assert audit is not None
+    cscv, spa = audit
+    assert isinstance(cscv, CSCVResult) and isinstance(spa, SPAResult)
+    assert cscv.n_variants == 6
+
+    # Verify attaches mc_dd automatically when >= 5 trades
+    bars = make_bars(days=30, drift=0.02, seed=2)
+    cutoff = str(sorted(set(bars.index.normalize()))[22].date())
+    rules_path = tmp_path / "verifier.json"
+    rules_path.write_text(json.dumps(_rules(cutoff)))
+    rules = load_verifier_rules(rules_path)
+    ledger = TrialLedger(tmp_path / "trials.jsonl")
+    ideas_path = tmp_path / "ideas.json"
+    ideas_path.write_text("[]")
+    rep = verify_strategy(
+        REGISTRY["sma_cross"], bars, rules, ledger, symbol="SPY",
+        ideas_path=ideas_path, rules_path=rules_path,
+    )
+    if rep.dev.trades >= 5:
+        assert rep.mc_dd is not None
+        assert "MC Trade-DD" in render_verification(rep)
+        assert "mc_dd" in coach_view(rep.record)

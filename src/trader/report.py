@@ -117,6 +117,41 @@ def run_comparison(
     return sorted(rows, key=lambda row: row.holdout.return_pct, reverse=True)
 
 
+def pool_overfit_audit(
+    daily_returns_by_symbol: dict[str, pd.Series],
+    *,
+    n_bootstrap: int = 1000,
+    seed: int = 42,
+):
+    """Run CSCV PBO and Hansen SPA / White RC on a multi-symbol strategy return map.
+
+    Returns (CSCVResult, SPAResult) or None if fewer than 2 variants or 40 aligned days exist.
+    """
+    from trader.verifier import VerifierError, cscv_pbo, hansen_spa_test
+
+    if len(daily_returns_by_symbol) < 2:
+        return None
+    norm: dict[str, pd.Series] = {}
+    for sym, ser in daily_returns_by_symbol.items():
+        if ser is None or len(ser) == 0:
+            continue
+        tmp = ser.copy()
+        tmp.index = pd.to_datetime(tmp.index.date)
+        tmp = tmp[~tmp.index.duplicated(keep="last")]
+        norm[sym] = tmp
+    if len(norm) < 2:
+        return None
+    mat = pd.DataFrame(norm).sort_index().fillna(0.0)
+    if len(mat) < 40:
+        return None
+    try:
+        cscv = cscv_pbo(mat)
+        spa = hansen_spa_test(mat, n_bootstrap=n_bootstrap, seed=seed)
+    except VerifierError:
+        return None
+    return cscv, spa
+
+
 def print_comparison(rows: list[Comparison], risk_per_trade: float = DEFAULT_RISK_PER_TRADE) -> None:
     print(ROW.format("strategy", "sym", "IS ret%", "HO ret%", "HO b&h%", "trades", "win%", "payoff", "exp%/tr", "PF", "verdict"))
     for row in rows:
@@ -146,7 +181,12 @@ def print_comparison(rows: list[Comparison], risk_per_trade: float = DEFAULT_RIS
             prof = sum(1 for c in items if c.holdout.return_pct > 0)
             mean_ho = sum(c.holdout.return_pct for c in items) / len(items)
             why = "POOLED PAPER" if pooled.label == "paper" else "pass: " + pooled.reasons[0]
-            print(f"  {name:<18} syms={len(items):<3} prof={prof}/{len(items):<3} trades={total_tr:<4} meanHO={mean_ho:+6.2f}%  {why}")
+            audit = pool_overfit_audit({c.symbol: c.in_sample.daily_returns for c in items})
+            audit_str = ""
+            if audit is not None:
+                cscv, spa = audit
+                audit_str = f" | PBO={cscv.pbo * 100:.1f}% SPA={spa.spa_beats_luck_pct:.1f}% (RC {spa.rc_beats_luck_pct:.1f}%)"
+            print(f"  {name:<18} syms={len(items):<3} prof={prof}/{len(items):<3} trades={total_tr:<4} meanHO={mean_ho:+6.2f}%  {why}{audit_str}")
 
     if not candidates:
         print("No single-symbol pair cleared every gate.")
@@ -253,3 +293,19 @@ def print_dev_comparison(rows: list[DevComparison], holdout_start: str) -> None:
             )
         )
     print(f"\n{len(rows)} pair(s) evaluated on dev only. Run `trader verify` on top candidate(s).")
+    by_strategy: dict[str, list[DevComparison]] = defaultdict(list)
+    for row in rows:
+        by_strategy[row.strategy].append(row)
+    multi = {name: items for name, items in by_strategy.items() if len(items) >= 2}
+    if multi:
+        print("\nPool overfit audit (dev only):")
+        for name, items in sorted(multi.items()):
+            audit = pool_overfit_audit({c.symbol: c.dev.daily_returns for c in items})
+            if audit is None:
+                continue
+            cscv, spa = audit
+            flag = "PASS" if cscv.pbo < 0.05 else ("MARGINAL" if cscv.pbo <= 0.15 else "REJECT")
+            print(
+                f"  {name:<18} syms={len(items):<3} PBO={cscv.pbo * 100:.1f}% [{flag}]  "
+                f"SPA={spa.spa_beats_luck_pct:.1f}% (RC {spa.rc_beats_luck_pct:.1f}%, best={spa.best_variant})"
+            )

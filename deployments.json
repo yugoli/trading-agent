@@ -2,56 +2,46 @@
   {
     "strategy": "orb",
     "symbol": "TSLA",
-    "size": 0.47
+    "size": 0.09
   },
   {
     "strategy": "monday_intraday",
     "symbol": "QQQ",
-    "size": 0.5
+    "size": 0.33
   },
   {
     "strategy": "turn_of_month",
     "symbol": "DIA",
-    "size": 0.18
+    "size": 0.28
   },
   {
     "strategy": "turn_of_month",
     "symbol": "XLV",
-    "size": 0.18
+    "size": 0.28
   },
   {
     "strategy": "rsi2_swing",
     "symbol": "XLI",
-    "size": 0.25
+    "size": 0.26
   },
   {
     "strategy": "rsi2_swing",
     "symbol": "SPY",
-    "size": 0.31
+    "size": 0.3
   },
   {
     "strategy": "cef_discount",
     "symbol": "CSQ",
-    "size": 0.15
+    "size": 0.13
   },
   {
     "strategy": "cef_discount",
     "symbol": "ETV",
-    "size": 0.15
+    "size": 0.16
   },
   {
     "strategy": "cef_discount",
     "symbol": "BST",
-    "size": 0.15
-  },
-  {
-    "strategy": "cef_discount",
-    "symbol": "PDI",
-    "size": 0.15
-  },
-  {
-    "strategy": "cef_discount",
-    "symbol": "PTY",
-    "size": 0.15
+    "size": 0.16
   }
 ]

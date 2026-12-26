@@ -153,6 +153,7 @@ class CondorPlan:
     vix_3m_ratio: float | None = None
     term_shape: str = ""
     skew_25d_pts: float | None = None
+    rv_forecast: float | None = None
 
     @property
     def width(self) -> float:
@@ -181,6 +182,8 @@ def plan_condor(
     max_vix_3m_ratio: float = 1.0,
     term_shape: str = "",
     skew_25d_pts: float | None = None,
+    rv_forecast: float | None = None,
+    vol_margin: float = 0.0,
 ) -> CondorPlan:
     if spot <= 0 or vxn <= 0 or dte_days <= 0:
         raise CondorError(f"spot, vxn, dte_days must be positive; got {spot}, {vxn}, {dte_days}")
@@ -210,6 +213,8 @@ def plan_condor(
     max_loss = max(0.0, (w - credit) * CONTRACT_MULT)
     tp_debit = round(credit * (1.0 - take_profit_frac), 2)
 
+    rv_metric = rv_forecast if rv_forecast is not None else rv_20d
+    effective_iv = vxn - vol_margin
     return CondorPlan(
         symbol=symbol.upper(),
         expiry=expiry,
@@ -217,7 +222,7 @@ def plan_condor(
         spot=round(spot, 2),
         vxn=round(vxn, 4),
         rv_20d=round(rv_20d, 4) if rv_20d is not None else None,
-        vol_ok=vol_filter_ok(rv_20d, vxn, vix_3m_ratio=vix_3m_ratio, max_vix_3m_ratio=max_vix_3m_ratio),
+        vol_ok=vol_filter_ok(rv_metric, effective_iv, vix_3m_ratio=vix_3m_ratio, max_vix_3m_ratio=max_vix_3m_ratio),
         lp=lp,
         sp=sp,
         sc=sc,
@@ -232,6 +237,7 @@ def plan_condor(
         vix_3m_ratio=round(vix_3m_ratio, 4) if vix_3m_ratio is not None else None,
         term_shape=term_shape,
         skew_25d_pts=round(skew_25d_pts, 2) if skew_25d_pts is not None else None,
+        rv_forecast=round(rv_forecast, 4) if rv_forecast is not None else None,
     )
 
 
@@ -289,8 +295,13 @@ def backtest_weekly_condor(
     commission_per_leg: float = 0.65,
     vix_3m_ratio: pd.Series | None = None,
     max_vix_3m_ratio: float = 1.0,
+    vol_filter_mode: str = "rv20",
+    vix_term_df: pd.DataFrame | None = None,
+    vol_margin: float = 0.0,
 ) -> CondorBacktestResult:
-    """Modeled Black-Scholes weekly iron condor backtest (Fri close entry, 50% TP, RV<=VXN filter)."""
+    """Modeled Black-Scholes weekly iron condor backtest (Fri close entry, 50% TP, vol filter)."""
+    if vol_filter_mode not in ("rv20", "har", "har_full", "always"):
+        raise CondorError(f"unknown vol_filter_mode {vol_filter_mode!r}; choose rv20, har, har_full, always")
     df = pd.DataFrame({"close": closes, "vxn": vxn / 100.0}).dropna().sort_index()
     if len(df) < 40:
         raise CondorError(f"need at least 40 aligned daily bars, got {len(df)}")
@@ -299,6 +310,15 @@ def backtest_weekly_condor(
     if vix_3m_ratio is not None:
         aligned_ratio = vix_3m_ratio.reindex(df.index).ffill()
         ratio_vals = aligned_ratio.to_numpy(dtype=float)
+
+    rv_fc_vals: np.ndarray | None = None
+    if vol_filter_mode in ("har", "har_full"):
+        from trader.vol_model import HAR_COLS, available_full_cols, build_vol_features, walk_forward_vol_forecast
+
+        feats = build_vol_features(df["close"], iv30=df["vxn"], vix_term=vix_term_df)
+        cols = HAR_COLS if vol_filter_mode == "har" else available_full_cols(feats)
+        fc = walk_forward_vol_forecast(feats, feature_cols=cols)
+        rv_fc_vals = fc.to_numpy(dtype=float)
 
     dates = df.index
     close_vals = df["close"].to_numpy(dtype=float)
@@ -319,12 +339,25 @@ def backtest_weekly_condor(
         spot = float(close_vals[entry_i])
         iv = float(vxn_vals[entry_i])
         rv = realized_vol(close_vals[: entry_i + 1], window=20)
+        rv_fc: float | None = None
         r_val: float | None = None
         if ratio_vals is not None and not math.isnan(ratio_vals[entry_i]):
             r_val = float(ratio_vals[entry_i])
-        if not vol_filter_ok(rv, iv, vix_3m_ratio=r_val, max_vix_3m_ratio=max_vix_3m_ratio):
-            skipped += 1
-            continue
+        if vol_filter_mode == "always":
+            if r_val is not None and r_val > max_vix_3m_ratio:
+                skipped += 1
+                continue
+        else:
+            if rv_fc_vals is not None:
+                cand_fc = float(rv_fc_vals[entry_i])
+                if math.isnan(cand_fc):
+                    skipped += 1
+                    continue
+                rv_fc = cand_fc
+            rv_metric = rv_fc if rv_fc is not None else rv
+            if not vol_filter_ok(rv_metric, iv - vol_margin, vix_3m_ratio=r_val, max_vix_3m_ratio=max_vix_3m_ratio):
+                skipped += 1
+                continue
         # Synthetic $1 strike grid around spot (+/- 25%)
         lo = math.floor(spot * 0.75)
         hi = math.ceil(spot * 1.25)
@@ -335,6 +368,7 @@ def backtest_weekly_condor(
                 width=width, target_put_delta=target_put_delta, target_call_delta=target_call_delta,
                 take_profit_frac=take_profit_frac, put_skew=put_skew, call_skew=call_skew,
                 vix_3m_ratio=r_val, max_vix_3m_ratio=max_vix_3m_ratio,
+                rv_forecast=rv_fc, vol_margin=vol_margin,
             )
         except CondorError:
             skipped += 1

@@ -1527,8 +1527,8 @@
       "@MIDCAP",
       "@EXPANDED"
     ],
-    "status": "proposed",
-    "note": "",
+    "status": "rejected",
+    "note": "REJECT (SEC Form 345 2018q1-2026q1, 44 tickers @midcap/@highbeta/@mega, 841 code-P buys, entry next open after filing_date): cluster_250k_20d_filt Dev N=21 mean -2.45% exc SPY -3.43% (t=-1.64) PF 0.65 portSR -0.09, HO N=3 mean -2.34% exc -3.39% PF 0.55 portSR -0.20, DSR(200)=0.001, rand ctrl +2.29% vs -2.43% (p=0.88); all 7 variants fail (single_250k_20d Dev N=129 exc -0.02%, HO N=17 exc -0.76%).",
     "grades": {
       "edge": 5,
       "evidence": 4,
@@ -3631,8 +3631,8 @@
       "@MIDCAP",
       "@EXPANDED"
     ],
-    "status": "proposed",
-    "note": "",
+    "status": "rejected",
+    "note": "REJECT (Form 4 family \u2014 same parent signal as 2026-12-08-pm-a): SEC Form 345 2018q1-2026q1 on 44 @midcap/@highbeta/@mega tickers showed single >=k opportunistic open-market buys have zero/negative edge (Dev N=129 exc SPY -0.02% PF 1.04, HO N=17 exc -0.76% PF 0.97, DSR(200)=0.007); only 3 of 22 5m-cached tickers had >=k buys (TSLA 47, MSFT 6, AMD 2) and bulk Form 345 lacks intraday acceptanceDateTime for 16:00-09:00 filtering.",
     "grades": {
       "edge": 4,
       "evidence": 3,
@@ -3864,5 +3864,44 @@
       "novelty": 2
     },
     "rationale": "Unlock-day exhaustion with 2R design. Weakest: testability - few >$5B IPO unlocks with intraday history; novelty close to shelved daily lockup rebound."
+  },
+  {
+    "id": "2026-12-25-adhoc-mom60",
+    "created": "2026-12-25",
+    "title": "60-day momentum rule (SPY/cross-asset standalone + book regime filter)",
+    "source": "Instagram @macro_quant_rick",
+    "edge": "Time-series trend crash avoidance: long when close/close[60d]-1 > 0 else SGOV cash",
+    "rules": "Daily close[t]/close[t-60]-1 > 0 -> long next open, else cash (SGOV); also tested as causal prior-close SPY/QQQ 60d>0 gate on orb, catalyst longs, and deployed book.",
+    "symbols": [
+      "SPY",
+      "QQQ",
+      "IWM",
+      "EFA",
+      "GLD",
+      "TLT",
+      "TSLA"
+    ],
+    "status": "rejected",
+    "note": "REJECT (standalone & overlay): SPY 2006-26 TR NextOpen 2bp+SGOV 8.59% CAGR Sh 0.64 DD -19.1% vs BH 10.87% Sh 0.55 DD -55.2%, but 100% 2008-only (ex-GFC 2010-26 8.28% Sh 0.64 vs BH 13.79% Sh 0.76, -550bp/yr drag; 2022 -17.3% vs -18.4%); sharp local spike at 60d not plateau (40d Sh 0.47, 90d Sh 0.48); fails cross-asset (hurts QQQ/IWM/GLD, EW cross-asset Sh 0.49-0.60 < EW BH 0.62); 98% STCG (+158-178bp/yr extra tax drag); as regime filter removes net winners on 11/11 deployed sleeves, pooled ORB (22 syms: rem +0.033% vs kept -0.024%), orb/TSLA HO 2025-26 (rem 55.6% WR +15.5%), and analyst upgrades (5d rem +2.04% vs kept +0.83%).",
+    "grades": {},
+    "rationale": ""
+  },
+  {
+    "id": "2026-12-25-adhoc-nq-vol",
+    "created": "2026-12-25",
+    "title": "NQ intraday volatility unusual-move trend strategy",
+    "source": "reports/nq_vol_algo/report.md",
+    "edge": "Intraday momentum when price move exceeds usual rolling intraday range at 5m clock-end checks",
+    "rules": "Check every 5m 09:45-15:45 on 1m bars; scale into moves beyond usual range with qualified adds and reading/stop/EOD exits.",
+    "symbols": [
+      "QQQ",
+      "SPY",
+      "DIA",
+      "IWM"
+    ],
+    "status": "rejected",
+    "note": "REJECT (Alpaca ETF & futures): Alpaca ETF 2bp/side loses -$9,727 in 2025-26 OOS (PF 0.89, Sh -0.60); futures 0.5bp RT decays OOS to PF 1.16 (realistic stress PF 1.11, t=+0.74, DSR(30)=0.139 << 0.90); 0/9 principled improvements restored OOS edge.",
+    "grades": {},
+    "rationale": ""
   }
 ]

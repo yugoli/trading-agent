@@ -59,7 +59,7 @@ REQUIRED_KEYS = {
 COACH_KEYS = (
     "ts", "strategy", "symbol", "cost_bps", "dev", "dev_sr_daily",
     "folds_sharpe", "dsr_dev", "n_trials", "dev_fails", "dev_passed",
-    "cost_stress_return_pct", "neighbours", "mcpt", "rules_fingerprint",
+    "cost_stress_return_pct", "neighbours", "mcpt", "mc_dd", "pool_cscv", "pool_spa", "rules_fingerprint",
 )
 
 TESTED_IDEA_STATUSES = frozenset({"backtested", "approved", "paper", "rejected", "retired"})
@@ -189,6 +189,63 @@ def dsr_sensitivity(
             }
         )
     return out
+
+
+@dataclass(frozen=True)
+class MonteCarloDDResult:
+    """Trade-sequence reshuffle Monte Carlo drawdown audit (Prompt 2)."""
+
+    n_trades: int
+    n_sims: int
+    real_max_dd_pct: float  # positive %
+    median_dd_pct: float    # positive %
+    p95_dd_pct: float       # worst-5% orderings, positive %
+    p99_dd_pct: float       # worst-1% orderings, positive %
+    dd_ratio_p95: float     # p95_dd_pct / real_max_dd_pct (0.0 if real == 0)
+
+
+def monte_carlo_trade_dd(
+    trade_returns: Sequence[float],
+    *,
+    n_sims: int = 1000,
+    seed: int = 42,
+) -> MonteCarloDDResult:
+    """Reshuffle trade returns (decimal fractions, e.g. 0.02 = +2%) to measure sequencing DD risk."""
+    r = np.asarray([float(x) for x in trade_returns if math.isfinite(float(x))], dtype=np.float64)
+    n = len(r)
+    if n < 2 or n_sims <= 0:
+        return MonteCarloDDResult(n_trades=n, n_sims=max(0, int(n_sims)), real_max_dd_pct=0.0, median_dd_pct=0.0, p95_dd_pct=0.0, p99_dd_pct=0.0, dd_ratio_p95=0.0)
+
+    mults = np.clip(1.0 + r, 1e-3, None)
+    eq_real = np.cumprod(mults)
+    peaks_real = np.maximum.accumulate(np.concatenate(([1.0], eq_real)))[1:]
+    real_dd = float(np.max((peaks_real - eq_real) / peaks_real) * 100.0)
+
+    rng = np.random.default_rng(seed)
+    dds = np.empty(n_sims, dtype=np.float64)
+    batch = max(1, min(n_sims, max(50, 200_000 // max(n, 1))))
+    for start in range(0, n_sims, batch):
+        b = min(batch, n_sims - start)
+        perms = np.empty((b, n), dtype=np.float64)
+        for i in range(b):
+            perms[i] = mults[rng.permutation(n)]
+        eq_b = np.cumprod(perms, axis=1)
+        peaks_b = np.maximum.accumulate(np.concatenate((np.ones((b, 1)), eq_b), axis=1), axis=1)[:, 1:]
+        dds[start : start + b] = np.max((peaks_b - eq_b) / peaks_b, axis=1) * 100.0
+
+    med = float(np.median(dds))
+    p95 = float(np.percentile(dds, 95))
+    p99 = float(np.percentile(dds, 99))
+    ratio = (p95 / real_dd) if real_dd > 1e-9 else 0.0
+    return MonteCarloDDResult(
+        n_trades=n,
+        n_sims=n_sims,
+        real_max_dd_pct=round(real_dd, 2),
+        median_dd_pct=round(med, 2),
+        p95_dd_pct=round(p95, 2),
+        p99_dd_pct=round(p99, 2),
+        dd_ratio_p95=round(ratio, 2),
+    )
 
 
 @dataclass(frozen=True)
@@ -832,6 +889,9 @@ class VerificationReport:
     holdout_touches_ever: int
     rules_fingerprint: str
     record: dict[str, Any]
+    mc_dd: MonteCarloDDResult | None = None
+    pool_cscv: CSCVResult | None = None
+    pool_spa: SPAResult | None = None
 
 
 def verify_strategy(
@@ -1000,6 +1060,10 @@ def verify_strategy(
                 )
             hold_passed = not hold_fails
 
+    mc_dd_res: MonteCarloDDResult | None = (
+        monte_carlo_trade_dd(dev_res.trade_returns) if len(dev_res.trade_returns) >= 5 else None
+    )
+
     fp = rules_fingerprint(rules_path)
     rec: dict[str, Any] = {
         "kind": "verify",
@@ -1027,6 +1091,19 @@ def verify_strategy(
                 "n_permutations": mcpt_res.n_permutations,
             }
             if mcpt_res is not None
+            else None
+        ),
+        "mc_dd": (
+            {
+                "n_trades": mc_dd_res.n_trades,
+                "n_sims": mc_dd_res.n_sims,
+                "real_max_dd_pct": mc_dd_res.real_max_dd_pct,
+                "median_dd_pct": mc_dd_res.median_dd_pct,
+                "p95_dd_pct": mc_dd_res.p95_dd_pct,
+                "p99_dd_pct": mc_dd_res.p99_dd_pct,
+                "dd_ratio_p95": mc_dd_res.dd_ratio_p95,
+            }
+            if mc_dd_res is not None
             else None
         ),
         "dev_passed": dev_passed,
@@ -1061,6 +1138,7 @@ def verify_strategy(
         holdout_touches_ever=touches_ever,
         rules_fingerprint=fp,
         record=rec,
+        mc_dd=mc_dd_res,
     )
 
 
@@ -1095,6 +1173,21 @@ def render_verification(rep: VerificationReport) -> str:
             f"  MCPT ({m.n_permutations} perms): p={m.p_value:.4f} | "
             f"real Sharpe {m.real_sharpe:.2f} vs mean perm {m.mean_perm_sharpe:.2f} "
             f"({m.exceedances}/{m.n_permutations} >= real)"
+        )
+    if rep.mc_dd is not None:
+        mc = rep.mc_dd
+        lines.append(
+            f"  MC Trade-DD ({mc.n_sims}x reshuffle, {mc.n_trades} trades): "
+            f"real {mc.real_max_dd_pct:.2f}% | med {mc.median_dd_pct:.2f}% | "
+            f"p95 {mc.p95_dd_pct:.2f}% ({mc.dd_ratio_p95:.2f}x) | p99 {mc.p99_dd_pct:.2f}%"
+        )
+    if rep.pool_cscv is not None and rep.pool_spa is not None:
+        pc, ps = rep.pool_cscv, rep.pool_spa
+        pbo_flag = "PASS" if pc.pbo < 0.05 else ("MARGINAL" if pc.pbo <= 0.15 else "REJECT")
+        lines.append(
+            f"  Pool Overfit ({pc.n_variants} syms, {pc.n_blocks} blks): "
+            f"PBO {pc.pbo * 100:.1f}% [{pbo_flag}] (med OOS rank {pc.median_oos_rank_pct:.1f}%) | "
+            f"SPA {ps.spa_beats_luck_pct:.1f}% (RC {ps.rc_beats_luck_pct:.1f}%, best={ps.best_variant})"
         )
     lines.append(f"  Dev verdict: {'PASS' if rep.dev_passed else 'FAIL — ' + '; '.join(rep.dev_fails)}")
 

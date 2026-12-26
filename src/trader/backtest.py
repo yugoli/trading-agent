@@ -35,6 +35,7 @@ class BacktestResult:
     profit_factor: float  # gross profit / gross loss
     worst_day_pct: float  # worst single-day equity change
     daily_returns: pd.Series = field(compare=False, repr=False)
+    trade_returns: tuple[float, ...] = field(default=(), compare=False, repr=False)
 
 
 class _FollowTarget(Strategy):
@@ -99,6 +100,7 @@ def run_backtest(
         profit_factor=_number(stats["Profit Factor"]),
         worst_day_pct=float(daily.min() * 100) if len(daily) else 0.0,
         daily_returns=daily,
+        trade_returns=tuple(float(x) for x in stats["_trades"]["ReturnPct"]),
     )
 
 

@@ -35,7 +35,7 @@ from trader.deploy import (
 from dataclasses import asdict
 from trader.catalysts import CATALYSTS_FILE, CatalystError, load_catalysts, save_catalysts, set_catalyst_status
 from trader.crash_monitor import CRASH_MONITOR_FILE, load_snapshot as load_crash_snapshot
-from trader.ideas import IDEAS_FILE, IdeaError, load_ideas, ranked, save_ideas, score, set_status
+from trader.ideas import IDEAS_FILE, REJECTED_LOG_FILE, IdeaError, load_ideas, ranked, save_ideas, score, set_status, sync_rejected_log
 from trader.rails import RAILS_HASH_PATH, RAILS_PATH, RailsTampered, load_rails, rails_hash
 from trader.sessions import seconds_until_active, session_phase
 from trader.slippage import summarize as summarize_slippage
@@ -699,7 +699,9 @@ def dispatch(
                 idea_id = str(body["id"])
                 note = str(body.get("note", "rejected via dashboard"))
                 ideas = load_ideas(root / IDEAS_FILE)
-                save_ideas(root / IDEAS_FILE, set_status(ideas, idea_id, "rejected", note))
+                updated = set_status(ideas, idea_id, "rejected", note)
+                save_ideas(root / IDEAS_FILE, updated)
+                sync_rejected_log(updated, root / REJECTED_LOG_FILE)
                 return json_resp({"ok": True, "id": idea_id, "status": "rejected"})
 
             if path == "/api/ideas/deploy":

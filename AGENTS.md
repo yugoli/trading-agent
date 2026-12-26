@@ -9,6 +9,7 @@ Shape: an umbrella over two pipelines (ideas, reports) on top of a Python packag
 | Path | What it holds |
 |---|---|
 | [CONTEXT.md](CONTEXT.md) | both pipelines on one screen, and how to read status from disk |
+| [REJECTED.md](REJECTED.md) | graveyard of all rejected ideas (pipeline + ad-hoc), auto-synced from `ideas.json` |
 | `workflows/ideas/` | idea pipeline, steps 01-05 |
 | `workflows/reports/` | midday and end-of-day reports |
 | `_shared/` | rules that hold on every run; [hard-limits.md](_shared/hard-limits.md) applies to everything |
@@ -28,6 +29,7 @@ Shape: an umbrella over two pipelines (ideas, reports) on top of a Python packag
 | midday report (9:30 PT) | [midday](workflows/reports/midday/CONTEXT.md) |
 | end-of-day report (13:10 PT) | [eod](workflows/reports/eod/CONTEXT.md) |
 | asked for status | [CONTEXT.md](CONTEXT.md), Status section |
+| ad-hoc strategy test | check [REJECTED.md](REJECTED.md) / `uv run trader ideas check` first; log any reject via `uv run trader ideas log-reject` |
 | changing code | [README.md](README.md) Layout table, then `uv run pytest` |
 
 ## Deliberate breaks from ICM defaults

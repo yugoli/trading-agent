@@ -17,6 +17,7 @@ from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
 IDEAS_FILE = Path("ideas.json")
+REJECTED_LOG_FILE = Path("REJECTED.md")
 
 _TITLE_STOPWORDS = frozenset({
     "the", "a", "an", "of", "on", "in", "for", "to", "and", "or", "with", "after",
@@ -123,9 +124,12 @@ def find_similar_ideas(
         if not t2:
             continue
         union = t1 | t2
-        tok_j = len(t1 & t2) / len(union) if union else 0.0
+        inter = len(t1 & t2)
+        tok_j = inter / len(union) if union else 0.0
+        min_len = min(len(t1), len(t2))
+        containment = (inter / min_len) * 0.85 if inter >= 3 and min_len >= 3 else 0.0
         seq = difflib.SequenceMatcher(None, t1_str, " ".join(sorted(t2))).ratio()
-        title_sim = max(tok_j, seq * 0.85)
+        title_sim = max(tok_j, seq * 0.85, containment)
         s2 = {s.upper().strip() for s in existing.symbols if s.strip()}
         if s1 and s2 and not (s1 & s2):
             effective_thresh = max(min_similarity, 0.75)
@@ -216,3 +220,72 @@ def set_status(ideas: tuple[Idea, ...], idea_id: str, status: str, note: str = "
         raise IdeaError(f"idea {idea_id!r} is {current.status}; it can move to: {allowed}")
     updated = replace(current, status=status, note=note or current.note)
     return tuple(updated if idea.id == idea_id else idea for idea in ideas)
+
+
+def record_rejected(
+    ideas: tuple[Idea, ...],
+    idea: Idea,
+    *,
+    check_similar: bool = False,
+    min_similarity: float = 0.65,
+) -> tuple[Idea, ...]:
+    """Record an ad-hoc/standalone rejected strategy directly into ideas.json as rejected."""
+    if not idea.id.strip() or not idea.title.strip():
+        raise IdeaError("rejected idea needs an id and a title")
+    if not idea.note.strip():
+        raise IdeaError("rejected idea must include a note stating why it failed")
+    if any(existing.id == idea.id for existing in ideas):
+        raise IdeaError(f"idea {idea.id!r} already exists")
+    if check_similar:
+        similar = find_similar_ideas(ideas, idea.title, idea.symbols, min_similarity=min_similarity)
+        if similar:
+            top, sim = similar[0]
+            note = f" | note: {top.note[:120]}" if top.note else ""
+            raise IdeaError(
+                f"similar idea already exists: {top.id} [{top.status}] '{top.title}' (sim={sim:.2f}){note}"
+            )
+    entry = replace(idea, status="rejected")
+    return (*ideas, entry)
+
+
+def _md_cell(text: str) -> str:
+    return " ".join((text or "").split()).replace("|", "\\|")
+
+
+def render_rejected_log(ideas: tuple[Idea, ...]) -> str:
+    """Render all rejected ideas (pipeline + ad-hoc) as a scannable Markdown graveyard."""
+    rejected = sorted(
+        (i for i in ideas if i.status == "rejected"),
+        key=lambda i: (i.created, i.id),
+        reverse=True,
+    )
+    lines = [
+        "# Rejected Ideas Log",
+        "",
+        f"Total rejected: **{len(rejected)}** (auto-generated from `ideas.json` — do not edit by hand).",
+        "",
+        "Before testing or proposing any strategy, check this log or run:",
+        "```bash",
+        'uv run trader ideas check --title "<candidate title>" --symbols "SPY,QQQ"',
+        "```",
+        "",
+        "To record a rejected ad-hoc research test directly:",
+        "```bash",
+        'uv run trader ideas log-reject --id YYYY-MM-DD-adhoc-<slug> --title "..." --symbols "SPY" --source "..." --note "REJECT: ..."',
+        "```",
+        "",
+        "| Date | ID | Idea | Symbols | Why Rejected |",
+        "|---|---|---|---|---|",
+    ]
+    for item in rejected:
+        syms = ", ".join(item.symbols) if item.symbols else "—"
+        reason = _md_cell(item.note or item.rationale or "rejected (no note)")
+        title = _md_cell(item.title)
+        lines.append(f"| {_md_cell(item.created)} | `{_md_cell(item.id)}` | {title} | {_md_cell(syms)} | {reason} |")
+    return "\n".join(lines) + "\n"
+
+
+def sync_rejected_log(ideas: tuple[Idea, ...], path: Path = REJECTED_LOG_FILE) -> Path:
+    """Write REJECTED.md from the current ideas tuple."""
+    path.write_text(render_rejected_log(ideas))
+    return path

@@ -90,6 +90,7 @@ def run_pair_backtest(
         profit_factor=float(wins.sum() / losses.sum()) if losses.sum() > 0 else 0.0,
         worst_day_pct=float(daily.min() * 100) if len(daily) else 0.0,
         daily_returns=daily,
+        trade_returns=tuple(float(x) / 100.0 for x in trades),
     )
 
 

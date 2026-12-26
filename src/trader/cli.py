@@ -40,6 +40,7 @@ from trader.deploy import (
 from trader.ideas import (
     IDEAS_FILE,
     MIN_PROMOTE_SCORE,
+    REJECTED_LOG_FILE,
     RUBRIC,
     TRANSITIONS,
     Idea,
@@ -50,9 +51,11 @@ from trader.ideas import (
     load_ideas,
     promote,
     ranked,
+    record_rejected,
     save_ideas,
     score,
     set_status,
+    sync_rejected_log,
     unshelve,
 )
 from trader.cef import CefError
@@ -502,8 +505,32 @@ def _ideas(args: argparse.Namespace) -> int:
         save_ideas(IDEAS_FILE, updated)
         print(f"returned {len(moved)} shelved idea(s) scoring >={args.min_score:g} to graded: {', '.join(moved) or 'none'}")
     elif args.action == "set":
-        save_ideas(IDEAS_FILE, set_status(ideas, args.id, args.status, args.note))
+        updated = set_status(ideas, args.id, args.status, args.note)
+        save_ideas(IDEAS_FILE, updated)
+        if args.status == "rejected":
+            sync_rejected_log(updated, REJECTED_LOG_FILE)
         print(f"{args.id} -> {args.status}")
+    elif args.action == "log-reject":
+        created = args.created or dt.date.today().isoformat()
+        new = Idea(
+            id=args.id,
+            created=created,
+            title=args.title,
+            source=args.source,
+            edge=args.edge,
+            rules=args.rules,
+            symbols=tuple(s.strip().upper() for s in args.symbols.split(",") if s.strip()),
+            status="rejected",
+            note=args.note,
+        )
+        updated = record_rejected(ideas, new, check_similar=not args.allow_similar)
+        save_ideas(IDEAS_FILE, updated)
+        out = sync_rejected_log(updated, REJECTED_LOG_FILE)
+        print(f"logged rejected idea {new.id} -> {IDEAS_FILE} and {out}")
+    elif args.action == "sync-rejected":
+        out = sync_rejected_log(ideas, pathlib.Path(args.out))
+        n_rej = sum(1 for i in ideas if i.status == "rejected")
+        print(f"synced {n_rej} rejected ideas -> {out}")
     else:
         _print_ideas(ranked(tuple(i for i in ideas if not args.status or i.status == args.status)))
     return 0
@@ -588,6 +615,32 @@ def _verify(args: argparse.Namespace) -> int:
         short_symbol=args.short_symbol,
         idea_id=args.idea_id,
     )
+    if args.pool and not spec.signed:
+        from dataclasses import asdict, replace
+
+        from trader.backtest import run_backtest, split_locked
+        from trader.report import pool_overfit_audit, resolve_symbols
+        from trader.strategy import target_positions
+
+        pool_syms = list(dict.fromkeys([args.symbol.upper(), *resolve_symbols(args.pool)]))
+        pool_rets = {args.symbol.upper(): rep.dev.daily_returns}
+        for psym in pool_syms:
+            if psym == args.symbol.upper():
+                continue
+            try:
+                pbars = load_bars(psym, timeframe, args.days, args.source, session=session, feed=args.feed)
+                pdev, _ = split_locked(pbars, rules["holdout_start"])
+                ptgt = target_positions(spec, pbars).loc[pdev.index]
+                pres = run_backtest(spec, pdev, cash=args.cash, cost_bps=args.cost_bps, target=ptgt)
+                pool_rets[psym] = pres.daily_returns
+            except (BarsError, ValueError):
+                continue
+        audit = pool_overfit_audit(pool_rets)
+        if audit is not None:
+            pool_cscv, pool_spa = audit
+            rep.record["pool_cscv"] = asdict(pool_cscv)
+            rep.record["pool_spa"] = asdict(pool_spa)
+            rep = replace(rep, pool_cscv=pool_cscv, pool_spa=pool_spa)
     if args.coach:
         print(json.dumps(coach_view(rep.record), indent=2))
     else:
@@ -727,11 +780,13 @@ def _condor(args: argparse.Namespace) -> int:
         start = (dt.date.today() - dt.timedelta(days=args.days)).isoformat()
         raw = yf.download([sym, vol_ticker], start=start, auto_adjust=True, progress=False)["Close"].dropna()
         vix_3m_ratio = None
-        if args.use_term_filter:
+        vix_term_df = None
+        if args.use_term_filter or args.vol_filter == "har_full":
             from trader.market_feeds import fetch_vix_term_history
 
-            vdf = fetch_vix_term_history(("VIX", "VIX3M"))
-            vix_3m_ratio = (vdf["VIX"] / vdf["VIX3M"]).dropna()
+            vix_term_df = fetch_vix_term_history(("VIX", "VIX3M", "VVIX"))
+            if args.use_term_filter and "VIX" in vix_term_df.columns and "VIX3M" in vix_term_df.columns:
+                vix_3m_ratio = (vix_term_df["VIX"] / vix_term_df["VIX3M"]).dropna()
         res = backtest_weekly_condor(
             raw[sym],
             raw[vol_ticker],
@@ -742,6 +797,9 @@ def _condor(args: argparse.Namespace) -> int:
             target_call_delta=args.call_delta,
             vix_3m_ratio=vix_3m_ratio,
             max_vix_3m_ratio=args.max_vix_3m,
+            vol_filter_mode=args.vol_filter,
+            vix_term_df=vix_term_df,
+            vol_margin=args.vol_margin,
         )
         print(render_backtest(res))
         return 0
@@ -1009,6 +1067,18 @@ def main() -> int:
     idea_set.add_argument("id")
     idea_set.add_argument("status", choices=sorted(TRANSITIONS))
     idea_set.add_argument("--note", default="")
+    idea_log_rej = idea_sub.add_parser("log-reject", help="log a rejected ad-hoc strategy directly into ideas.json and REJECTED.md")
+    idea_log_rej.add_argument("--id", required=True)
+    idea_log_rej.add_argument("--title", required=True)
+    idea_log_rej.add_argument("--note", required=True, help="why it failed (key numbers + verdict)")
+    idea_log_rej.add_argument("--symbols", default="")
+    idea_log_rej.add_argument("--source", default="ad-hoc test")
+    idea_log_rej.add_argument("--edge", default="")
+    idea_log_rej.add_argument("--rules", default="")
+    idea_log_rej.add_argument("--created", default="", help="YYYY-MM-DD (defaults to today)")
+    idea_log_rej.add_argument("--allow-similar", action="store_true", help="bypass fuzzy duplicate guard")
+    idea_sync_rej = idea_sub.add_parser("sync-rejected", help="regenerate REJECTED.md from all rejected ideas in ideas.json")
+    idea_sync_rej.add_argument("--out", default=str(REJECTED_LOG_FILE))
     idea.set_defaults(run=_ideas)
 
     chart = sub.add_parser("chart", help="equity curve of a strategy vs buy & hold, holdout marked")
@@ -1042,6 +1112,7 @@ def main() -> int:
     ver.add_argument("--rules", default="config/verifier.json", help="verifier rules JSON path")
     ver.add_argument("--short-symbol", default="", help="inverse ETF leg for signed pair strategies (e.g. TSLQ, PSQ, SH)")
     ver.add_argument("--idea-id", default="", help="optional idea id to link in trial ledger")
+    ver.add_argument("--pool", default="", help="optional comma-separated symbols or @universe for dev CSCV PBO & Hansen SPA")
     ver.add_argument("--check-holdout", action="store_true", help="spend 1 holdout touch if dev passes")
     ver.add_argument("--coach", action="store_true", help="print dev-only coach_view JSON (strips holdout; for bounded refinement)")
     ver.add_argument("--dry-run", action="store_true", help="do not append to registry/trials.jsonl")
@@ -1096,6 +1167,8 @@ def main() -> int:
     cnd_bt.add_argument("--call-delta", type=float, default=0.10)
     cnd_bt.add_argument("--use-term-filter", action="store_true", help="skip weeks when Cboe VIX/VIX3M > --max-vix-3m")
     cnd_bt.add_argument("--max-vix-3m", type=float, default=1.0, help="max VIX/VIX3M ratio allowed when --use-term-filter is set")
+    cnd_bt.add_argument("--vol-filter", default="rv20", choices=["rv20", "har", "har_full", "always"], help="realized-vol filter mode")
+    cnd_bt.add_argument("--vol-margin", type=float, default=0.0, help="require IV - RV_metric >= margin (decimal, e.g. 0.02 = 2 vol pts)")
     cnd_skew = cnd_sub.add_parser("skew", help="show live 30d 25-delta skew and top OI pins via Yahoo")
     cnd_skew.add_argument("--symbols", default="SPY,QQQ")
     cnd_sub.add_parser("ledger", help="show model vs live broker mid vs fill ledger")
@@ -1146,6 +1219,77 @@ def main() -> int:
     fds_all.add_argument("--symbols", default="SPY,QQQ")
     fds_all.add_argument("--with-13f", action="store_true")
     fds.set_defaults(run=_feeds)
+
+    def _portfolio(args: argparse.Namespace) -> int:
+        import json
+        from dataclasses import asdict
+
+        import pandas as pd
+
+        from trader.backtest import run_backtest, split_locked
+        from trader.portfolio import analyze_portfolio, render_portfolio_audit
+        from trader.strategy import target_positions
+
+        deps = load_deployments()
+        if not deps:
+            print("No deployments found in deployments.json.")
+            return 0
+        cache_dir = pathlib.Path("data/cache/audit_bars")
+
+        def _load_sym_bars(sym: str, tf: str, session: str, days: int) -> pd.DataFrame:
+            if args.offline:
+                matches = sorted(cache_dir.glob(f"{sym.upper()}_{tf}_*.pkl.gz"))
+                if not matches:
+                    raise BarsError(f"offline cache missing {sym} {tf} in {cache_dir}")
+                df = pd.read_pickle(matches[0])
+                df.attrs["symbol"] = sym.upper()
+                df.attrs["session"] = session
+                return df
+            return load_bars(sym, tf, days, args.source, session=session)
+
+        dev_streams: dict[str, pd.Series] = {}
+        ho_streams: dict[str, pd.Series] = {}
+        weights: dict[str, float] = {}
+        for d in deps:
+            spec = REGISTRY[d.strategy]
+            days = 2500 if spec.timeframe == "1d" else 1800
+            bars = _load_sym_bars(d.symbol, spec.timeframe, spec.session, days)
+            dev_b, ho_b = split_locked(bars, args.holdout_start)
+            full_tgt = target_positions(spec, bars)
+            d_res = run_backtest(spec, dev_b, cost_bps=args.cost_bps, target=full_tgt.loc[dev_b.index])
+            h_res = run_backtest(spec, ho_b, cost_bps=args.cost_bps, target=full_tgt.loc[ho_b.index])
+            label = f"{d.strategy}/{d.symbol}"
+            dev_streams[label] = d_res.daily_returns
+            ho_streams[label] = h_res.daily_returns
+            weights[label] = float(d.size)
+
+        spy_dev: pd.Series | None = None
+        spy_ho: pd.Series | None = None
+        try:
+            spy_b = _load_sym_bars("SPY", "1d", "rth", 2500)
+            sd_b, sh_b = split_locked(spy_b, args.holdout_start)
+            spy_dev = sd_b["Close"].pct_change().dropna()
+            spy_ho = sh_b["Close"].pct_change().dropna()
+        except BarsError:
+            pass
+
+        dev_audit = analyze_portfolio(dev_streams, weights, benchmark=spy_dev)
+        ho_audit = analyze_portfolio(ho_streams, weights, benchmark=spy_ho)
+        if args.json:
+            print(json.dumps({"dev": asdict(dev_audit), "holdout": asdict(ho_audit)}, indent=2))
+        else:
+            print(render_portfolio_audit(dev_audit, title=f"DEV Portfolio Audit (< {args.holdout_start})"))
+            print("\n" + "=" * 78 + "\n")
+            print(render_portfolio_audit(ho_audit, title=f"HOLDOUT Portfolio Audit (>= {args.holdout_start})"))
+        return 0
+
+    pf = sub.add_parser("portfolio", help="correlation, weighting comparison & marginal Sharpe across deployments.json")
+    pf.add_argument("--holdout-start", default="2025-01-01")
+    pf.add_argument("--cost-bps", type=float, default=2.0)
+    pf.add_argument("--source", default="auto", choices=["auto", "alpaca", "yahoo"])
+    pf.add_argument("--offline", action="store_true", help="load bars from data/cache/audit_bars/ without network I/O")
+    pf.add_argument("--json", action="store_true")
+    pf.set_defaults(run=_portfolio)
 
     pair = sub.add_parser("pair", help="walk-forward a signed strategy on a long/inverse ETF pair, with charts")
     pair.add_argument("strategy", choices=sorted(n for n, s in REGISTRY.items() if s.signed))
