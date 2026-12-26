@@ -14,7 +14,7 @@ Do NOT load: the source code, `ideas.json` directly, other days' candidates.
 1. If `check-01.md` is missing or not `pass`, stop and say so.
 2. Grade each candidate on its own, 0-5 per criterion, before comparing any of them.
 3. Add every candidate, including weak ones (they record what was considered):
-   `uv run trader ideas add --id <date>-<letter> --created <date> --title "<short name>" --source "<url>" --edge "<...>" --rules "<... EVENT FILTER: ...>" --symbols "<A,B,C>" --grades "edge=N,evidence=N,testability=N,asymmetry=N,novelty=N" --rationale "<1-2 sentences, name the weakest criterion>"`
+   `uv run trader ideas add --id <date>-<letter> --created <date> --title "<short name>" --source "<url>" --edge "<...>" --rules "<... EVENT FILTER: ...>" --symbols "<A,B,C>" --capacity-moat "<why $500M+ funds skip it>" --grades "edge=N,evidence=N,testability=N,asymmetry=N,novelty=N" --rationale "<1-2 sentences, name the weakest criterion>"`
 4. Grade any idea `trader ideas list` shows as ungraded: `uv run trader ideas grade <id> --grades "..." --rationale "..."`.
 5. Run `uv run trader ideas promote --date <date> --top 10`. Never promote, shelve or re-rank by hand.
 

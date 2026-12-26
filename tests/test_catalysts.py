@@ -364,6 +364,8 @@ def test_new_catalyst_scanners_form4_short_vol_and_13f():
     with (
         patch("trader.catalysts.scan_alpaca_news", return_value=[]),
         patch("trader.catalysts.scan_edgar_filings", side_effect=RuntimeError("edgar busy")),
+        patch("trader.catalysts.scan_edgar_odd_lot_tenders", return_value=[]),
+        patch("trader.catalysts.scan_edgar_spinoffs", return_value=[]),
         patch("trader.catalysts.scan_polymarket", return_value=[]),
         patch("trader.catalysts.scan_kalshi", return_value=[]),
         patch("trader.catalysts.scan_edgar_form4", return_value=hits_f4),

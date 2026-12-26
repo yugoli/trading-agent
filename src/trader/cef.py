@@ -25,11 +25,19 @@ import pandas as pd
 
 CEF_DISCOUNTS_FILE = Path(__file__).resolve().parents[2] / "data" / "cef_discounts.csv"
 
-# 17 liquid US CEFs (ADV >= $2M, verified 10-yr Yahoo X<TICKER>X NAV coverage)
+# 17 liquid taxable US CEFs (ADV >= $2M, verified 10-yr Yahoo X<TICKER>X NAV coverage)
 CEF_UNIVERSE: tuple[str, ...] = (
     "PDI", "PTY", "GOF", "UTG", "USA", "UTF", "RQI", "BST", "CSQ",
     "RVT", "EOS", "STK", "ETV", "EVT", "ETG", "THQ", "HTD",
 )
+
+# 15 liquid municipal bond CEFs (retail tax-loss / NAV-discount sleeve)
+MUNI_CEF_UNIVERSE: tuple[str, ...] = (
+    "NAD", "NVG", "NEA", "NZF", "MUA", "MUI", "MVF", "MYD", "MYI",
+    "PMF", "PML", "VGM", "VKQ", "VMO", "BLE",
+)
+
+ALL_CEF_UNIVERSE: tuple[str, ...] = tuple(dict.fromkeys(CEF_UNIVERSE + MUNI_CEF_UNIVERSE))
 
 MAX_ABS_DISCOUNT = 0.60  # drop obvious single-tick data glitches
 
@@ -77,7 +85,7 @@ def compute_discount_frame(
 
 
 def refresh_cef_discounts(
-    symbols: Sequence[str] = CEF_UNIVERSE,
+    symbols: Sequence[str] = ALL_CEF_UNIVERSE,
     *,
     days: int = 3650,
     path: Path = CEF_DISCOUNTS_FILE,

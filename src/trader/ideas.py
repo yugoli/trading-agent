@@ -68,6 +68,7 @@ class Idea:
     note: str = ""  # latest decision or backtest verdict
     grades: dict[str, int] = field(default_factory=dict)  # criterion -> 0..5
     rationale: str = ""  # one or two sentences justifying the grades
+    capacity_moat: str = ""  # why $500M+ funds skip it (ADV cap, <$2B cap, odd-lot, mandate exclusion)
 
 
 def score(grades: dict[str, int]) -> float:
@@ -147,11 +148,16 @@ def add_idea(
     *,
     check_similar: bool = False,
     min_similarity: float = 0.65,
+    require_capacity_moat: bool = False,
 ) -> tuple[Idea, ...]:
     if not idea.id.strip() or not idea.title.strip():
         raise IdeaError("idea needs an id and a title")
     if not idea.edge.strip():
         raise IdeaError("idea must state its edge")
+    if require_capacity_moat and not idea.capacity_moat.strip():
+        raise IdeaError(
+            "idea must state why large funds skip it (--capacity-moat: ADV cap, <$2B cap, odd-lot cap, mandate exclusion)"
+        )
     if idea.status != "graded":
         raise IdeaError("new ideas enter the pool as graded")
     _check_grades(idea.grades)

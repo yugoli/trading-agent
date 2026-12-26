@@ -14,6 +14,8 @@ Track B runs alongside Track A (systematic backtested strategies) in `catalysts.
 | `insider_cluster` | >=2 C-suite Form 4 open-market buys within 5 days | `long` | Swing hold above cluster-week low; 15–30 session expiry |
 | `lockup_expiry` | Mega IPO lockup cliff (e.g., SpaceX 180d unlock) | `short_via_inverse` pre-cliff or `long` post-absorption rebound | Define exact pre/post window; 3–10 session expiry |
 | `spinoff` | Spin-off distribution / forced index selling | `long` | Buy after initial 3–5 day indiscriminate selling stabilizes; 15–30 session expiry |
+| `odd_lot_tender` | Tender offer (`SC TO-I`/`SC TO-T`) with odd-lot priority (<=99 sh exempt from proration) | `long` | Verify spread, expiry, and proration exemption; buy <=99 sh below tender floor; 5–25 session expiry |
+| `spinoff_form10` | Form `10-12B`/`10-12G` spin-off registration | `long` | Watchlist forced institutional dumping days 1–10 post-distribution -> rebound days 10–30 |
 | `regulatory_shock` | FDA approval/CRL, DOJ/FTC lawsuit, tariff ruling | `long` or `short_via_inverse` | Trade drift with headline direction; tight stop on reversal; 2–5 session expiry |
 | `buyback` | Large repurchase (>=5% float) or tender offer | `long` | Swing drift; 10–20 session expiry |
 | `exec_change` | Abrupt CEO/CFO exit or turnaround hire | `short_via_inverse` or `long` | Fade or follow first-session range break; 3–10 session expiry |

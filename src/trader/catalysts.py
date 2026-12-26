@@ -41,6 +41,8 @@ ARCHETYPES = frozenset({
     "news_shock",
     "short_volume_spike",
     "institutional_13f",
+    "odd_lot_tender",
+    "spinoff_form10",
 })
 
 DIRECTIONS = frozenset({"long", "short_via_inverse"})
@@ -285,6 +287,8 @@ _JEV_ARCHETYPE_CRITERIA: dict[str, str] = {
     "news_shock": "Other material breaking corporate or macro event likely to move the stock sharply.",
     "short_volume_spike": "FINRA Reg SHO daily short-sale volume ratio spikes or drops sharply vs 20-day norm.",
     "institutional_13f": "Consensus institutional accumulation or exit across major SEC 13F-HR filers.",
+    "odd_lot_tender": "Tender offer with odd-lot priority (<=99 shares exempt from proration).",
+    "spinoff_form10": "Form 10 spin-off registration creating potential forced institutional selling post-distribution.",
 }
 
 _JEV_DIRECTION_CRITERIA: dict[str, str] = {
@@ -567,6 +571,18 @@ def scan_alpaca_news(symbols: list[str] | None = None, hours: int = 24, limit: i
     return hits
 
 
+def _extract_tickers_from_display_names(names: list[Any]) -> tuple[str, ...]:
+    tickers: list[str] = []
+    for group in re.findall(r"\(([A-Z0-9,\-\s]+)\)", " ".join(str(n) for n in names)):
+        if group.startswith("CIK"):
+            continue
+        for tok in group.split(","):
+            t = tok.strip()
+            if 1 <= len(t) <= 5 and t.isalpha() and t not in tickers:
+                tickers.append(t)
+    return tuple(tickers[:3])
+
+
 def scan_edgar_filings(days: int = 3, limit: int = 20) -> list[ScannedCatalyst]:
     """Scan SEC EDGAR full-text search for recent SC 13D activist stakes and 8-K deal/termination filings."""
     import requests
@@ -602,19 +618,108 @@ def scan_edgar_filings(days: int = 3, limit: int = 20) -> list[ScannedCatalyst]:
             if dedupe_key in seen:
                 continue
             seen.add(dedupe_key)
-            tickers: list[str] = []
-            for group in re.findall(r"\(([A-Z0-9,\-\s]+)\)", " ".join(str(n) for n in names)):
-                if group.startswith("CIK"):
-                    continue
-                for tok in group.split(","):
-                    t = tok.strip()
-                    if 1 <= len(t) <= 5 and t.isalpha() and t not in tickers:
-                        tickers.append(t)
+            tickers = _extract_tickers_from_display_names(names)
             url = f"https://www.sec.gov/edgar/browse/?CIK={cik}" if cik else "https://www.sec.gov/edgar/search/"
             headline = f"SEC {form}: {label}"
             classified = _classify_headline_regex(headline)
             arch, direction = classified if classified else (default_arch, default_dir)
-            hits.append(ScannedCatalyst("sec_edgar", file_date, tuple(tickers[:3]), arch, direction, headline, url, form))
+            hits.append(ScannedCatalyst("sec_edgar", file_date, tickers, arch, direction, headline, url, form))
+    return hits
+
+
+def scan_edgar_odd_lot_tenders(days: int = 7, limit: int = 20) -> list[ScannedCatalyst]:
+    """Scan SEC EDGAR SC TO-I / SC TO-T filings mentioning odd-lot priority (<=99 shares)."""
+    import requests
+
+    headers = {"User-Agent": os.getenv("SEC_USER_AGENT", SEC_USER_AGENT), "Accept": "application/json"}
+    end = dt.date.today()
+    start = end - dt.timedelta(days=days)
+    params = {
+        "q": '"odd lot" OR "odd-lot"',
+        "forms": "SC TO-I,SC TO-T",
+        "dateRange": "custom",
+        "startdt": start.isoformat(),
+        "enddt": end.isoformat(),
+        "from": "0",
+        "size": str(limit),
+    }
+    resp = requests.get("https://efts.sec.gov/LATEST/search-index", params=params, headers=headers, timeout=15)
+    resp.raise_for_status()
+    hits: list[ScannedCatalyst] = []
+    seen: set[tuple[str, str, str]] = set()
+    for hit in resp.json().get("hits", {}).get("hits", []):
+        src = hit.get("_source", {})
+        form = str(src.get("form") or "SC TO-I")
+        names = src.get("display_names") or []
+        label = str(names[0]) if names else form
+        file_date = str(src.get("file_date") or "")
+        cik = str((src.get("ciks") or [""])[0]).lstrip("0")
+        dedupe_key = (form, cik or label, file_date)
+        if dedupe_key in seen:
+            continue
+        seen.add(dedupe_key)
+        tickers = _extract_tickers_from_display_names(names)
+        url = f"https://www.sec.gov/edgar/browse/?CIK={cik}" if cik else "https://www.sec.gov/edgar/search/"
+        hits.append(
+            ScannedCatalyst(
+                "sec_odd_lot",
+                file_date,
+                tickers,
+                "odd_lot_tender",
+                "long",
+                f"SEC {form} odd-lot tender: {label}",
+                url,
+                "odd-lot priority (<=99 sh)",
+            )
+        )
+    return hits
+
+
+def scan_edgar_spinoffs(days: int = 14, limit: int = 20) -> list[ScannedCatalyst]:
+    """Scan SEC EDGAR Form 10-12B / 10-12G spin-off registrations."""
+    import requests
+
+    headers = {"User-Agent": os.getenv("SEC_USER_AGENT", SEC_USER_AGENT), "Accept": "application/json"}
+    end = dt.date.today()
+    start = end - dt.timedelta(days=days)
+    params = {
+        "q": "*",
+        "forms": "10-12B,10-12G",
+        "dateRange": "custom",
+        "startdt": start.isoformat(),
+        "enddt": end.isoformat(),
+        "from": "0",
+        "size": str(limit),
+    }
+    resp = requests.get("https://efts.sec.gov/LATEST/search-index", params=params, headers=headers, timeout=15)
+    resp.raise_for_status()
+    hits: list[ScannedCatalyst] = []
+    seen: set[tuple[str, str, str]] = set()
+    for hit in resp.json().get("hits", {}).get("hits", []):
+        src = hit.get("_source", {})
+        form = str(src.get("form") or "10-12B")
+        names = src.get("display_names") or []
+        label = str(names[0]) if names else form
+        file_date = str(src.get("file_date") or "")
+        cik = str((src.get("ciks") or [""])[0]).lstrip("0")
+        dedupe_key = (form, cik or label, file_date)
+        if dedupe_key in seen:
+            continue
+        seen.add(dedupe_key)
+        tickers = _extract_tickers_from_display_names(names)
+        url = f"https://www.sec.gov/edgar/browse/?CIK={cik}" if cik else "https://www.sec.gov/edgar/search/"
+        hits.append(
+            ScannedCatalyst(
+                "sec_spinoff",
+                file_date,
+                tickers,
+                "spinoff_form10",
+                "long",
+                f"SEC {form} spin-off: {label}",
+                url,
+                "forced-selling watch",
+            )
+        )
     return hits
 
 
@@ -834,6 +939,10 @@ def scan_all_sources(
     include_short_volume: bool = True,
     short_vol_min_z: float = 2.0,
     include_13f: bool = False,
+    include_odd_lot: bool = True,
+    odd_lot_days: int = 7,
+    include_spinoffs: bool = True,
+    spinoff_days: int = 14,
 ) -> tuple[list[ScannedCatalyst], list[str]]:
     """Run all free catalyst scanners; never crash if one upstream source is down."""
     results: list[ScannedCatalyst] = []
@@ -842,6 +951,10 @@ def scan_all_sources(
         ("alpaca_news", lambda: scan_alpaca_news(symbols, hours=hours)),
         ("sec_edgar", lambda: scan_edgar_filings(days=edgar_days)),
     ]
+    if include_odd_lot:
+        scanners.append(("sec_odd_lot", lambda: scan_edgar_odd_lot_tenders(days=odd_lot_days)))
+    if include_spinoffs:
+        scanners.append(("sec_spinoff", lambda: scan_edgar_spinoffs(days=spinoff_days)))
     if include_polymarket:
         scanners.append(("polymarket", scan_polymarket))
     if include_kalshi:

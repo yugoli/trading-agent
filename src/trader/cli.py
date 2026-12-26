@@ -146,6 +146,8 @@ def _compare(args: argparse.Namespace) -> int:
             args.cost_bps,
             only_strategies=only,
             feed=args.feed,
+            min_adv_usd=args.min_adv_m * 1_000_000 if args.min_adv_m is not None else None,
+            max_adv_usd=args.max_adv_m * 1_000_000 if args.max_adv_m is not None else None,
         )
         if ledger is not None:
             for row in dev_rows:
@@ -167,6 +169,8 @@ def _compare(args: argparse.Namespace) -> int:
     rows = run_comparison(
         symbols, args.days, args.source, args.split, args.cost_bps,
         only_strategies=only, feed=args.feed, holdout_start=args.holdout_start,
+        min_adv_usd=args.min_adv_m * 1_000_000 if args.min_adv_m is not None else None,
+        max_adv_usd=args.max_adv_m * 1_000_000 if args.max_adv_m is not None else None,
     )
     if ledger is not None:
         for row in rows:
@@ -315,6 +319,8 @@ def _catalysts(args: argparse.Namespace) -> int:
             include_short_volume=not args.no_short_volume,
             short_vol_min_z=args.short_vol_min_z,
             include_13f=args.with_13f,
+            include_odd_lot=not args.no_odd_lot,
+            include_spinoffs=not args.no_spinoffs,
         )
         today = dt.date.today().isoformat()
         md = render_scan_markdown(items, warnings, today)
@@ -442,6 +448,8 @@ def _print_ideas(ideas: tuple[Idea, ...]) -> None:
         grades = " ".join(f"{name}={i.grades[name]}" for name in RUBRIC) if i.grades else "ungraded"
         print(f"[{i.status}] {i.id}  {score(i.grades):.0f}/100  {i.title}  ({', '.join(i.symbols)})")
         print(f"    grades: {grades}\n    source: {i.source}\n    edge:   {i.edge}\n    rules:  {i.rules}")
+        if i.capacity_moat:
+            print(f"    moat:   {i.capacity_moat}")
         for label, text in (("why", i.rationale), ("note", i.note)):
             if text:
                 print(f"    {label + ':':<8}{text}")
@@ -456,8 +464,17 @@ def _ideas(args: argparse.Namespace) -> int:
             id=args.id, created=args.created, title=args.title, source=args.source, edge=args.edge,
             rules=args.rules, symbols=tuple(s.strip().upper() for s in args.symbols.split(",") if s.strip()),
             grades=_parse_grades(args.grades), rationale=args.rationale,
+            capacity_moat=args.capacity_moat,
         )
-        save_ideas(IDEAS_FILE, add_idea(ideas, new, check_similar=not args.allow_similar))
+        save_ideas(
+            IDEAS_FILE,
+            add_idea(
+                ideas,
+                new,
+                check_similar=not args.allow_similar,
+                require_capacity_moat=not args.allow_crowded,
+            ),
+        )
         print(f"added {new.id} to the pool, score {score(new.grades):.0f}/100")
     elif args.action == "check":
         syms = tuple(s.strip().upper() for s in args.symbols.split(",") if s.strip())
@@ -699,10 +716,10 @@ def _regime(args: argparse.Namespace) -> int:
             except Exception as error:
                 print(f"warning: CFTC TFF history refresh failed: {error}", file=sys.stderr)
         if args.with_cef:
-            from trader.cef import CEF_DISCOUNTS_FILE, CEF_UNIVERSE, refresh_cef_discounts, render_cef_scan, scan_cef_discounts
+            from trader.cef import ALL_CEF_UNIVERSE, CEF_DISCOUNTS_FILE, refresh_cef_discounts, render_cef_scan, scan_cef_discounts
 
             try:
-                df = refresh_cef_discounts(CEF_UNIVERSE, path=CEF_DISCOUNTS_FILE)
+                df = refresh_cef_discounts(ALL_CEF_UNIVERSE, path=CEF_DISCOUNTS_FILE)
                 print(f"\ncached {len(df)} CEF discount rows across {df['symbol'].nunique()} funds -> {CEF_DISCOUNTS_FILE}")
                 print(render_cef_scan(scan_cef_discounts(CEF_DISCOUNTS_FILE)))
             except Exception as error:
@@ -841,10 +858,10 @@ def _condor(args: argparse.Namespace) -> int:
 
 
 def _cef(args: argparse.Namespace) -> int:
-    from trader.cef import CEF_DISCOUNTS_FILE, CEF_UNIVERSE, refresh_cef_discounts, render_cef_scan, scan_cef_discounts
+    from trader.cef import ALL_CEF_UNIVERSE, CEF_DISCOUNTS_FILE, refresh_cef_discounts, render_cef_scan, scan_cef_discounts
 
     if args.action == "refresh":
-        syms = [s.strip().upper() for s in args.symbols.split(",") if s.strip()] if args.symbols else list(CEF_UNIVERSE)
+        syms = [s.strip().upper() for s in args.symbols.split(",") if s.strip()] if args.symbols else list(ALL_CEF_UNIVERSE)
         df = refresh_cef_discounts(syms, days=args.days, path=CEF_DISCOUNTS_FILE)
         print(f"cached {len(df)} CEF discount rows across {df['symbol'].nunique()} funds -> {CEF_DISCOUNTS_FILE}")
     print(render_cef_scan(scan_cef_discounts(CEF_DISCOUNTS_FILE)))
@@ -972,6 +989,8 @@ def main() -> int:
     cmp.add_argument("--dev-only", action="store_true", help="screen strictly on dev bars before holdout_start (holdout blind)")
     cmp.add_argument("--cost-bps", type=float, default=DEFAULT_COST_BPS)
     cmp.add_argument("--risk", type=float, default=0.01, help="fraction of equity risked per trade, for sizing")
+    cmp.add_argument("--min-adv-m", type=float, default=None, help="minimum 20d avg daily dollar volume in $M")
+    cmp.add_argument("--max-adv-m", type=float, default=None, help="maximum 20d avg daily dollar volume in $M (e.g. 50 for fund-uninvestable cap)")
     cmp.add_argument("--idea-id", default="", help="optional idea id to link in trial ledger")
     cmp.add_argument("--no-ledger", action="store_true", help="do not append to registry/trials.jsonl")
     cmp.set_defaults(run=_compare)
@@ -1011,6 +1030,8 @@ def main() -> int:
     cat_scan.add_argument("--no-short-volume", action="store_true", help="skip FINRA Reg SHO short-volume scan")
     cat_scan.add_argument("--short-vol-min-z", type=float, default=2.0, help="min |z-score| to flag short-volume spike (default 2.0)")
     cat_scan.add_argument("--with-13f", action="store_true", help="include quarterly SEC 13F-HR institutional consensus scan")
+    cat_scan.add_argument("--no-odd-lot", action="store_true", help="skip SEC EDGAR SC TO odd-lot tender scan")
+    cat_scan.add_argument("--no-spinoffs", action="store_true", help="skip SEC EDGAR Form 10 spin-off scan")
     cat_scan.add_argument("--out", default="", help="optional path to save markdown report")
     cat_sub.add_parser("list").add_argument("--status", choices=sorted(CATALYST_TRANSITIONS))
     cat_add = cat_sub.add_parser("add", help="add a structured tactical event setup (requires stop, target, expiry)")
@@ -1047,6 +1068,8 @@ def main() -> int:
     idea_add = idea_sub.add_parser("add", help="add a graded idea to the pool")
     for flag in ("id", "created", "title", "source", "edge", "rules", "symbols", "grades", "rationale"):
         idea_add.add_argument(f"--{flag}", required=True)
+    idea_add.add_argument("--capacity-moat", default="", help="why $500M+ funds skip it (ADV cap, <$2B cap, odd-lot cap, mandate exclusion)")
+    idea_add.add_argument("--allow-crowded", action="store_true", help="bypass mandatory capacity-moat check")
     idea_add.add_argument("--allow-similar", action="store_true", help="bypass fuzzy duplicate guard")
     idea_chk = idea_sub.add_parser("check", help="check if a candidate title/symbols resembles prior ideas")
     idea_chk.add_argument("--title", required=True)

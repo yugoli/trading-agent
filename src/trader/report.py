@@ -9,7 +9,7 @@ import pandas as pd
 
 from trader.backtest import BacktestResult, run_backtest, split_locked, walk_forward, walk_forward_locked
 from trader.bars import BarsError
-from trader.cef import CEF_UNIVERSE
+from trader.cef import ALL_CEF_UNIVERSE, CEF_UNIVERSE, MUNI_CEF_UNIVERSE
 from trader.data import load_bars
 from trader.sizing import DEFAULT_RISK_PER_TRADE, position_fraction
 from trader.strategy import REGISTRY, target_positions
@@ -34,7 +34,29 @@ UNIVERSES: dict[str, tuple[str, ...]] = {
         "NET", "DDOG", "MDB", "TTD", "AXON", "DECK", "LULU", "HIMS",
     ),
     "cef": CEF_UNIVERSE,
+    "muni_cef": MUNI_CEF_UNIVERSE,
+    "all_cef": ALL_CEF_UNIVERSE,
+    "bdc": (
+        "ARCC", "MAIN", "HTGC", "OBDC", "FSK", "GBDC", "BXSL", "TRIN",
+        "CSWC", "GLAD", "GAIN", "FDUS", "CGBD", "TSLX", "MFIC", "NMFC",
+    ),
+    "smallcap": (
+        "BKE", "BOOT", "CALM", "CWH", "CVCO", "DXPE", "ENSG", "GFF", "HZO", "INSW",
+        "KTB", "MHO", "NMIH", "PATK", "PLAB", "PRDO", "SHOO", "SNEX", "TPH", "UFPI",
+    ),
+    "small_etf": (
+        "CSD", "MNA", "BDRY", "WOOD", "PFF", "PGX", "CWB", "ICVT",
+        "URNM", "COPX", "SILJ", "KWEB", "EWZ", "EWW", "AVUV", "IJS",
+    ),
 }
+UNIVERSES["uninvestable"] = tuple(
+    dict.fromkeys(
+        ALL_CEF_UNIVERSE
+        + UNIVERSES["bdc"]
+        + UNIVERSES["smallcap"]
+        + UNIVERSES["small_etf"]
+    )
+)
 UNIVERSES["all"] = UNIVERSES["core"] + UNIVERSES["mega"]
 UNIVERSES["expanded"] = tuple(
     dict.fromkeys(
@@ -79,6 +101,31 @@ class Comparison:
         return f"{self.strategy}/{self.symbol}"
 
 
+def avg_dollar_volume(bars: pd.DataFrame, window: int = 20) -> float:
+    """Mean daily dollar volume (Close * Volume) over the trailing `window` trading sessions."""
+    if bars.empty:
+        return 0.0
+    daily_dv = (bars["Close"] * bars["Volume"]).groupby(bars.index.date).sum()
+    if daily_dv.empty:
+        return 0.0
+    return float(daily_dv.iloc[-window:].mean())
+
+
+def _adv_in_bounds(
+    bars: pd.DataFrame,
+    min_adv_usd: float | None,
+    max_adv_usd: float | None,
+) -> bool:
+    if min_adv_usd is None and max_adv_usd is None:
+        return True
+    adv = avg_dollar_volume(bars)
+    if min_adv_usd is not None and adv < min_adv_usd:
+        return False
+    if max_adv_usd is not None and adv > max_adv_usd:
+        return False
+    return True
+
+
 def run_comparison(
     symbols: list[str],
     days: int,
@@ -88,6 +135,8 @@ def run_comparison(
     only_strategies: set[str] | None = None,
     feed: str = "auto",
     holdout_start: str | None = None,
+    min_adv_usd: float | None = None,
+    max_adv_usd: float | None = None,
 ) -> list[Comparison]:
     bars: dict[tuple[str, str, str], pd.DataFrame | None] = {}
     rows = []
@@ -104,7 +153,7 @@ def run_comparison(
                 except BarsError:
                     bars[key] = None
             frame = bars[key]
-            if frame is None:
+            if frame is None or not _adv_in_bounds(frame, min_adv_usd, max_adv_usd):
                 continue
             if holdout_start:
                 try:
@@ -233,6 +282,8 @@ def run_comparison_dev_only(
     only_strategies: set[str] | None = None,
     feed: str = "auto",
     folds: int = 5,
+    min_adv_usd: float | None = None,
+    max_adv_usd: float | None = None,
 ) -> list[DevComparison]:
     """Evaluate strategies ONLY on dev bars strictly before `holdout_start` (holdout blind)."""
     from trader.verifier import fold_sharpes
@@ -252,7 +303,7 @@ def run_comparison_dev_only(
                 except BarsError:
                     bars[key] = None
             frame = bars[key]
-            if frame is None:
+            if frame is None or not _adv_in_bounds(frame, min_adv_usd, max_adv_usd):
                 continue
             try:
                 dev_bars, _ = split_locked(frame, holdout_start)

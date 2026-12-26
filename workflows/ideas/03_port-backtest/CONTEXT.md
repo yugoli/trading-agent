@@ -17,20 +17,21 @@ Do NOT load: the whole `src/` tree, `live.py`, past reports.
 1. Run `uv run trader ideas list --status proposed`. If none exist, write `pass: nothing to backtest` to `reports/ideas/<date>/check-03.md` and proceed to step 04.
 2. For each proposed idea, write one file `src/trader/strategies/<name>.py`:
    - one pure, causal function: bars in, target position (`0..1`, or `-1..1` if `signed=True`) per bar out
-   - decorate with `@register(name, source=<url>, timeframe=..., edge=...)` (`1d` allowed for daily/swing/event ideas)
+   - decorate with `@register(name, source=<url>, timeframe=..., edge=...)` (`1d` allowed for daily/swing/event ideas). **Small-capacity requirement:** every strategy targeting `@cef`, `@muni_cef`, `@bdc`, `@smallcap`, `@small_etf`, or `@uninvestable` MUST set `limit_order=True, max_spread_bps=35` (or tighter).
    - a comment noting any simplification vs the original source
    - apply the EVENT FILTER using `data/events.csv` where applicable
    - import it in `src/trader/strategies/__init__.py` and add to `INTRADAY` in `tests/test_strategy.py` if it must be flat overnight.
 3. Run `uv run pytest`, which includes the no-lookahead test. Fix the strategy, never the tests.
 4. For each strategy (screen **dev-only first** so holdout stays blind until `verify`):
-   - Long-only intraday (`5m`/`15m`/`1h`, `session="rth"`): run `uv run trader compare <idea symbols + @core or @sectors/@highbeta/@midcap> --strategy <name> --days 700 --cost-bps 2 --dev-only --idea-id <id>`.
-   - Extended / `23x5` overnight strategies (`session="23x5"`): register with `session="23x5"` and screen with `--cost-bps 10 --dev-only --idea-id <id>` (stress at 15 bps; live runner automatically uses collared limit orders with `extended_hours=True`).
-   - Daily (`1d`) / event-driven strategies: refresh events if needed (`uv run python scripts/build_events.py --all-feeds`) and run `uv run trader compare <idea symbols + @expanded or relevant @universe> --strategy <name> --days 2500 --cost-bps 2 --dev-only --idea-id <id>`.
-   - Signed pair (`signed=True`): run `uv run trader verify <name> <long_sym> --short-symbol <short_sym> --days 700 --cost-bps 2 --idea-id <id> --coach` first (and `uv run trader pair <name> <long_sym> <short_sym> --days 700 --cost-bps 2 5 --idea-id <id>` only on dev survivors).
-   - For dev survivors, run full `uv run trader compare ... --cost-bps 2` and `--cost-bps 5` to inspect both single-symbol `PAPER` verdicts and the `POOLED PAPER` basket verdict (essential for event/calendar/filing strategies across wider baskets like `@midcap`, `@highbeta`, `@sectors`, `@expanded`).
+   - **Small-capacity realistic costs:** use `--cost-bps 10` as base (which automatically stress-tests at `2x = 20 bps` in `trader verify`!) and `--min-adv-m 1 --max-adv-m 50` when screening `@smallcap` / `@small_etf` / `@uninvestable` universes.
+   - Long-only intraday (`5m`/`15m`/`1h`, `session="rth"`): run `uv run trader compare <idea symbols or @smallcap/@small_etf> --strategy <name> --days 700 --cost-bps 10 --min-adv-m 1 --max-adv-m 50 --dev-only --idea-id <id>`.
+   - Extended / `23x5` overnight strategies (`session="23x5"`): register with `session="23x5"` and screen with `--cost-bps 10 --dev-only --idea-id <id>` (stress at 15–20 bps; live runner automatically uses collared limit orders with `extended_hours=True`).
+   - Daily (`1d`) / event-driven / CEF / BDC strategies: refresh events/CEFs if needed (`uv run python scripts/build_events.py --all-feeds`, `uv run trader cef refresh`) and run `uv run trader compare <idea symbols or @all_cef/@bdc/@smallcap/@uninvestable> --strategy <name> --days 2500 --cost-bps 10 --min-adv-m 1 --max-adv-m 50 --dev-only --idea-id <id>`.
+   - Signed pair (`signed=True`): run `uv run trader verify <name> <long_sym> --short-symbol <short_sym> --days 700 --cost-bps 10 --idea-id <id> --coach` first (and `uv run trader pair <name> <long_sym> <short_sym> --days 700 --cost-bps 10 20 --idea-id <id>` only on dev survivors).
+   - For dev survivors, run full `uv run trader compare ... --cost-bps 10` and `--cost-bps 20` to inspect both single-symbol `PAPER` verdicts and the `POOLED PAPER` basket verdict (essential for event/calendar/filing/CEF strategies across wider baskets like `@all_cef`, `@bdc`, `@smallcap`, `@uninvestable`).
 5. For every idea surviving dev screening (or earning single-symbol `PAPER` / `POOLED PAPER`):
    - Run the two-stage verifier against dev + trial ledger (`config/verifier.json`, `registry/trials.jsonl`):
-     `uv run trader verify <name> <best_symbol> --days 700 --cost-bps 2 --idea-id <id> --coach` (use `--days 2500` for `1d` strategies; add `--short-symbol <inverse_etf>` for signed pairs).
+     `uv run trader verify <name> <best_symbol> --days 700 --cost-bps 10 --idea-id <id> --coach` (use `--days 2500` for `1d` strategies; add `--short-symbol <inverse_etf>` for signed pairs).
    - **Bounded dev-only refinement (max 2 retries / 3 total attempts):** If `dev_passed` is `false`, inspect ONLY the `--coach` JSON (`dev`, `folds_sharpe`, `dsr_dev`, `cost_stress_return_pct`, `mcpt`, `dev_fails` — holdout stays blind).
      - Only adjust structural/economic rules (e.g., volatility/trend/session/event filter, exit rule, lookback family); never grid-search magic numbers.
      - Re-run `uv run pytest` and `uv run trader verify ... --coach`. Every attempt appends to `registry/trials.jsonl` so DSR honestly penalizes the extra trials.
