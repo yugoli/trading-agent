@@ -100,3 +100,62 @@ def test_journal_reconciles_new_and_legacy_orders(tmp_path):
     report = render_slippage_report(recs, assumed_bps=5.0)
     assert "TSLA" in report and "QQQ" in report
     assert "EXCEEDS ASSUMED" in report
+
+
+def test_unfilled_limit_order_adverse_selection_and_migration(tmp_path):
+    from trader.slippage import missed_move_bps, summarize_fill_rate
+
+    assert missed_move_bps("buy", 100.0, 101.0) == pytest.approx(100.0)   # ran up without us = +100bp adverse
+    assert missed_move_bps("sell", 100.0, 99.0) == pytest.approx(100.0)   # dropped without us = +100bp adverse
+
+    j = Journal(tmp_path / "journal.db")
+    j.record_order_ref(
+        "ord-fill", "CSQ", "cef_discount", "buy",
+        "2026-12-08T15:54:00+00:00", 15.00, order_type="limit", limit_price=15.02,
+    )
+    j.record_order_ref(
+        "ord-miss", "ETV", "cef_discount", "buy",
+        "2026-12-08T15:54:00+00:00", 14.00, order_type="limit", limit_price=14.02,
+    )
+
+    @dataclass
+    class _LimOrder:
+        filled_avg_price: str | None
+        filled_qty: str | None
+        filled_at: pd.Timestamp | None
+        status: str
+        order_type: str = "limit"
+        limit_price: str | None = None
+
+    client = _FakeClient(
+        {
+            "ord-fill": _LimOrder("15.01", "10", pd.Timestamp("2026-12-08T15:54:05+00:00"), "filled", "limit", "15.02"),
+            "ord-miss": _LimOrder(None, "0", None, "expired", "limit", "14.02"),
+        }
+    )
+
+    def _bars(sym: str, ts: pd.Timestamp) -> pd.DataFrame:
+        t0 = ts.floor("1min")
+        # ETV ran up to 14.30 by end of session after limit 14.02 went unfilled -> ~+200bp missed move
+        pxs = [15.00, 15.05] if sym == "CSQ" else [14.00, 14.30]
+        return pd.DataFrame(
+            {"Open": pxs, "High": pxs, "Low": pxs, "Close": pxs, "Volume": [100, 100]},
+            index=pd.DatetimeIndex([t0, t0 + pd.Timedelta(minutes=5)]),
+        )
+
+    assert reconcile_fills(j, client, bar_loader=_bars) == 2
+    # Terminal expired order must NOT stay in unreconciled_orders()
+    assert j.unreconciled_orders() == []
+
+    recs = j.slippage_records()
+    fr = summarize_fill_rate(recs)
+    assert fr is not None
+    assert fr.filled == 1 and fr.unfilled_terminal == 1
+    assert fr.fill_rate_pct == pytest.approx(50.0)
+    assert fr.adverse_selection_flag is True
+    assert fr.mean_missed_bps is not None and fr.mean_missed_bps > 150.0
+
+    rep = render_slippage_report(recs, assumed_bps=5.0)
+    assert "Fill rate & unfilled orders:" in rep
+    assert "ADVERSE SELECTION" in rep
+    assert "expired" in rep

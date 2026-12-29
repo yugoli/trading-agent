@@ -25,6 +25,7 @@ def test_uncorrelated_sleeve_improves_sharpe_and_cuts_dd():
     assert audit.days == 400
     assert abs(audit.corr_matrix["A"]["B"]) < 0.05
     assert not audit.high_corr_pairs
+    assert audit.effective_bets == pytest.approx(2.0, abs=0.05)
 
     norm_book = next(x for x in audit.books if x.label == "deployed (norm 1x)")
     assert norm_book.sharpe > max(s.sharpe for s in audit.sleeves)
@@ -32,6 +33,7 @@ def test_uncorrelated_sleeve_improves_sharpe_and_cuts_dd():
     assert all(m.delta_sharpe > 0 for m in audit.marginals)
     rendered = render_portfolio_audit(audit)
     assert "Book Combinations:" in rendered and "Leave-One-Out Marginal" in rendered
+    assert "effective bets:" in rendered
 
 
 def test_duplicate_sleeve_flagged_and_inverse_vol_weights():
@@ -43,6 +45,7 @@ def test_duplicate_sleeve_flagged_and_inverse_vol_weights():
     assert audit.corr_matrix["S1"]["S2"] == pytest.approx(1.0, abs=1e-3)
     assert len(audit.high_corr_pairs) == 1
     assert audit.high_corr_pairs[0][2] == pytest.approx(1.0, abs=1e-3)
+    assert audit.effective_bets == pytest.approx(1.0, abs=0.05)
     # Normalized deployed holds 50/50 -> higher vol than S1 alone; inverse-vol lowers vol closer to S1
     ew = next(x for x in audit.books if x.label == "equal-weight (1x)")
     iv = next(x for x in audit.books if x.label == "inverse-vol (1x)")

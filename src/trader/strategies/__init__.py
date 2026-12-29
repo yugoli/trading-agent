@@ -1,6 +1,7 @@
 """Importing this package registers every strategy module in it."""
 
 from trader.strategies import (  # noqa: F401
+    bond_month_end,
     calendar_effects,
     cef_discount,
     cftc_crowding,

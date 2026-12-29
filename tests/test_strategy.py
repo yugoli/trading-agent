@@ -171,3 +171,20 @@ def test_daily_bar_prior_day_guard_and_close_freshness():
     # Intraday timeframes keep exact bar_ts + delta
     intraday = pd.Timestamp("2026-12-16 10:30", tz=tz)
     assert bar_closed_at("5m", intraday, pd.Timestamp("2026-12-16 10:34", tz=tz)) == pd.Timestamp("2026-12-16 10:35", tz=tz)
+
+
+def test_bond_month_end_holds_final_five_trading_days_of_month():
+    idx = pd.bdate_range("2026-01-02", "2026-02-10", tz="America/New_York")
+    # Exclude MLK Day (2026-01-19) so index matches NYSE sessions
+    idx = idx[idx.normalize() != pd.Timestamp("2026-01-19", tz="America/New_York")]
+    bars = pd.DataFrame(
+        {"Open": 100.0, "High": 101.0, "Low": 99.0, "Close": 100.0, "Volume": 500_000},
+        index=idx,
+    )
+    spec = REGISTRY["bond_month_end"]
+    assert spec.limit_order is True and spec.max_spread_bps == 35.0
+    out = target_positions(spec, bars)
+    # Jan 2026 last trading day is Fri Jan 30 -> signal 1.0 on Jan 23, 26, 27, 28, 29 (5 days) and 0.0 on Jan 30 (exits Feb 2 open)
+    jan_ones = [str(ts.date()) for ts, v in out.items() if v == 1.0]
+    assert jan_ones == ["2026-01-23", "2026-01-26", "2026-01-27", "2026-01-28", "2026-01-29"]
+    assert out.loc[pd.Timestamp("2026-01-30", tz="America/New_York")] == 0.0

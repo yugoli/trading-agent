@@ -15,25 +15,32 @@ from trader.strategy import REGISTRY, StrategySpec
 from trader.report import pool_overfit_audit, run_comparison_dev_only
 from trader.verifier import (
     CSCVResult,
+    ExTopDaysResult,
     MonteCarloDDResult,
+    RandomEntryResult,
     SPAResult,
     TrialLedger,
     VerifierError,
     coach_view,
     cscv_pbo,
+    daily_clustered_t,
     deflated_sharpe,
     dsr_sensitivity,
+    ex_top_days,
     expected_max_sharpe,
     fold_sharpes,
+    forward_stretch_percentile,
     hansen_spa_test,
     load_verifier_rules,
     mcpt_test,
     monte_carlo_trade_dd,
     permute_bars,
+    random_entry_control,
     render_verification,
     rules_fingerprint,
     strategy_fingerprint,
     verify_strategy,
+    years_to_significance,
 )
 
 
@@ -488,3 +495,128 @@ def test_pool_overfit_audit_and_verifier_mc_dd(tmp_path):
         assert rep.mc_dd is not None
         assert "MC Trade-DD" in render_verification(rep)
         assert "mc_dd" in coach_view(rep.record)
+
+
+def test_ex_top_days_detects_outlier_carried_strategy():
+    idx = pd.bdate_range("2024-01-02", periods=60)
+    # 55 small losing days (-0.1%) + 5 giant crash-rebound days (+4.0%) -> positive overall, negative ex-top-5
+    vals = [-0.001] * 55 + [0.04] * 5
+    r = pd.Series(vals, index=idx)
+    res = ex_top_days(r, k=5)
+    assert isinstance(res, ExTopDaysResult)
+    assert res.full_return_pct > 10.0
+    assert res.ex_return_pct < 0.0
+    assert res.top_k_share_pct > 100.0
+    assert res.dropped == 5
+
+    # Steady positive edge survives dropping top 10 days
+    steady = pd.Series([0.003] * 60, index=idx)
+    res_steady = ex_top_days(steady, k=10)
+    assert res_steady is not None
+    assert res_steady.ex_return_pct > 10.0
+
+
+def test_daily_clustered_t_years_to_significance_and_forward_stretch():
+    # Clustering correlated same-day trades lowers t vs treating them as independent days
+    rets = [0.02, 0.02, 0.02, 0.02, 0.01, 0.01, 0.01, 0.01, -0.01, -0.01, -0.01, -0.01, 0.015, 0.015, 0.015, 0.015, 0.005, 0.005, 0.005, 0.005]
+    same_days = [f"2026-01-0{(i // 4) + 1}" for i in range(len(rets))]
+    distinct_days = [f"2026-01-{i + 1:02d}" for i in range(len(rets))]
+    t_clustered, k_c = daily_clustered_t(rets, same_days)
+    t_indep, k_i = daily_clustered_t(rets, distinct_days)
+    assert k_c == 5 and k_i == 20
+    assert t_clustered is not None and t_indep is not None
+    assert 0 < t_clustered < t_indep
+
+    # Time to significance: daily Sharpe 0.063 (~1.0 ann Sharpe) needs ~4 years for t=2
+    idx = pd.bdate_range("2024-01-02", periods=252)
+    rng = np.random.default_rng(7)
+    raw = rng.normal(0.0, 0.01, size=252)
+    raw = (raw - raw.mean()) / raw.std(ddof=1) * 0.01 + 0.00063
+    yrs = years_to_significance(pd.Series(raw, index=idx), target_t=2.0)
+    assert yrs is not None and 3.5 <= yrs <= 4.5
+    assert years_to_significance(pd.Series(-raw, index=idx)) is None
+
+    # Forward stretch percentile: terrible forward sits near 0%, strong forward near 100%
+    bt = [0.01, -0.005, 0.008, -0.004, 0.012, -0.003, 0.009, -0.002, 0.011, -0.001]
+    assert forward_stretch_percentile(bt, [-0.05, -0.05]) == 0.0
+    assert forward_stretch_percentile(bt, [0.05, 0.05]) == 100.0
+    assert forward_stretch_percentile(bt, []) is None
+
+
+def test_random_entry_control_separates_drift_from_timing_edge():
+    # Alternating daily bars: buying after down days beats random entries
+    idx = pd.bdate_range("2024-01-02", periods=200, tz="America/New_York")
+    rets = np.array([0.02 if i % 2 == 0 else -0.015 for i in range(len(idx))])
+    opens = 100.0 * np.cumprod(1.0 + np.concatenate(([0.0], rets[:-1])))
+    closes = opens * (1.0 + rets)
+    bars = pd.DataFrame(
+        {"Open": opens, "High": np.maximum(opens, closes) * 1.002, "Low": np.minimum(opens, closes) * 0.998, "Close": closes, "Volume": 1e6},
+        index=idx,
+    )
+    # Signal 1 on even days (so shift(1) holds odd-to-even? check: open[i+1]/open[i] - 1 == rets[i])
+    # rets[i] == +0.02 on even i -> want held[i]=1 on even i -> target[i-1]=1 on odd i-1 (where close < open)
+    target = (bars["Close"] < bars["Open"]).astype(float)
+    res_good = random_entry_control(bars, target, n_draws=300, seed=42)
+    assert isinstance(res_good, RandomEntryResult)
+    assert res_good.trades_used >= 50
+    assert res_good.beats_pct >= 99.0
+    assert res_good.p_value < 0.02
+
+    # Random-drift market, entering every 5th day -> should NOT beat 95% of random entries
+    drift_bars = make_bars(days=60, freq="1D", drift=0.02, seed=13) if False else pd.DataFrame(
+        {
+            "Open": 100.0 * np.cumprod(1.0 + np.random.default_rng(13).normal(0.001, 0.01, size=200)),
+            "High": 100.0,
+            "Low": 100.0,
+            "Close": 100.0,
+            "Volume": 1e6,
+        },
+        index=idx,
+    )
+    drift_bars["Close"] = drift_bars["Open"] * 1.001
+    drift_bars["High"] = drift_bars["Close"] * 1.002
+    drift_bars["Low"] = drift_bars["Open"] * 0.998
+    periodic = pd.Series([1.0 if i % 5 == 0 else 0.0 for i in range(len(idx))], index=idx)
+    res_drift = random_entry_control(drift_bars, periodic, n_draws=300, seed=42)
+    assert res_drift.beats_pct < 95.0
+
+
+def test_verifier_strategy_ledger_gates_ex_top_days_delay_and_random_entry(tmp_path):
+    idx = pd.bdate_range("2024-01-02", periods=200, tz="America/New_York")
+    # Build alternating bars where 1-bar delay flips the sign of every trade
+    rets = np.array([0.02 if i % 2 == 0 else -0.015 for i in range(len(idx))])
+    opens = 100.0 * np.cumprod(1.0 + np.concatenate(([0.0], rets[:-1])))
+    closes = opens * (1.0 + rets)
+    bars = pd.DataFrame(
+        {"Open": opens, "High": np.maximum(opens, closes) * 1.002, "Low": np.minimum(opens, closes) * 0.998, "Close": closes, "Volume": 1e6},
+        index=idx,
+    )
+    cutoff = str(idx[160].date())
+    cfg = _rules(cutoff)
+    cfg["dev"]["require_ex_top_days_positive"] = True
+    cfg["dev"]["ex_top_days_k"] = 5
+    cfg["dev"]["require_delay_positive"] = True
+    cfg["dev"]["random_entry_draws"] = 200
+    cfg["dev"]["random_entry_min_beats"] = 0.95
+    rules_path = tmp_path / "verifier.json"
+    rules_path.write_text(json.dumps(cfg))
+    rules = load_verifier_rules(rules_path)
+    ledger = TrialLedger(tmp_path / "trials.jsonl")
+    ideas_path = tmp_path / "ideas.json"
+    ideas_path.write_text("[]")
+
+    fragile = StrategySpec("fragile_osc", "test", "1d", lambda b: (b["Close"] < b["Open"]).astype(float), edge="test")
+    rep = verify_strategy(
+        fragile, bars, rules, ledger, symbol="SPY", cost_bps=0.0,
+        ideas_path=ideas_path, rules_path=rules_path,
+    )
+    # Passes random-entry and ex-top-days, but fails 1-bar delay because 1 bar later buys the down day!
+    assert rep.random_entry is not None and rep.random_entry.beats_pct >= 95.0
+    assert rep.ex_top_days is not None and rep.ex_top_days.ex_return_pct > 0
+    assert rep.delay_stress is not None and rep.delay_stress.return_pct < 0
+    assert rep.dev_passed is False
+    assert any("1-bar delay" in f for f in rep.dev_fails)
+    rendered = render_verification(rep)
+    assert "1-bar Delay Stress" in rendered and "Ex-Top-" in rendered and "Random-Entry Control" in rendered
+    cv = coach_view(rep.record)
+    assert "ex_top_days" in cv and "delay_stress_return_pct" in cv and "random_entry" in cv and "daily_t" in cv

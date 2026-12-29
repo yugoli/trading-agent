@@ -149,3 +149,28 @@ def test_judge_pooled_passes_low_frequency_basket_and_rejects_outlier(result):
     assert "SPY" in core and "TLT" in core and len(core) == len(set(core))
     with pytest.raises(ValueError, match="unknown universe"):
         resolve_symbols("@doesnotexist")
+
+
+def test_judge_pooled_rejects_few_distinct_entry_dates(result):
+    from trader.verdict import judge_pooled
+
+    # 8 correlated ETFs entering on the exact same 7 dates = 56 trades, but only 7 independent dates -> PASS
+    same_7 = tuple(f"2026-07-0{i}" for i in range(1, 8))
+    clustered = _shape(
+        result, return_pct=4.0, trades=7, win_rate_pct=71.0, avg_win_pct=2.0, avg_loss_pct=1.0,
+        expectancy_pct=1.0, entry_dates=same_7,
+    )
+    v_clustered = judge_pooled([(clustered, clustered)] * 8)
+    assert v_clustered.label == "pass"
+    assert any("distinct pooled entry dates" in r for r in v_clustered.reasons)
+
+    # 4 symbols entering across 20 distinct calendar dates -> PAPER
+    spread = [
+        _shape(
+            result, return_pct=4.0, trades=8, win_rate_pct=62.5, avg_win_pct=2.0, avg_loss_pct=1.0,
+            expectancy_pct=0.8, entry_dates=tuple(f"2026-07-{k * 5 + j + 1:02d}" for j in range(8)),
+        )
+        for k in range(4)
+    ]
+    v_spread = judge_pooled([(s, s) for s in spread])
+    assert v_spread.label == "paper" and v_spread.reasons == ()

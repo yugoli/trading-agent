@@ -85,3 +85,47 @@ def test_completed_bars_keeps_full_bucket():
     one_min = make_bars(days=1, freq="1min")
     out = completed_bars(one_min.iloc[:15], "5m")
     assert len(out) == 3
+
+
+def test_missing_trading_days_filters_gap_spanning_trades_and_ignores_holidays():
+    from trader.backtest import missing_trading_days
+
+    # Dec 31, Jan 2 (Jan 1 holiday), Jan 5, [missing Jan 6], Jan 7, Jan 8, Jan 9
+    dates = pd.DatetimeIndex(
+        ["2025-12-31", "2026-01-02", "2026-01-05", "2026-01-07", "2026-01-08", "2026-01-09"],
+        tz="America/New_York",
+    )
+    # Artificial +50% jump across missing Jan 6 while held, plus clean trade Jan 8 -> Jan 9
+    closes = [100.0, 100.0, 100.0, 150.0, 151.0, 152.0]
+    bars = pd.DataFrame(
+        {"Open": closes, "High": closes, "Low": closes, "Close": closes, "Volume": 1_000_000},
+        index=dates,
+    )
+    missing = missing_trading_days(bars)
+    # Jan 1 is New Year's Day (NYSE holiday), so ONLY Jan 6 is a missing trading day
+    assert [str(d.date()) for d in missing] == ["2026-01-06"]
+
+    # Signal 1 on Jan 2 -> fills Jan 5 open (100), holds across missing Jan 6, exits Jan 8 open (151)
+    # Clean trade: signal 1 on Jan 8 -> fills Jan 9 open (152) and finalizes
+    def sig(b: pd.DataFrame) -> pd.Series:
+        s = pd.Series(0.0, index=b.index)
+        s.iloc[1] = 1.0  # Jan 2 -> enters Jan 5
+        s.iloc[2] = 1.0  # Jan 5 -> holds across missing Jan 6
+        s.iloc[4] = 1.0  # Jan 8 -> clean trade
+        return s
+
+    spec = StrategySpec("gap_test", "test", "1d", sig, edge="test")
+    raw = run_backtest(spec, bars, cost_bps=0.0, filter_missing_days=False)
+    clean = run_backtest(spec, bars, cost_bps=0.0, filter_missing_days=True)
+    assert raw.return_pct > 40.0
+    assert clean.gap_filtered_trades == 1
+    assert clean.trades == raw.trades - 1
+    assert clean.return_pct < 5.0
+
+    # NYSE holiday (MLK Day 2026-01-19) must NOT be treated as a missing trading day
+    hol_dates = pd.DatetimeIndex(["2026-01-16", "2026-01-20", "2026-01-21"], tz="America/New_York")
+    hol_bars = pd.DataFrame(
+        {"Open": [100.0, 101.0, 102.0], "High": [100.0, 101.0, 102.0], "Low": [100.0, 101.0, 102.0], "Close": [100.0, 101.0, 102.0], "Volume": 1000},
+        index=hol_dates,
+    )
+    assert missing_trading_days(hol_bars) == ()

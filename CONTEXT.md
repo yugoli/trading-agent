@@ -39,6 +39,7 @@ Strategies declare a session (`rth`, `extended`, `23x5`; `src/trader/sessions.py
 - Ideas by stage: `uv run trader ideas list --status <status>`
 - Today's idea run: what exists in `reports/ideas/<date>/` and the first line of each `check-NN.md`
 - What is trading: `uv run trader deploy list`; runner up if `pgrep -f "bin/trader paper"` prints a pid
+- Forward scoreboard (live + retired sleeves, fill rate, backtest stretch, replay parity): `uv run trader forward --reconcile --with-replay`
 - Last reports: newest `reports/*-midday.md` and `reports/*-eod.md`
 - Scheduled-run transcripts: `logs/task-<task>.log`
 - Dashboard: `http://localhost:8787` (log `logs/dashboard.log`)

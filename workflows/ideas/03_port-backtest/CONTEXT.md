@@ -32,10 +32,11 @@ Do NOT load: the whole `src/` tree, `live.py`, past reports.
 5. For every idea surviving dev screening (or earning single-symbol `PAPER` / `POOLED PAPER`):
    - Run the two-stage verifier against dev + trial ledger (`config/verifier.json`, `registry/trials.jsonl`):
      `uv run trader verify <name> <best_symbol> --days 700 --cost-bps 10 --idea-id <id> --coach` (use `--days 2500` for `1d` strategies; add `--short-symbol <inverse_etf>` for signed pairs).
-   - **Bounded dev-only refinement (max 2 retries / 3 total attempts):** If `dev_passed` is `false`, inspect ONLY the `--coach` JSON (`dev`, `folds_sharpe`, `dsr_dev`, `cost_stress_return_pct`, `mcpt`, `dev_fails` — holdout stays blind).
-     - Only adjust structural/economic rules (e.g., volatility/trend/session/event filter, exit rule, lookback family); never grid-search magic numbers.
+   - **Hypothesis-first & anti-rescue discipline (max 2 retries / 3 total attempts):** If `dev_passed` is `false`, inspect ONLY the `--coach` JSON (`dev`, `folds_sharpe`, `dsr_dev`, `cost_stress_return_pct`, `delay_stress_return_pct`, `ex_top_days`, `daily_t`, `random_entry`, `mcpt`, `dev_fails` — holdout stays blind).
+     - **Do NOT slap post-hoc gates, regime filters, sizing dials, or exit tweaks onto a losing base entry.** Filters do not rescue entries with no edge (Strategy Ledger: 0/57 gates, 0/19 exits rescued a dead entry). Only retry to fix a concrete coding/data bug or test a pre-declared structural hypothesis from step 01; never grid-search magic numbers.
+     - **Bugs look like edges:** if a result looks unusually strong, audit first for cross-timeframe join lookahead (backward/completed bar only), time-of-day filters disguised as indicator gates, missing-day/stale-quote gaps, unadjusted splits/dividends, or 1-bar delay collapse.
      - Re-run `uv run pytest` and `uv run trader verify ... --coach`. Every attempt appends to `registry/trials.jsonl` so DSR honestly penalizes the extra trials.
-     - Stop after 3 total dev attempts. If still failing dev (including MCPT `p > 0.05` or 2x cost stress), treat as `PASS` and reject in step 6.
+     - Stop after 3 total dev attempts. If still failing dev (including MCPT `p > 0.05`, random-entry control `< 95%`, ex-top-10 days `<= 0`, 1-bar delay `<= 0`, or 2x cost stress), treat as `PASS` and reject in step 6.
    - Only pass `--check-holdout` (without `--coach`) on the best dev survivor of the run (respects the 30-day rolling holdout touch budget).
    - Run `uv run trader chart <strategy> <best_symbol> --holdout-start 2026-06-01` (and each `PAPER` pair) to generate `reports/charts/<strategy>-<symbol>.png`.
    - Set status to `backtested`: `uv run trader ideas set <id> backtested --note "<verdict summary with IS/HO returns, trades, PF, DSR, MCPT p, folds, sizing, 2bp vs 5bp>"`.

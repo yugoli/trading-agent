@@ -10,7 +10,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from trader.backtest import DEFAULT_CASH, DEFAULT_COST_BPS, BacktestResult
+from trader.backtest import DEFAULT_CASH, DEFAULT_COST_BPS, BacktestResult, missing_trading_days, trade_spans_gap
 from trader.strategy import StrategySpec, target_positions
 
 TRADING_DAYS = 252
@@ -26,16 +26,21 @@ def _open_to_open(bars: pd.DataFrame) -> pd.Series:
     return nxt / bars["Open"] - 1
 
 
-def _trade_returns(held: pd.Series, bar_returns: pd.Series, round_trip_cost: float) -> pd.Series:
-    """Percent return of each trade: a run of bars holding the same side."""
+def _trade_returns_and_bounds(
+    held: pd.Series, bar_returns: pd.Series, round_trip_cost: float
+) -> tuple[pd.Series, tuple[pd.Timestamp, ...], tuple[pd.Timestamp, ...]]:
+    """Percent return, entry timestamp, and exit timestamp of each trade run."""
     side = np.sign(held)
     run_id = (side != side.shift()).cumsum()
     holding = side != 0
     if not holding.any():
-        return pd.Series(dtype=float)
+        return pd.Series(dtype=float), (), ()
     grouped = (1 + bar_returns[holding]).groupby(run_id[holding]).prod() - 1
     weights = held.abs()[holding].groupby(run_id[holding]).first()
-    return (grouped - round_trip_cost * weights) * 100
+    ts_ser = pd.Series(held.index[holding], index=held.index[holding])
+    first_ts = tuple(pd.Timestamp(ts) for ts in ts_ser.groupby(run_id[holding]).first())
+    last_ts = tuple(pd.Timestamp(ts) for ts in ts_ser.groupby(run_id[holding]).last())
+    return (grouped - round_trip_cost * weights) * 100, first_ts, last_ts
 
 
 def run_pair_backtest(
@@ -45,6 +50,7 @@ def run_pair_backtest(
     cash: float = DEFAULT_CASH,
     cost_bps: float = DEFAULT_COST_BPS,
     target: pd.Series | None = None,
+    filter_missing_days: bool = True,
 ) -> BacktestResult:
     if not spec.signed:
         raise PairError(f"{spec.name} is not a signed strategy; use the single-symbol backtest")
@@ -61,10 +67,27 @@ def run_pair_backtest(
     turnover = long_w.diff().abs().fillna(long_w) + short_w.diff().abs().fillna(short_w)
     net = gross - turnover * cost_rate
 
+    trades, first_ts, last_ts = _trade_returns_and_bounds(
+        held, long_w * _open_to_open(long_bars) + short_w * _open_to_open(short_bars), 2 * cost_rate
+    )
+    gap_filtered = 0
+    if filter_missing_days and len(trades) > 0:
+        missing = missing_trading_days(long_bars)
+        if missing:
+            spans = [trade_spans_gap(et, xt, missing) for et, xt in zip(first_ts, last_ts)]
+            gap_filtered = sum(spans)
+            if gap_filtered > 0:
+                net = net.copy()
+                for is_gap, et, xt in zip(spans, first_ts, last_ts):
+                    if is_gap:
+                        net.loc[(net.index >= et) & (net.index <= xt)] = 0.0
+                trades = trades.iloc[[i for i, s in enumerate(spans) if not s]]
+                first_ts = tuple(et for et, s in zip(first_ts, spans) if not s)
+
+    entry_dates = tuple(ts.strftime("%Y-%m-%d") for ts in first_ts)
     equity = cash * (1 + net).cumprod()
     daily = equity.resample("1D").last().dropna().pct_change().dropna()
     drawdown = equity / equity.cummax() - 1
-    trades = _trade_returns(held, long_w * _open_to_open(long_bars) + short_w * _open_to_open(short_bars), 2 * cost_rate)
     wins, losses = trades[trades > 0], -trades[trades < 0]
     avg_win = float(wins.mean()) if len(wins) else 0.0
     avg_loss = float(losses.mean()) if len(losses) else 0.0
@@ -91,6 +114,8 @@ def run_pair_backtest(
         worst_day_pct=float(daily.min() * 100) if len(daily) else 0.0,
         daily_returns=daily,
         trade_returns=tuple(float(x) / 100.0 for x in trades),
+        entry_dates=entry_dates,
+        gap_filtered_trades=gap_filtered,
     )
 
 

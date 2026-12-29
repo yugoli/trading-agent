@@ -15,7 +15,8 @@
     "status": "rejected",
     "note": "late_day_gamma, 480 sessions (2024-12..2026-11), 2bp/side: PASS on all 4. Holdout SPY -2.2% (29 tr, PF 0.16), QQQ -2.8% (33, 0.23), IWM -2.6% (34, 0.20), DIA -0.7% (22, 0.45); win 21-24%, exp -3 to -9 bp/trade. In-sample also negative everywhere. Unfiltered and macro-skip variants equally bad: the filter is not the problem, the edge is.",
     "grades": {},
-    "rationale": ""
+    "rationale": "",
+    "capacity_moat": ""
   },
   {
     "id": "2026-11-16-b",
@@ -33,7 +34,8 @@
     "status": "rejected",
     "note": "owner rejected 2026-11-17",
     "grades": {},
-    "rationale": ""
+    "rationale": "",
+    "capacity_moat": ""
   },
   {
     "id": "2026-11-16-c",
@@ -51,7 +53,8 @@
     "status": "rejected",
     "note": "ibs_reversion, 5m bars, 480 sessions, 2bp/side: PASS on all 4, mainly too few trades (4-10 holdout per symbol vs 30 needed). Holdout SPY +4.7% (6 tr, PF 9.7) but in-sample -2.7%; QQQ +4.6% (4) / IS -2.2%; IWM -0.9% (10, PF 0.91); DIA -2.9% (7, PF 0.47). Event filter cut holdout return in all 4 (unfiltered holdout SPY +8.2%, QQQ +7.3%, IWM +1.8%, DIA -0.7%). Sample too small to judge either way.",
     "grades": {},
-    "rationale": ""
+    "rationale": "",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-03-a",
@@ -75,7 +78,8 @@
       "asymmetry": 1,
       "novelty": 5
     },
-    "rationale": "Most-replicated event effect here, including published decay, and uncorrelated with every intraday rule tested; loser is vague and there is no stop. Weakest: asymmetry (time exit only), and ~13 trades in 700 days cannot reach the 30 holdout trades the PAPER gate requires."
+    "rationale": "Most-replicated event effect here, including published decay, and uncorrelated with every intraday rule tested; loser is vague and there is no stop. Weakest: asymmetry (time exit only), and ~13 trades in 700 days cannot reach the 30 holdout trades the PAPER gate requires.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-03-b",
@@ -99,7 +103,8 @@
       "asymmetry": 1,
       "novelty": 4
     },
-    "rationale": "Named forced buyer, multi-decade OOS replication across countries, pure calendar rule on our bars. Weakest: asymmetry (no stop, time exit), plus ~24 trades in 700 days is under the 30-holdout PAPER gate and QuantConnect 2001-18 Sharpe was only 0.20."
+    "rationale": "Named forced buyer, multi-decade OOS replication across countries, pure calendar rule on our bars. Weakest: asymmetry (no stop, time exit), plus ~24 trades in 700 days is under the 30-holdout PAPER gate and QuantConnect 2001-18 Sharpe was only 0.20.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-03-c",
@@ -123,7 +128,8 @@
       "asymmetry": 1,
       "novelty": 4
     },
-    "rationale": "Peer-reviewed with OOS years and independent decay reports; fully mechanical. Weakest: asymmetry (time exit only); edge mechanism is plausible but recent long-run SPY data (1990-2026) calls the week mostly normal."
+    "rationale": "Peer-reviewed with OOS years and independent decay reports; fully mechanical. Weakest: asymmetry (time exit only); edge mechanism is plausible but recent long-run SPY data (1990-2026) calls the week mostly normal.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-03-d",
@@ -147,7 +153,8 @@
       "asymmetry": 1,
       "novelty": 5
     },
-    "rationale": "Specific institutional-schedule mechanism with a 2025 OOS confirmation and no overlap with anything tested. Weakest: asymmetry (no stop); testability docked because porting a cross-sectional effect to one ETF is a heavy simplification and turnover will fight 2bp costs."
+    "rationale": "Specific institutional-schedule mechanism with a 2025 OOS confirmation and no overlap with anything tested. Weakest: asymmetry (no stop); testability docked because porting a cross-sectional effect to one ETF is a heavy simplification and turnover will fight 2bp costs.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-03-e",
@@ -173,7 +180,8 @@
       "asymmetry": 2,
       "novelty": 5
     },
-    "rationale": "New event-driven bet with published evidence and honest negative practitioner reports. Weakest: testability (needs point-in-time earnings dates and gives ~4 trades per stock per year) and asymmetry (stop exists but no designed payoff skew)."
+    "rationale": "New event-driven bet with published evidence and honest negative practitioner reports. Weakest: testability (needs point-in-time earnings dates and gives ~4 trades per stock per year) and asymmetry (stop exists but no designed payoff skew).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-03-f",
@@ -199,7 +207,8 @@
       "asymmetry": 3,
       "novelty": 4
     },
-    "rationale": "Best-documented anomaly in the pool with an honest published obituary for large caps, which is the main risk. Weakest: testability (needs earnings dates and one-symbol deploys of single stocks, few trades per symbol); asymmetry is a real stop with open-ended wins."
+    "rationale": "Best-documented anomaly in the pool with an honest published obituary for large caps, which is the main risk. Weakest: testability (needs earnings dates and one-symbol deploys of single stocks, few trades per symbol); asymmetry is a real stop with open-ended wins.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-03-g",
@@ -223,7 +232,8 @@
       "asymmetry": 1,
       "novelty": 4
     },
-    "rationale": "Cleanest named forced counterparty in the pool with a recent published study. Weakest: asymmetry (no stop); testability docked because the signal needs TLT bars alongside the traded symbol and only fires a few times a year."
+    "rationale": "Cleanest named forced counterparty in the pool with a recent published study. Weakest: asymmetry (no stop); testability docked because the signal needs TLT bars alongside the traded symbol and only fires a few times a year.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-03-h",
@@ -247,7 +257,8 @@
       "asymmetry": 1,
       "novelty": 3
     },
-    "rationale": "Trivial to test and decay is honestly documented. Weakest: edge (mood story, no forced loser) and asymmetry; ~9 trades a year overlaps overnight_hold."
+    "rationale": "Trivial to test and decay is honestly documented. Weakest: edge (mood story, no forced loser) and asymmetry; ~9 trades a year overlaps overnight_hold.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-03-i",
@@ -271,7 +282,8 @@
       "asymmetry": 4,
       "novelty": 3
     },
-    "rationale": "Good payoff design (fixed stop, 2R target) and fully testable. Weakest: evidence (in-sample blog backtests only) and edge (no named loser)."
+    "rationale": "Good payoff design (fixed stop, 2R target) and fully testable. Weakest: evidence (in-sample blog backtests only) and edge (no named loser).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-04-a",
@@ -295,7 +307,8 @@
       "asymmetry": 2,
       "novelty": 5
     },
-    "rationale": "Named forced counterparty (dealers/issuer), peer-reviewed with an independent euro-area replication, and the first bond bet in the book. Weakest: asymmetry (stop at auction-day low, time exit, no designed skew); testability docked for needing the auction calendar, and much of the published effect is the pre-auction decline, which a long-only rule cannot harvest."
+    "rationale": "Named forced counterparty (dealers/issuer), peer-reviewed with an independent euro-area replication, and the first bond bet in the book. Weakest: asymmetry (stop at auction-day low, time exit, no designed skew); testability docked for needing the auction calendar, and much of the published effect is the pre-auction decline, which a long-only rule cannot harvest.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-04-b",
@@ -319,7 +332,8 @@
       "asymmetry": 1,
       "novelty": 3
     },
-    "rationale": "JF-published with the authors' own 2014-16 out-of-sample, but no independent post-2016 test found and the counterparty is vague. Weakest: asymmetry (no stop, half-time exposure); novelty docked because week 0 overlaps the proposed pre-FOMC drift idea."
+    "rationale": "JF-published with the authors' own 2014-16 out-of-sample, but no independent post-2016 test found and the counterparty is vague. Weakest: asymmetry (no stop, half-time exposure); novelty docked because week 0 overlaps the proposed pre-FOMC drift idea.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-04-c",
@@ -343,7 +357,8 @@
       "asymmetry": 1,
       "novelty": 3
     },
-    "rationale": "Peer-reviewed and theory-backed, fully mechanical, and enough trades to reach the 30-holdout PAPER gate. Weakest: asymmetry (time exit only); novelty 3 because it is the same announcement-premium family as pre-FOMC drift and overnight_hold."
+    "rationale": "Peer-reviewed and theory-backed, fully mechanical, and enough trades to reach the 30-holdout PAPER gate. Weakest: asymmetry (time exit only); novelty 3 because it is the same announcement-premium family as pre-FOMC drift and overnight_hold.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-04-d",
@@ -366,7 +381,8 @@
       "asymmetry": 1,
       "novelty": 2
     },
-    "rationale": "Named forced seller with decades of published evidence, including decay. Weakest: novelty (overlaps the proposed turn-of-the-month window on 12-31..01-06) and asymmetry; testability docked because one trade a year cannot pass any holdout gate."
+    "rationale": "Named forced seller with decades of published evidence, including decay. Weakest: novelty (overlaps the proposed turn-of-the-month window on 12-31..01-06) and asymmetry; testability docked because one trade a year cannot pass any holdout gate.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-04-e",
@@ -389,7 +405,8 @@
       "asymmetry": 3,
       "novelty": 5
     },
-    "rationale": "Uncorrelated event bet with a real stop and target. Weakest: evidence and edge (literature documents the drop, not a rebound) and testability (needs lockup dates, few events, short price histories)."
+    "rationale": "Uncorrelated event bet with a real stop and target. Weakest: evidence and edge (literature documents the drop, not a rebound) and testability (needs lockup dates, few events, short price histories).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-04-f",
@@ -413,7 +430,8 @@
       "asymmetry": 1,
       "novelty": 2
     },
-    "rationale": "Trivial to test. Weakest: evidence (in-sample blog only) and novelty (weekday family with monday_intraday, short-term reversal like ibs_reversion)."
+    "rationale": "Trivial to test. Weakest: evidence (in-sample blog only) and novelty (weekday family with monday_intraday, short-term reversal like ibs_reversion).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-04-g",
@@ -436,7 +454,8 @@
       "asymmetry": 3,
       "novelty": 4
     },
-    "rationale": "Clear mechanism and a stop, uncorrelated with tested rules. Weakest: evidence (the lag is documented on daily data decades ago and almost surely arbitraged at 30m); testability docked for needing SPY bars alongside IWM."
+    "rationale": "Clear mechanism and a stop, uncorrelated with tested rules. Weakest: evidence (the lag is documented on daily data decades ago and almost surely arbitraged at 30m); testability docked for needing SPY bars alongside IWM.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-04-h",
@@ -462,7 +481,8 @@
       "asymmetry": 1,
       "novelty": 5
     },
-    "rationale": "Named clientele with two top-journal papers, and a bet unrelated to anything tested. Weakest: asymmetry (no stop); testability docked for needing ex-date history and single-stock deploys with ~4 trades per stock per year."
+    "rationale": "Named clientele with two top-journal papers, and a bet unrelated to anything tested. Weakest: asymmetry (no stop); testability docked for needing ex-date history and single-stock deploys with ~4 trades per stock per year.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-04-i",
@@ -485,7 +505,8 @@
       "asymmetry": 1,
       "novelty": 3
     },
-    "rationale": "Plausible fear-premium story. Weakest: evidence (in-sample book and blog tests) and asymmetry (no stop); needs ^VIX bars and overlaps the rsi2/ibs mean-reversion family."
+    "rationale": "Plausible fear-premium story. Weakest: evidence (in-sample book and blog tests) and asymmetry (no stop); needs ^VIX bars and overlaps the rsi2/ibs mean-reversion family.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-07-am-a",
@@ -509,7 +530,8 @@
       "asymmetry": 1,
       "novelty": 4
     },
-    "rationale": "Named inventory mechanism with peer-reviewed evidence and an honest 2026 NY Fed decay report (flat 2021-25). Weakest: asymmetry (2h time exit, no stop); testability docked for thin 23x5 overnight bar history and 10-15bp costs vs a few-bp edge."
+    "rationale": "Named inventory mechanism with peer-reviewed evidence and an honest 2026 NY Fed decay report (flat 2021-25). Weakest: asymmetry (2h time exit, no stop); testability docked for thin 23x5 overnight bar history and 10-15bp costs vs a few-bp edge.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-07-am-b",
@@ -533,7 +555,8 @@
       "asymmetry": 1,
       "novelty": 4
     },
-    "rationale": "Named forced counterparty (LETF rebalancers) with a documented next-open reversal. Weakest: asymmetry (no stop, overnight time exit); evidence is a working paper without independent OOS replication."
+    "rationale": "Named forced counterparty (LETF rebalancers) with a documented next-open reversal. Weakest: asymmetry (no stop, overnight time exit); evidence is a working paper without independent OOS replication.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-07-am-c",
@@ -556,7 +579,8 @@
       "asymmetry": 1,
       "novelty": 5
     },
-    "rationale": "First gold bet in the book, peer-reviewed with authors honestly reporting weakening. Weakest: asymmetry (no stop) and costs: one 23x5 round trip a day at 10-15bp/side likely exceeds the overnight premium; overnight bar history is thin."
+    "rationale": "First gold bet in the book, peer-reviewed with authors honestly reporting weakening. Weakest: asymmetry (no stop) and costs: one 23x5 round trip a day at 10-15bp/side likely exceeds the overnight premium; overnight bar history is thin.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-07-am-d",
@@ -580,7 +604,8 @@
       "asymmetry": 4,
       "novelty": 3
     },
-    "rationale": "Good payoff shape (trend days pay many small whipsaw losses) and fully mechanical. Weakest: evidence (single in-sample practitioner paper on 1m bars, public critique) and novelty (intraday trend family with orb/noise_breakout)."
+    "rationale": "Good payoff shape (trend days pay many small whipsaw losses) and fully mechanical. Weakest: evidence (single in-sample practitioner paper on 1m bars, public critique) and novelty (intraday trend family with orb/noise_breakout).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-07-am-e",
@@ -604,7 +629,8 @@
       "asymmetry": 1,
       "novelty": 3
     },
-    "rationale": "JFE-published with OOS R2 and multiple ETF replications plus a hedging-demand mechanism. Weakest: asymmetry (30-min time hold, no stop); novelty 3 since late_day_gamma (rejected) is the same family."
+    "rationale": "JFE-published with OOS R2 and multiple ETF replications plus a hedging-demand mechanism. Weakest: asymmetry (30-min time hold, no stop); novelty 3 since late_day_gamma (rejected) is the same family.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-07-am-f",
@@ -628,7 +654,8 @@
       "asymmetry": 3,
       "novelty": 3
     },
-    "rationale": "Peer-reviewed 15-year study that honestly reports the reversal shrinks after costs; fully mechanical with stop and target. Weakest: edge (overreaction story, vague loser) and novelty (fade family with gap_fade)."
+    "rationale": "Peer-reviewed 15-year study that honestly reports the reversal shrinks after costs; fully mechanical with stop and target. Weakest: edge (overreaction story, vague loser) and novelty (fade family with gap_fade).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-07-am-g",
@@ -654,7 +681,8 @@
       "asymmetry": 3,
       "novelty": 4
     },
-    "rationale": "New 23x5 earnings angle with a stop. Weakest: evidence (JFQA documents after-hours price discovery, not continuation; Warp Speed finds efficient pricing post-2016) and testability (single stocks, few events, thin overnight history)."
+    "rationale": "New 23x5 earnings angle with a stop. Weakest: evidence (JFQA documents after-hours price discovery, not continuation; Warp Speed finds efficient pricing post-2016) and testability (single stocks, few events, thin overnight history).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-07-am-h",
@@ -677,7 +705,8 @@
       "asymmetry": 3,
       "novelty": 2
     },
-    "rationale": "Plausible retail-clientele overreaction with a stop. Weakest: evidence (daily-level studies only; Barclay-Hendershott say pre-open moves are informative, cutting against the fade) and novelty (gap_fade family)."
+    "rationale": "Plausible retail-clientele overreaction with a stop. Weakest: evidence (daily-level studies only; Barclay-Hendershott say pre-open moves are informative, cutting against the fade) and novelty (gap_fade family).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-07-am-i",
@@ -705,7 +734,8 @@
       "asymmetry": 1,
       "novelty": 4
     },
-    "rationale": "Specific short-covering/retail mechanism and a new single-stock intraday bet. Weakest: asymmetry (time exit only); evidence is a cross-sectional working paper, so single-name long-only may not inherit it."
+    "rationale": "Specific short-covering/retail mechanism and a new single-stock intraday bet. Weakest: asymmetry (time exit only); evidence is a cross-sectional working paper, so single-name long-only may not inherit it.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-07-am-j",
@@ -729,7 +759,8 @@
       "asymmetry": 3,
       "novelty": 5
     },
-    "rationale": "Novel 23x5 microstructure bet with a stop. Weakest: evidence (no study of the new maintenance reopen; only general after-hours noise results) and testability (almost no overnight bar history)."
+    "rationale": "Novel 23x5 microstructure bet with a stop. Weakest: evidence (no study of the new maintenance reopen; only general after-hours noise results) and testability (almost no overnight bar history).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-07-am-k",
@@ -753,7 +784,8 @@
       "asymmetry": 3,
       "novelty": 2
     },
-    "rationale": "Fully mechanical with stop and target, horizon backed by reversal papers. Weakest: evidence (practitioner Pine script only) and novelty (intraday mean-reversion family with vwap_reversion)."
+    "rationale": "Fully mechanical with stop and target, horizon backed by reversal papers. Weakest: evidence (practitioner Pine script only) and novelty (intraday mean-reversion family with vwap_reversion).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-07-am-l",
@@ -774,7 +806,8 @@
       "asymmetry": 3,
       "novelty": 5
     },
-    "rationale": "Named forced seller (index funds) and an uncorrelated event bet. Weakest: evidence (Kumar 2023 and Greenwood-Sammon find no rebound / ~0 effect) and testability (needs point-in-time deletion history, few events)."
+    "rationale": "Named forced seller (index funds) and an uncorrelated event bet. Weakest: evidence (Kumar 2023 and Greenwood-Sammon find no rebound / ~0 effect) and testability (needs point-in-time deletion history, few events).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-07-pm-a",
@@ -798,7 +831,8 @@
       "asymmetry": 3,
       "novelty": 4
     },
-    "rationale": "Published and replicated vol-timing with a trend overlay; weakest: edge (loser is vague, Cederburg 2020 finds OOS gains fragile)."
+    "rationale": "Published and replicated vol-timing with a trend overlay; weakest: edge (loser is vague, Cederburg 2020 finds OOS gains fragile).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-07-pm-b",
@@ -823,7 +857,8 @@
       "asymmetry": 1,
       "novelty": 2
     },
-    "rationale": "Clean mechanical rule but vendor-only evidence and near-duplicate trades of rsi2_swing; weakest: asymmetry (no stop)."
+    "rationale": "Clean mechanical rule but vendor-only evidence and near-duplicate trades of rsi2_swing; weakest: asymmetry (no stop).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-07-pm-c",
@@ -855,7 +890,8 @@
       "asymmetry": 3,
       "novelty": 5
     },
-    "rationale": "Top-journal, widely replicated, and the first bond/commodity/FX trend sleeve; weakest: asymmetry and post-2012 decay in evidence."
+    "rationale": "Top-journal, widely replicated, and the first bond/commodity/FX trend sleeve; weakest: asymmetry and post-2012 decay in evidence.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-07-pm-d",
@@ -878,7 +914,8 @@
       "asymmetry": 2,
       "novelty": 5
     },
-    "rationale": "Named forced flow (index extension, dash for cash) in an untested asset class; weakest: asymmetry (fixed 4-day hold, no stop)."
+    "rationale": "Named forced flow (index extension, dash for cash) in an untested asset class; weakest: asymmetry (fixed 4-day hold, no stop).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-07-pm-e",
@@ -913,7 +950,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Window dressing evidence is mostly about dumping losers, not bidding winners; weakest: evidence."
+    "rationale": "Window dressing evidence is mostly about dumping losers, not bidding winners; weakest: evidence.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-07-pm-f",
@@ -953,7 +991,8 @@
       "asymmetry": 1,
       "novelty": 2
     },
-    "rationale": "One window a year, pooled sectors are highly correlated, vague counterparty; weakest: asymmetry and edge."
+    "rationale": "One window a year, pooled sectors are highly correlated, vague counterparty; weakest: asymmetry and edge.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-07-pm-g",
@@ -997,7 +1036,8 @@
       "asymmetry": 4,
       "novelty": 3
     },
-    "rationale": "Classic anomaly with a defined reaction-day-low stop; weakest: evidence (Martineau 2022: drift largely gone in large caps, which is our earnings coverage)."
+    "rationale": "Classic anomaly with a defined reaction-day-low stop; weakest: evidence (Martineau 2022: drift largely gone in large caps, which is our earnings coverage).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-07-pm-h",
@@ -1018,7 +1058,8 @@
       "asymmetry": 3,
       "novelty": 5
     },
-    "rationale": "New catalyst type with published drift; weakest: testability (revision history only since 2023, ~4 years)."
+    "rationale": "New catalyst type with published drift; weakest: testability (revision history only since 2023, ~4 years).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-07-pm-j",
@@ -1069,7 +1110,8 @@
       "asymmetry": 4,
       "novelty": 4
     },
-    "rationale": "Anchoring mechanism with JF evidence and trend-style payoff; weakest: novelty is fine, edge breaks in momentum crashes (2009, 2022)."
+    "rationale": "Anchoring mechanism with JF evidence and trend-style payoff; weakest: novelty is fine, edge breaks in momentum crashes (2009, 2022).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-07-pm-k",
@@ -1105,7 +1147,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Liquidity-provision premium with named forced sellers; weakest: asymmetry (time stop only) and same family as ibs/rsi2."
+    "rationale": "Liquidity-provision premium with named forced sellers; weakest: asymmetry (time stop only) and same family as ibs/rsi2.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-07-pm-l",
@@ -1127,7 +1170,8 @@
       "asymmetry": 3,
       "novelty": 5
     },
-    "rationale": "Strong JF evidence and new catalyst type; weakest: testability (events.csv 13D rows map filers to the wrong subject symbols)."
+    "rationale": "Strong JF evidence and new catalyst type; weakest: testability (events.csv 13D rows map filers to the wrong subject symbols).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-07-pm-m",
@@ -1153,7 +1197,8 @@
       "asymmetry": 1,
       "novelty": 2
     },
-    "rationale": "Effect bounded by transaction costs per its own source; weakest: asymmetry (no stop) and edge."
+    "rationale": "Effect bounded by transaction costs per its own source; weakest: asymmetry (no stop) and edge.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-07-pm-i",
@@ -1188,7 +1233,8 @@
       "asymmetry": 3,
       "novelty": 4
     },
-    "rationale": "Loh & Stulz say most changes carry no news, but Womack finds downgrade drift; weakest: evidence (no published test of the fade)."
+    "rationale": "Loh & Stulz say most changes carry no news, but Womack finds downgrade drift; weakest: evidence (no published test of the fade).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-08-am-a",
@@ -1227,7 +1273,8 @@
       "asymmetry": 4,
       "novelty": 2
     },
-    "rationale": "Published with costs and a public replication thread; ATR stop with open-ended trend-day winners. Weakest: novelty (orb family, adds the in-play filter and single-stock universe)."
+    "rationale": "Published with costs and a public replication thread; ATR stop with open-ended trend-day winners. Weakest: novelty (orb family, adds the in-play filter and single-stock universe).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-08-am-b",
@@ -1262,7 +1309,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Peer-reviewed mechanism with a named loser and a clean overnight execution path. Weakest: asymmetry (fixed stop, no designed 2x payoff; premium is small vs 23x5 costs)."
+    "rationale": "Peer-reviewed mechanism with a named loser and a clean overnight execution path. Weakest: asymmetry (fixed stop, no designed 2x payoff; premium is small vs 23x5 costs).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-08-am-c",
@@ -1296,7 +1344,8 @@
       "asymmetry": 3,
       "novelty": 3
     },
-    "rationale": "Plausible information-transfer mechanism on a new session. Weakest: evidence (Foster 1981 is daily; no intraday/overnight test) and 23x5 history is days old, so backtest must proxy with extended-hours bars."
+    "rationale": "Plausible information-transfer mechanism on a new session. Weakest: evidence (Foster 1981 is daily; no intraday/overnight test) and 23x5 history is days old, so backtest must proxy with extended-hours bars.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-08-am-d",
@@ -1318,7 +1367,8 @@
       "asymmetry": 3,
       "novelty": 4
     },
-    "rationale": "New cross-asset lead-lag on a signed pair. Weakest: evidence (only daily-ish transfer-entropy work on MSTR; no COIN intraday test) and short 23x5 history."
+    "rationale": "New cross-asset lead-lag on a signed pair. Weakest: evidence (only daily-ish transfer-entropy work on MSTR; no COIN intraday test) and short 23x5 history.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-08-am-e",
@@ -1340,7 +1390,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "Peer-reviewed USO-specific result, fully mechanical on free 30m bars, new asset class for the book. Weakest: asymmetry (one half-hour hold, ~1:1 payoff, long-only halves the sample)."
+    "rationale": "Peer-reviewed USO-specific result, fully mechanical on free 30m bars, new asset class for the book. Weakest: asymmetry (one half-hour hold, ~1:1 payoff, long-only halves the sample).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-08-am-f",
@@ -1362,7 +1413,8 @@
       "asymmetry": 3,
       "novelty": 2
     },
-    "rationale": "Mechanical on 5m bars with auction dates already in events.csv. Weakest: evidence (paper documents a daily pre/post-auction pattern, not intraday follow-through) and novelty (same family as rejected 2026-12-04-a)."
+    "rationale": "Mechanical on 5m bars with auction dates already in events.csv. Weakest: evidence (paper documents a daily pre/post-auction pattern, not intraday follow-through) and novelty (same family as rejected 2026-12-04-a).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-08-am-g",
@@ -1384,7 +1436,8 @@
       "asymmetry": 3,
       "novelty": 4
     },
-    "rationale": "New prediction-market signal with a Fed-validated forecast edge. Weakest: testability (Kalshi history ~40 CPI events, consensus needs manual series, extended-session fills)."
+    "rationale": "New prediction-market signal with a Fed-validated forecast edge. Weakest: testability (Kalshi history ~40 CPI events, consensus needs manual series, extended-session fills).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-08-am-h",
@@ -1406,7 +1459,8 @@
       "asymmetry": 3,
       "novelty": 3
     },
-    "rationale": "Clean event, but surprises are rare. Weakest: evidence (no study) and testability (~20 meetings with Polymarket depth, few surprises)."
+    "rationale": "Clean event, but surprises are rare. Weakest: evidence (no study) and testability (~20 meetings with Polymarket depth, few surprises).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-08-am-i",
@@ -1427,7 +1481,8 @@
       "asymmetry": 4,
       "novelty": 4
     },
-    "rationale": "New catalyst type with 2:1 designed payoff. Weakest: evidence (anecdotes only) and edge (direction-agnostic breakout, no forced counterparty)."
+    "rationale": "New catalyst type with 2:1 designed payoff. Weakest: evidence (anecdotes only) and edge (direction-agnostic breakout, no forced counterparty).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-08-am-j",
@@ -1449,7 +1504,8 @@
       "asymmetry": 4,
       "novelty": 4
     },
-    "rationale": "Named forced seller and revaluation evidence; systematic twin of the TSLA deal-break Track B. Weakest: testability (cash vs stock classification and few clean events per year)."
+    "rationale": "Named forced seller and revaluation evidence; systematic twin of the TSLA deal-break Track B. Weakest: testability (cash vs stock classification and few clean events per year).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-08-am-k",
@@ -1470,7 +1526,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "Classic peer-reviewed rival effect on a new catalyst type. Weakest: testability (peer mapping and premium data need a script) and asymmetry (fixed stop, no designed 2x)."
+    "rationale": "Classic peer-reviewed rival effect on a new catalyst type. Weakest: testability (peer mapping and premium data need a script) and asymmetry (fixed stop, no designed 2x).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-08-am-l",
@@ -1492,7 +1549,8 @@
       "asymmetry": 2,
       "novelty": 2
     },
-    "rationale": "Forced index buyer is clear. Weakest: testability (~6 adds/yr, historical lists need scraping, < 30 trades) and novelty (index-change family with proposed S&P deletion rebound)."
+    "rationale": "Forced index buyer is clear. Weakest: testability (~6 adds/yr, historical lists need scraping, < 30 trades) and novelty (index-change family with proposed S&P deletion rebound).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-08-am-m",
@@ -1514,7 +1572,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Peer-reviewed expiration reversal, fully mechanical on free 5m bars. Weakest: asymmetry (small reversion vs 1.2% stop) and sample (12/yr)."
+    "rationale": "Peer-reviewed expiration reversal, fully mechanical on free 5m bars. Weakest: asymmetry (small reversion vs 1.2% stop) and sample (12/yr).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-08-pm-a",
@@ -1536,7 +1595,8 @@
       "asymmetry": 3,
       "novelty": 5
     },
-    "rationale": "Named informed counterparty and broad replication; weakest testability: needs an EDGAR Form 4 script (no insider_buy rows in events.csv)."
+    "rationale": "Named informed counterparty and broad replication; weakest testability: needs an EDGAR Form 4 script (no insider_buy rows in events.csv).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-08-pm-b",
@@ -1559,7 +1619,8 @@
       "asymmetry": 3,
       "novelty": 4
     },
-    "rationale": "Long-replicated underreaction (with honest post-2000 decay evidence); weakest testability: authorization size needs news/8-K parsing."
+    "rationale": "Long-replicated underreaction (with honest post-2000 decay evidence); weakest testability: authorization size needs news/8-K parsing.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-08-pm-c",
@@ -1580,7 +1641,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Forced index buyer is clear but effect has decayed; weakest asymmetry: tight window, symmetric stop vs small drift."
+    "rationale": "Forced index buyer is clear but effect has decayed; weakest asymmetry: tight window, symmetric stop vs small drift.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-08-pm-d",
@@ -1614,7 +1676,8 @@
       "asymmetry": 2,
       "novelty": 2
     },
-    "rationale": "Well replicated and fully testable; weakest novelty: same family as rejected TSMOM (pm-c) and 52w-high (pm-j)."
+    "rationale": "Well replicated and fully testable; weakest novelty: same family as rejected TSMOM (pm-c) and 52w-high (pm-j).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-08-pm-e",
@@ -1636,7 +1699,8 @@
       "asymmetry": 3,
       "novelty": 3
     },
-    "rationale": "Clear variance-premium mechanism, fully mechanical; weakest evidence: paper studies futures premia, switching rule is practitioner."
+    "rationale": "Clear variance-premium mechanism, fully mechanical; weakest evidence: paper studies futures premia, switching rule is practitioner.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-08-pm-f",
@@ -1659,7 +1723,8 @@
       "asymmetry": 3,
       "novelty": 2
     },
-    "rationale": "Testable cross-asset timing; weakest novelty: overlaps the existing macro/credit crash overlay."
+    "rationale": "Testable cross-asset timing; weakest novelty: overlaps the existing macro/credit crash overlay.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-08-pm-g",
@@ -1681,7 +1746,8 @@
       "asymmetry": 3,
       "novelty": 4
     },
-    "rationale": "New asset pair, mechanical; weakest evidence: pairs paper is equities, GLD/SLV version only in-sample blogs."
+    "rationale": "New asset pair, mechanical; weakest evidence: pairs paper is equities, GLD/SLV version only in-sample blogs.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-08-pm-h",
@@ -1704,7 +1770,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "Macro mechanism plausible, new asset; weakest asymmetry: trend filter only, no defined stop."
+    "rationale": "Macro mechanism plausible, new asset; weakest asymmetry: trend filter only, no defined stop.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-08-pm-i",
@@ -1725,7 +1792,8 @@
       "asymmetry": 3,
       "novelty": 5
     },
-    "rationale": "Replicated internationally, new mechanism (visibility); weakest edge: no forced counterparty."
+    "rationale": "Replicated internationally, new mechanism (visibility); weakest edge: no forced counterparty.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-08-pm-j",
@@ -1747,7 +1815,8 @@
       "asymmetry": 1,
       "novelty": 3
     },
-    "rationale": "Published bond announcement premium, trivially testable; weakest asymmetry: 1-day hold with no stop, symmetric payoff, hot-CPI regime risk."
+    "rationale": "Published bond announcement premium, trivially testable; weakest asymmetry: 1-day hold with no stop, symmetric payoff, hot-CPI regime risk.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-08-pm-k",
@@ -1769,7 +1838,8 @@
       "asymmetry": 2,
       "novelty": 5
     },
-    "rationale": "Replicated (Keloharju et al. 2016), bars-only; weakest asymmetry: monthly hold with wide stop."
+    "rationale": "Replicated (Keloharju et al. 2016), bars-only; weakest asymmetry: monthly hold with wide stop.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-08-pm-l",
@@ -1803,7 +1873,8 @@
       "asymmetry": 3,
       "novelty": 2
     },
-    "rationale": "Fully testable; weakest evidence: stock-level reversal, industry-level evidence points the other way."
+    "rationale": "Fully testable; weakest evidence: stock-level reversal, industry-level evidence points the other way.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-08-pm-m",
@@ -1824,7 +1895,8 @@
       "asymmetry": 3,
       "novelty": 5
     },
-    "rationale": "Named forced counterparty (arb shorting); weakest testability: needs deal-consideration classification from 8-K/news, ma_event has 2 rows."
+    "rationale": "Named forced counterparty (arb shorting); weakest testability: needs deal-consideration classification from 8-K/news, ma_event has 2 rows.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-09-am-a",
@@ -1846,7 +1918,8 @@
       "asymmetry": 4,
       "novelty": 3
     },
-    "rationale": "Published news/overnight-volatility evidence but not this rule; weakest: testability (needs historical Alpaca news + extended-hours bars per name)."
+    "rationale": "Published news/overnight-volatility evidence but not this rule; weakest: testability (needs historical Alpaca news + extended-hours bars per name).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-09-am-b",
@@ -1867,7 +1940,8 @@
       "asymmetry": 3,
       "novelty": 5
     },
-    "rationale": "New catalyst type with a named forced seller; weakest: testability (spin-off list must be built from EDGAR Form 10 filings, small sample per year)."
+    "rationale": "New catalyst type with a named forced seller; weakest: testability (spin-off list must be built from EDGAR Form 10 filings, small sample per year).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-09-am-c",
@@ -1888,7 +1962,8 @@
       "asymmetry": 1,
       "novelty": 4
     },
-    "rationale": "Well-documented premium; weakest: asymmetry (small capped upside vs large break loss, put-like payoff) and testability (offer terms must be parsed from filings)."
+    "rationale": "Well-documented premium; weakest: asymmetry (small capped upside vs large break loss, put-like payoff) and testability (offer terms must be parsed from filings).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-09-am-d",
@@ -1909,7 +1984,8 @@
       "asymmetry": 3,
       "novelty": 3
     },
-    "rationale": "Mechanical on EDGAR + bars; weakest: edge (counterparty vague, item-1.01 text noisy)."
+    "rationale": "Mechanical on EDGAR + bars; weakest: edge (counterparty vague, item-1.01 text noisy).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-09-am-e",
@@ -1931,7 +2007,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "Classic replicated anomaly, new catalyst for the queue; weakest: asymmetry (wide stop, no target) and decay since 1995."
+    "rationale": "Classic replicated anomaly, new catalyst for the queue; weakest: asymmetry (wide stop, no target) and decay since 1995.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-09-am-f",
@@ -1953,7 +2030,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "No published evidence and short Polymarket tariff history; weakest: evidence."
+    "rationale": "No published evidence and short Polymarket tariff history; weakest: evidence.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-09-am-g",
@@ -1975,7 +2053,8 @@
       "asymmetry": 3,
       "novelty": 3
     },
-    "rationale": "Fully testable on bars; weakest: evidence (blog in-sample, CXO counter-test negative at weekly horizon)."
+    "rationale": "Fully testable on bars; weakest: evidence (blog in-sample, CXO counter-test negative at weekly horizon).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-09-am-h",
@@ -2009,7 +2088,8 @@
       "asymmetry": 3,
       "novelty": 2
     },
-    "rationale": "Mechanical on bars; weakest: novelty (intraday momentum family; daily industry rotation already rejected)."
+    "rationale": "Mechanical on bars; weakest: novelty (intraday momentum family; daily industry rotation already rejected).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-09-am-i",
@@ -2031,7 +2111,8 @@
       "asymmetry": 3,
       "novelty": 4
     },
-    "rationale": "Named forced buyer (covering shorts); weakest: evidence (paper shows high DTC underperforms unconditionally; breakout conditioning untested)."
+    "rationale": "Named forced buyer (covering shorts); weakest: evidence (paper shows high DTC underperforms unconditionally; breakout conditioning untested).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-09-am-j",
@@ -2052,7 +2133,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Published lead-lag mechanism, daily not intraday; weakest: asymmetry (target is the gap, stop near 1:1)."
+    "rationale": "Published lead-lag mechanism, daily not intraday; weakest: asymmetry (target is the gap, stop near 1:1).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-09-am-k",
@@ -2075,7 +2157,8 @@
       "asymmetry": 1,
       "novelty": 2
     },
-    "rationale": "Easy to test; weakest: asymmetry (no stop) and evidence (paper documents month-end, mid-month is inferred)."
+    "rationale": "Easy to test; weakest: asymmetry (no stop) and evidence (paper documents month-end, mid-month is inferred).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-09-am-l",
@@ -2097,7 +2180,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Fits 23x5 theme; weakest: edge/evidence (papers study close-to-open as one block, within-night split unpublished) and cost stress."
+    "rationale": "Fits 23x5 theme; weakest: edge/evidence (papers study close-to-open as one block, within-night split unpublished) and cost stress.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-09-am-m",
@@ -2121,7 +2205,8 @@
       "asymmetry": 3,
       "novelty": 3
     },
-    "rationale": "Fully mechanical pair; weakest: edge/evidence (practitioner channel rule, no published single-stock intraday test)."
+    "rationale": "Fully mechanical pair; weakest: edge/evidence (practitioner channel rule, no published single-stock intraday test).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-09-pm-a",
@@ -2144,7 +2229,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Novel macro-liquidity data; weakest: evidence (practitioner chart, no published test) and asymmetry (regime switch, no stop)."
+    "rationale": "Novel macro-liquidity data; weakest: evidence (practitioner chart, no published test) and asymmetry (regime switch, no stop).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-09-pm-b",
@@ -2171,7 +2257,8 @@
       "asymmetry": 2,
       "novelty": 2
     },
-    "rationale": "Mechanical ETF ratio rule; weakest: evidence (vendor blogs, 2024 study weak) and novelty (cross-asset rotation family already rejected)."
+    "rationale": "Mechanical ETF ratio rule; weakest: evidence (vendor blogs, 2024 study weak) and novelty (cross-asset rotation family already rejected).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-09-pm-c",
@@ -2193,7 +2280,8 @@
       "asymmetry": 3,
       "novelty": 2
     },
-    "rationale": "Mechanical pair z-score with time stop and stop-loss; weakest: novelty (sector reversal family) and only generic pairs evidence."
+    "rationale": "Mechanical pair z-score with time stop and stop-loss; weakest: novelty (sector reversal family) and only generic pairs evidence.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-09-pm-d",
@@ -2215,7 +2303,8 @@
       "asymmetry": 3,
       "novelty": 3
     },
-    "rationale": "Credit liquidity reversion, new asset mechanism; weakest: evidence (bond reversal shrinks after measurement-error correction)."
+    "rationale": "Credit liquidity reversion, new asset mechanism; weakest: evidence (bond reversal shrinks after measurement-error correction).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-09-pm-e",
@@ -2239,7 +2328,8 @@
       "asymmetry": 2,
       "novelty": 2
     },
-    "rationale": "FRED breakeven trend; weakest: evidence (no published test)."
+    "rationale": "FRED breakeven trend; weakest: evidence (no published test).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-09-pm-f",
@@ -2261,7 +2351,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Strongly replicated anomaly; weakest: testability (needs EDGAR companyfacts script, shares history from ~2009) and asymmetry (monthly hold, no stop)."
+    "rationale": "Strongly replicated anomaly; weakest: testability (needs EDGAR companyfacts script, shares history from ~2009) and asymmetry (monthly hold, no stop).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-09-pm-g",
@@ -2283,7 +2374,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Classic replicated anomaly with documented decay; weakest: testability (XBRL script) and asymmetry."
+    "rationale": "Classic replicated anomaly with documented decay; weakest: testability (XBRL script) and asymmetry.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-09-pm-h",
@@ -2305,7 +2397,8 @@
       "asymmetry": 4,
       "novelty": 3
     },
-    "rationale": "Clear forced-supply mechanism with stop/target; weakest: testability (424B parsing + offering classification, no supply history in events.csv)."
+    "rationale": "Clear forced-supply mechanism with stop/target; weakest: testability (424B parsing + offering classification, no supply history in events.csv).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-09-pm-i",
@@ -2327,7 +2420,8 @@
       "asymmetry": 2,
       "novelty": 2
     },
-    "rationale": "Flow claim with contrary independent evidence (Alpha Architect 2019); weakest: evidence."
+    "rationale": "Flow claim with contrary independent evidence (Alpha Architect 2019); weakest: evidence.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-09-pm-j",
@@ -2348,7 +2442,8 @@
       "asymmetry": 2,
       "novelty": 2
     },
-    "rationale": "Published residual reversal with news filter; weakest: asymmetry (time exit only) and novelty (reversal family)."
+    "rationale": "Published residual reversal with news filter; weakest: asymmetry (time exit only) and novelty (reversal family).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-09-pm-k",
@@ -2370,7 +2465,8 @@
       "asymmetry": 2,
       "novelty": 2
     },
-    "rationale": "Published, replicated internationally; weakest: novelty (momentum family; 52w-high and TSMOM rejected) and asymmetry."
+    "rationale": "Published, replicated internationally; weakest: novelty (momentum family; 52w-high and TSMOM rejected) and asymmetry.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-09-pm-l",
@@ -2391,7 +2487,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Heavily replicated low-beta anomaly, uncorrelated with tested sleeves; weakest: asymmetry (monthly hold, no stop)."
+    "rationale": "Heavily replicated low-beta anomaly, uncorrelated with tested sleeves; weakest: asymmetry (monthly hold, no stop).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-09-pm-m",
@@ -2413,7 +2510,8 @@
       "asymmetry": 4,
       "novelty": 2
     },
-    "rationale": "Defined stop at day-0 low and 8% target; weakest: evidence (practitioner pattern, PEAD literature points the other way)."
+    "rationale": "Defined stop at day-0 low and 8% target; weakest: evidence (practitioner pattern, PEAD literature points the other way).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-10-am-a",
@@ -2437,7 +2535,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Specific forced flow; weakest is asymmetry (25-minute hold, tight symmetric exit)."
+    "rationale": "Specific forced flow; weakest is asymmetry (25-minute hold, tight symmetric exit).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-10-am-b",
@@ -2467,7 +2566,8 @@
       "asymmetry": 2,
       "novelty": 5
     },
-    "rationale": "Published, uncorrelated mechanism; weakest is asymmetry (unstopped overnight hold)."
+    "rationale": "Published, uncorrelated mechanism; weakest is asymmetry (unstopped overnight hold).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-10-am-c",
@@ -2490,7 +2590,8 @@
       "asymmetry": 2,
       "novelty": 2
     },
-    "rationale": "Broad published evidence; weakest is novelty (gap_fade family, new universe and trigger)."
+    "rationale": "Broad published evidence; weakest is novelty (gap_fade family, new universe and trigger).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-10-am-d",
@@ -2513,7 +2614,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "Top-journal persistence result, new mechanism here; weakest is asymmetry. Paper is cross-sectional and monthly; this is a time-series port."
+    "rationale": "Top-journal persistence result, new mechanism here; weakest is asymmetry. Paper is cross-sectional and monthly; this is a time-series port.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-10-am-e",
@@ -2537,7 +2639,8 @@
       "asymmetry": 4,
       "novelty": 4
     },
-    "rationale": "Weakest is evidence: source shows drops at the fix, rebound is inferred."
+    "rationale": "Weakest is evidence: source shows drops at the fix, rebound is inferred.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-10-am-f",
@@ -2561,7 +2664,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Weakest is evidence: no signed price effect published, 12 events a year."
+    "rationale": "Weakest is evidence: no signed price effect published, 12 events a year.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-10-am-h",
@@ -2585,7 +2689,8 @@
       "asymmetry": 3,
       "novelty": 3
     },
-    "rationale": "Weakest is evidence: press anecdotes, 8 events a year."
+    "rationale": "Weakest is evidence: press anecdotes, 8 events a year.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-10-am-i",
@@ -2608,7 +2713,8 @@
       "asymmetry": 1,
       "novelty": 3
     },
-    "rationale": "Replicated globally; weakest is asymmetry: overnight earnings gaps cannot be stopped. Unlike rejected 12-03-e, holds through the print."
+    "rationale": "Replicated globally; weakest is asymmetry: overnight earnings gaps cannot be stopped. Unlike rejected 12-03-e, holds through the print.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-10-am-j",
@@ -2629,7 +2735,8 @@
       "asymmetry": 1,
       "novelty": 4
     },
-    "rationale": "Weakest is asymmetry; 20-30 bps round trip likely exceeds the drift."
+    "rationale": "Weakest is asymmetry; 20-30 bps round trip likely exceeds the drift.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-10-am-k",
@@ -2651,7 +2758,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Weakest is asymmetry; equity version already failed here (12-07-am-e)."
+    "rationale": "Weakest is asymmetry; equity version already failed here (12-07-am-e).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-10-am-l",
@@ -2674,7 +2782,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Weakest is evidence: none, and no historical odds feed is wired in."
+    "rationale": "Weakest is evidence: none, and no historical odds feed is wired in.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-10-am-g",
@@ -2697,7 +2806,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Replicated cross-sectional result; weakest is asymmetry, and a per-name time-series port is a simplification."
+    "rationale": "Replicated cross-sectional result; weakest is asymmetry, and a per-name time-series port is a simplification.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-10-pm-b",
@@ -2725,7 +2835,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Simple leading-indicator rotation; weakest: evidence, since AI power demand has changed what XLU means."
+    "rationale": "Simple leading-indicator rotation; weakest: evidence, since AI power demand has changed what XLU means.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-10-pm-c",
@@ -2759,7 +2870,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "Cross-asset lead with no relative in the queue; weakest: evidence after 2008 is mixed."
+    "rationale": "Cross-asset lead with no relative in the queue; weakest: evidence after 2008 is mixed.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-10-pm-d",
@@ -2791,7 +2903,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "Best-known volatility predictor not yet tested here; weakest: asymmetry."
+    "rationale": "Best-known volatility predictor not yet tested here; weakest: asymmetry.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-10-pm-e",
@@ -2822,7 +2935,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "Distinct mechanism, published quarterly horizon; weakest: evidence at a daily-to-monthly horizon."
+    "rationale": "Distinct mechanism, published quarterly horizon; weakest: evidence at a daily-to-monthly horizon.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-10-pm-f",
@@ -2845,7 +2959,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Reversal roughly sixfold around earnings in the paper; weakest: asymmetry (gap risk). Nearest relative, the earnings premium, was unconditional."
+    "rationale": "Reversal roughly sixfold around earnings in the paper; weakest: asymmetry (gap risk). Nearest relative, the earnings premium, was unconditional.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-10-pm-g",
@@ -2868,7 +2983,8 @@
       "asymmetry": 1,
       "novelty": 4
     },
-    "rationale": "Many trades and a top journal; weakest: asymmetry, one-day holds with no stop and cost drag."
+    "rationale": "Many trades and a top journal; weakest: asymmetry, one-day holds with no stop and cost drag.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-10-pm-h",
@@ -2891,7 +3007,8 @@
       "asymmetry": 3,
       "novelty": 3
     },
-    "rationale": "Uses the 1,200 sec_8k rows; weakest: testability, the rows carry no item code and cover only some names."
+    "rationale": "Uses the 1,200 sec_8k rows; weakest: testability, the rows carry no item code and cover only some names.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-10-pm-i",
@@ -2914,7 +3031,8 @@
       "asymmetry": 2,
       "novelty": 2
     },
-    "rationale": "Live window opens 12-21; weakest: novelty, since the small-cap ETF version was rejected on 12-04."
+    "rationale": "Live window opens 12-21; weakest: novelty, since the small-cap ETF version was rejected on 12-04.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-10-pm-j",
@@ -2937,7 +3055,8 @@
       "asymmetry": 3,
       "novelty": 2
     },
-    "rationale": "Long side carried the published result; weakest: novelty, the trend family has been tested heavily here."
+    "rationale": "Long side carried the published result; weakest: novelty, the trend family has been tested heavily here.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-10-pm-k",
@@ -2958,7 +3077,8 @@
       "asymmetry": 3,
       "novelty": 4
     },
-    "rationale": "Inspired by Bausch/Vanda on 12-10; weakest: evidence (source is negative) and no historical bid feed."
+    "rationale": "Inspired by Bausch/Vanda on 12-10; weakest: evidence (source is negative) and no historical bid feed.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-10-pm-l",
@@ -2982,7 +3102,8 @@
       "asymmetry": 1,
       "novelty": 4
     },
-    "rationale": "Peer-reviewed flow effect; weakest: asymmetry, and payment dates are not in events.csv."
+    "rationale": "Peer-reviewed flow effect; weakest: asymmetry, and payment dates are not in events.csv.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-10-pm-m",
@@ -3006,7 +3127,8 @@
       "asymmetry": 1,
       "novelty": 4
     },
-    "rationale": "Timely after SPY's 12-10 fall; weakest: asymmetry, and today's trigger was hawkish rates, which hurts gold."
+    "rationale": "Timely after SPY's 12-10 fall; weakest: asymmetry, and today's trigger was hawkish rates, which hurts gold.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-11-am-a",
@@ -3029,7 +3151,8 @@
       "asymmetry": 4,
       "novelty": 4
     },
-    "rationale": "Mechanism fits, but evidence is on ETFs, not single stocks; evidence weakest."
+    "rationale": "Mechanism fits, but evidence is on ETFs, not single stocks; evidence weakest.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-11-am-c",
@@ -3050,7 +3173,8 @@
       "asymmetry": 1,
       "novelty": 5
     },
-    "rationale": "Options result carried to an ETP, and no intranight stop; asymmetry weakest."
+    "rationale": "Options result carried to an ETP, and no intranight stop; asymmetry weakest.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-11-am-d",
@@ -3072,7 +3196,8 @@
       "asymmetry": 3,
       "novelty": 4
     },
-    "rationale": "Forced flow is clear; intraday timing is not shown in the source."
+    "rationale": "Forced flow is clear; intraday timing is not shown in the source.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-11-am-e",
@@ -3097,7 +3222,8 @@
       "asymmetry": 3,
       "novelty": 4
     },
-    "rationale": "Source shows only weak industry predictability; evidence weakest."
+    "rationale": "Source shows only weak industry predictability; evidence weakest.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-11-am-f",
@@ -3120,7 +3246,8 @@
       "asymmetry": 3,
       "novelty": 4
     },
-    "rationale": "No study behind it; evidence weakest."
+    "rationale": "No study behind it; evidence weakest.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-11-am-g",
@@ -3142,7 +3269,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "Published for futures; ETF decay and one-hour-late US open hurt; asymmetry weakest."
+    "rationale": "Published for futures; ETF decay and one-hour-late US open hurt; asymmetry weakest.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-11-am-h",
@@ -3167,7 +3295,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "Only about 8 trades a year per symbol; testability and asymmetry weak."
+    "rationale": "Only about 8 trades a year per symbol; testability and asymmetry weak.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-11-am-i",
@@ -3195,7 +3324,8 @@
       "asymmetry": 3,
       "novelty": 3
     },
-    "rationale": "Paper confirms venue structure, not reversal; evidence weakest."
+    "rationale": "Paper confirms venue structure, not reversal; evidence weakest.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-11-am-j",
@@ -3216,7 +3346,8 @@
       "asymmetry": 3,
       "novelty": 2
     },
-    "rationale": "18 bps before cost; a daily version was already rejected; novelty weakest."
+    "rationale": "18 bps before cost; a daily version was already rejected; novelty weakest.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-11-am-k",
@@ -3239,7 +3370,8 @@
       "asymmetry": 3,
       "novelty": 4
     },
-    "rationale": "No free odds history wired in; testability and evidence weak."
+    "rationale": "No free odds history wired in; testability and evidence weak.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-11-am-l",
@@ -3260,7 +3392,8 @@
       "asymmetry": 2,
       "novelty": 5
     },
-    "rationale": "No event feed for extensions; testability weakest. Inspired by CORT today."
+    "rationale": "No event feed for extensions; testability weakest. Inspired by CORT today.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-11-am-m",
@@ -3282,7 +3415,8 @@
       "asymmetry": 3,
       "novelty": 2
     },
-    "rationale": "Same family as a rejected SPY/QQQ pair; novelty weakest."
+    "rationale": "Same family as a rejected SPY/QQQ pair; novelty weakest.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-11-pm-a",
@@ -3304,7 +3438,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Replicated quality premium; weakest is asymmetry (monthly tilt, no stop) and point-in-time XBRL plumbing."
+    "rationale": "Replicated quality premium; weakest is asymmetry (monthly tilt, no stop) and point-in-time XBRL plumbing.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-11-pm-b",
@@ -3326,7 +3461,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Strong replication; weakest is asymmetry (no stop) and possible decay during the AI capex cycle."
+    "rationale": "Strong replication; weakest is asymmetry (no stop) and possible decay during the AI capex cycle.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-11-pm-c",
@@ -3348,7 +3484,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "Novel text signal with OOS evidence; weakest is testability (bulk EDGAR full-text pull and diffing)."
+    "rationale": "Novel text signal with OOS evidence; weakest is testability (bulk EDGAR full-text pull and diffing).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-11-pm-d",
@@ -3371,7 +3508,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "Informed-shorting mechanism; weakest is evidence for FINRA CNMS files, which mix market-maker hedging."
+    "rationale": "Informed-shorting mechanism; weakest is evidence for FINRA CNMS files, which mix market-maker hedging.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-11-pm-e",
@@ -3393,7 +3531,8 @@
       "asymmetry": 3,
       "novelty": 4
     },
-    "rationale": "Fully mechanical on yfinance splits; weakest is edge decay as retail front-runs split news."
+    "rationale": "Fully mechanical on yfinance splits; weakest is edge decay as retail front-runs split news.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-11-pm-f",
@@ -3417,7 +3556,8 @@
       "asymmetry": 2,
       "novelty": 2
     },
-    "rationale": "Well-known and testable; weakest is novelty (cross-asset momentum already rejected)."
+    "rationale": "Well-known and testable; weakest is novelty (cross-asset momentum already rejected).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-11-pm-g",
@@ -3439,7 +3579,8 @@
       "asymmetry": 3,
       "novelty": 4
     },
-    "rationale": "Clear trigger; weakest is evidence (safe-haven papers, not a tested trading rule; few events)."
+    "rationale": "Clear trigger; weakest is evidence (safe-haven papers, not a tested trading rule; few events).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-11-pm-h",
@@ -3463,7 +3604,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Testable rates-to-banks rule; weakest is evidence (no published trading backtest)."
+    "rationale": "Testable rates-to-banks rule; weakest is evidence (no published trading backtest).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-11-pm-i",
@@ -3485,7 +3627,8 @@
       "asymmetry": 2,
       "novelty": 2
     },
-    "rationale": "Bars-only test; weakest is novelty (low-beta tilt rejected) and disputed robustness."
+    "rationale": "Bars-only test; weakest is novelty (low-beta tilt rejected) and disputed robustness.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-11-pm-j",
@@ -3507,7 +3650,8 @@
       "asymmetry": 2,
       "novelty": 2
     },
-    "rationale": "Lower-crash momentum; weakest is novelty (several momentum variants rejected)."
+    "rationale": "Lower-crash momentum; weakest is novelty (several momentum variants rejected).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-11-pm-k",
@@ -3529,7 +3673,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Named forced seller; weakest is asymmetry (no stop) and survivorship in the universe list."
+    "rationale": "Named forced seller; weakest is asymmetry (no stop) and survivorship in the universe list.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-11-pm-l",
@@ -3552,7 +3697,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "Distinct timing tell; weakest is testability (historical scheduled-date history is patchy)."
+    "rationale": "Distinct timing tell; weakest is testability (historical scheduled-date history is patchy).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-11-pm-m",
@@ -3574,7 +3720,8 @@
       "asymmetry": 2,
       "novelty": 2
     },
-    "rationale": "Attention mechanism; weakest is novelty (same family as rejected upgrade drift) and patchy yfinance history."
+    "rationale": "Attention mechanism; weakest is novelty (same family as rejected upgrade drift) and patchy yfinance history.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-14-am-a",
@@ -3596,7 +3743,8 @@
       "asymmetry": 4,
       "novelty": 4
     },
-    "rationale": "New catalyst type (tier-1 deal-rumor) with 2R design. Weakest: evidence - Jia et al. document distortion/reversal of tweeted rumors, not continuation; source-tier filter is untested."
+    "rationale": "New catalyst type (tier-1 deal-rumor) with 2R design. Weakest: evidence - Jia et al. document distortion/reversal of tweeted rumors, not continuation; source-tier filter is untested.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-14-am-b",
@@ -3618,7 +3766,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "Published RFS mechanism (cash-deal leverage) with named loser. Weakest: asymmetry - 7% stop with no target; paper horizon is 3 years, 20-day drift untested."
+    "rationale": "Published RFS mechanism (cash-deal leverage) with named loser. Weakest: asymmetry - 7% stop with no target; paper horizon is 3 years, 20-day drift untested.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-14-am-c",
@@ -3640,7 +3789,8 @@
       "asymmetry": 3,
       "novelty": 3
     },
-    "rationale": "Strong JF evidence that opportunistic buys carry the signal. Weakest: novelty - same Form 4 family as 2026-12-08-pm-a; routine classification needs 3y EDGAR history."
+    "rationale": "Strong JF evidence that opportunistic buys carry the signal. Weakest: novelty - same Form 4 family as 2026-12-08-pm-a; routine classification needs 3y EDGAR history.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-14-am-d",
@@ -3662,7 +3812,8 @@
       "asymmetry": 3,
       "novelty": 5
     },
-    "rationale": "Genuinely new catalyst (Item 1.05 since Dec 2023). Weakest: evidence - one 54-event study shows the drop, nothing on reversal; small sample for 30 trades."
+    "rationale": "Genuinely new catalyst (Item 1.05 since Dec 2023). Weakest: evidence - one 54-event study shows the drop, nothing on reversal; small sample for 30 trades.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-14-am-e",
@@ -3686,7 +3837,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Fully mechanical on bars + events.csv. Weakest: evidence - CXO finds XLU/rate lead-lag looks like noise at weekly horizon; intraday untested."
+    "rationale": "Fully mechanical on bars + events.csv. Weakest: evidence - CXO finds XLU/rate lead-lag looks like noise at weekly horizon; intraday untested.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-14-am-f",
@@ -3708,7 +3860,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Gold leads silver convergence in 15m futures data. Weakest: evidence - spread-adjustment finding, not a tradable backtest; GDX/GLD spread cousin was rejected."
+    "rationale": "Gold leads silver convergence in 15m futures data. Weakest: evidence - spread-adjustment finding, not a tradable backtest; GDX/GLD spread cousin was rejected.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-14-am-g",
@@ -3729,7 +3882,8 @@
       "asymmetry": 4,
       "novelty": 3
     },
-    "rationale": "Clean failed-breakdown trap with 2R design, timely with semis near lows. Weakest: evidence - sign of the 52-week-low effect is disputed in the literature."
+    "rationale": "Clean failed-breakdown trap with 2R design, timely with semis near lows. Weakest: evidence - sign of the 52-week-low effect is disputed in the literature.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-14-am-h",
@@ -3751,7 +3905,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Opposite cohort to tax-loss ideas. Weakest: evidence - Gibson et al. find funds spread sales, so pressure may be small; one window per year limits trades."
+    "rationale": "Opposite cohort to tax-loss ideas. Weakest: evidence - Gibson et al. find funds spread sales, so pressure may be small; one window per year limits trades.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-14-am-i",
@@ -3772,7 +3927,8 @@
       "asymmetry": 2,
       "novelty": 2
     },
-    "rationale": "Mechanical expiry/rebalance flow reversal. Weakest: novelty - same family as rejected monthly OPEX close-pressure reversal; Stoll-Whaley attribute much of it to bid-ask bounce."
+    "rationale": "Mechanical expiry/rebalance flow reversal. Weakest: novelty - same family as rejected monthly OPEX close-pressure reversal; Stoll-Whaley attribute much of it to bid-ask bounce.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-14-am-j",
@@ -3793,7 +3949,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Funding-flow calendar idea. Weakest: edge/evidence - money-market drain documented but no equity effect measured; ample-reserve regime since 2020 likely kills it."
+    "rationale": "Funding-flow calendar idea. Weakest: edge/evidence - money-market drain documented but no equity effect measured; ample-reserve regime since 2020 likely kills it.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-14-am-k",
@@ -3815,7 +3972,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Published pre-release drift (JFQA) with informed-trading mechanism, deployable signed pair. Weakest: asymmetry - 0.5% stop vs ~1h time exit, plus extended-hours costs."
+    "rationale": "Published pre-release drift (JFQA) with informed-trading mechanism, deployable signed pair. Weakest: asymmetry - 0.5% stop vs ~1h time exit, plus extended-hours costs.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-14-am-l",
@@ -3839,7 +3997,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "New 23x5 cross-timezone channel. Weakest: evidence - cited study shows Taiwan overreacting to US, i.e. the opposite information direction; 23x5 history short."
+    "rationale": "New 23x5 cross-timezone channel. Weakest: evidence - cited study shows Taiwan overreacting to US, i.e. the opposite information direction; 23x5 history short.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-14-am-m",
@@ -3863,7 +4022,8 @@
       "asymmetry": 4,
       "novelty": 2
     },
-    "rationale": "Unlock-day exhaustion with 2R design. Weakest: testability - few >$5B IPO unlocks with intraday history; novelty close to shelved daily lockup rebound."
+    "rationale": "Unlock-day exhaustion with 2R design. Weakest: testability - few >$5B IPO unlocks with intraday history; novelty close to shelved daily lockup rebound.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-14-pm-a",
@@ -3886,7 +4046,8 @@
       "asymmetry": 3,
       "novelty": 4
     },
-    "rationale": "Clean cross-asset macro link with a trend gate. Weakest: evidence/edge \u2014 the real-yield/gold link broke in 2022-24 on central-bank buying."
+    "rationale": "Clean cross-asset macro link with a trend gate. Weakest: evidence/edge \u2014 the real-yield/gold link broke in 2022-24 on central-bank buying.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-14-pm-b",
@@ -3908,7 +4069,8 @@
       "asymmetry": 3,
       "novelty": 3
     },
-    "rationale": "Mechanical rate-lead on housing ETFs. Weakest: evidence (industry lead-lag papers, no direct ITB/TLT study)."
+    "rationale": "Mechanical rate-lead on housing ETFs. Weakest: evidence (industry lead-lag papers, no direct ITB/TLT study).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-14-pm-c",
@@ -3932,7 +4094,8 @@
       "asymmetry": 2,
       "novelty": 2
     },
-    "rationale": "Trend filter tightened by stock-bond correlation regime. Weakest: novelty/asymmetry (trend family, no stop, vol-managed trend already rejected)."
+    "rationale": "Trend filter tightened by stock-bond correlation regime. Weakest: novelty/asymmetry (trend family, no stop, vol-managed trend already rejected).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-14-pm-d",
@@ -3960,7 +4123,8 @@
       "asymmetry": 3,
       "novelty": 3
     },
-    "rationale": "Known IBS effect moved to bonds/commodities/credit daily. Weakest: evidence (practitioner studies mostly on equity ETFs)."
+    "rationale": "Known IBS effect moved to bonds/commodities/credit daily. Weakest: evidence (practitioner studies mostly on equity ETFs).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-14-pm-e",
@@ -3982,7 +4146,8 @@
       "asymmetry": 2,
       "novelty": 5
     },
-    "rationale": "Published scheduled-roll flow with named counterparty, new mechanism for the pool. Weakest: asymmetry (stop only) and decay as front-running grew."
+    "rationale": "Published scheduled-roll flow with named counterparty, new mechanism for the pool. Weakest: asymmetry (stop only) and decay as front-running grew.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-14-pm-f",
@@ -4008,7 +4173,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "Century-scale replicated seasonality. Weakest: edge (mechanism contested) and very low trade count per symbol."
+    "rationale": "Century-scale replicated seasonality. Weakest: edge (mechanism contested) and very low trade count per symbol.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-14-pm-g",
@@ -4030,7 +4196,8 @@
       "asymmetry": 3,
       "novelty": 2
     },
-    "rationale": "PEAD where Martineau says it survives. Weakest: novelty (megacap PEAD rejected 12-07) and events.csv covers few midcaps (proxy trigger)."
+    "rationale": "PEAD where Martineau says it survives. Weakest: novelty (megacap PEAD rejected 12-07) and events.csv covers few midcaps (proxy trigger).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-14-pm-h",
@@ -4052,7 +4219,8 @@
       "asymmetry": 4,
       "novelty": 2
     },
-    "rationale": "Defined 2:1 rebound after downgrade clusters. Weakest: evidence (no direct cluster-capitulation study) and short revision history (2023+)."
+    "rationale": "Defined 2:1 rebound after downgrade clusters. Weakest: evidence (no direct cluster-capitulation study) and short revision history (2023+).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-14-pm-i",
@@ -4074,7 +4242,8 @@
       "asymmetry": 3,
       "novelty": 2
     },
-    "rationale": "Strong contrarian-insider literature. Weakest: testability (Form 4 history not in events.csv; needs an EDGAR parser)."
+    "rationale": "Strong contrarian-insider literature. Weakest: testability (Form 4 history not in events.csv; needs an EDGAR parser).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-14-pm-k",
@@ -4095,7 +4264,8 @@
       "asymmetry": 3,
       "novelty": 1
     },
-    "rationale": "Vol-gated pullback on megas. Weakest: novelty (rsi2_swing family)."
+    "rationale": "Vol-gated pullback on megas. Weakest: novelty (rsi2_swing family).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-14-pm-l",
@@ -4116,7 +4286,8 @@
       "asymmetry": 2,
       "novelty": 2
     },
-    "rationale": "Nagel's volatility-conditioned reversal, named liquidity counterparty. Weakest: novelty (weekly sector reversal shelved) and asymmetry (time stop)."
+    "rationale": "Nagel's volatility-conditioned reversal, named liquidity counterparty. Weakest: novelty (weekly sector reversal shelved) and asymmetry (time stop).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-14-pm-m",
@@ -4139,7 +4310,8 @@
       "asymmetry": 3,
       "novelty": 3
     },
-    "rationale": "Event drift in gold. Weakest: testability (24 FOMC events in events.csv) and evidence."
+    "rationale": "Event drift in gold. Weakest: testability (24 FOMC events in events.csv) and evidence.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-14-pm-n",
@@ -4161,7 +4333,8 @@
       "asymmetry": 3,
       "novelty": 2
     },
-    "rationale": "Oil-to-energy-equity lag on a divergence trigger. Weakest: novelty (oil-predictor idea rejected 12-10)."
+    "rationale": "Oil-to-energy-equity lag on a divergence trigger. Weakest: novelty (oil-predictor idea rejected 12-10).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-15-am-a",
@@ -4183,7 +4356,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Published on USO with a second paper in support; a 25-minute hold leaves little room over costs. Asymmetry weakest."
+    "rationale": "Published on USO with a second paper in support; a 25-minute hold leaves little room over costs. Asymmetry weakest.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-15-am-b",
@@ -4205,7 +4379,8 @@
       "asymmetry": 3,
       "novelty": 3
     },
-    "rationale": "Opposite bet from rejected 12-11-am-g (long-only, held into the number). No source shows post-release drift; evidence weakest."
+    "rationale": "Opposite bet from rejected 12-11-am-g (long-only, held into the number). No source shows post-release drift; evidence weakest.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-15-am-c",
@@ -4227,7 +4402,8 @@
       "asymmetry": 3,
       "novelty": 3
     },
-    "rationale": "Source covers ETP versus spot, not equities; evidence weakest."
+    "rationale": "Source covers ETP versus spot, not equities; evidence weakest.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-15-am-d",
@@ -4249,7 +4425,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "The cited study finds stocks lead bonds, which argues against the idea; evidence weakest."
+    "rationale": "The cited study finds stocks lead bonds, which argues against the idea; evidence weakest.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-15-am-e",
@@ -4270,7 +4447,8 @@
       "asymmetry": 3,
       "novelty": 4
     },
-    "rationale": "Support is for daily reversal returns scaling with VIX, not this pattern; evidence weakest."
+    "rationale": "Support is for daily reversal returns scaling with VIX, not this pattern; evidence weakest.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-15-am-f",
@@ -4307,7 +4485,8 @@
       "asymmetry": 3,
       "novelty": 3
     },
-    "rationale": "Literature is split between under- and overreaction; novelty weakest because it sits in the earnings-drift family."
+    "rationale": "Literature is split between under- and overreaction; novelty weakest because it sits in the earnings-drift family.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-15-am-g",
@@ -4343,7 +4522,8 @@
       "asymmetry": 3,
       "novelty": 3
     },
-    "rationale": "So & Wang measure reversals around the announcement, not a day-two rebound; evidence weakest."
+    "rationale": "So & Wang measure reversals around the announcement, not a day-two rebound; evidence weakest.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-15-am-h",
@@ -4388,7 +4568,8 @@
       "asymmetry": 2,
       "novelty": 5
     },
-    "rationale": "Independent follow-ups support pinning; open interest is not free historically, so round strikes stand in. Asymmetry weakest."
+    "rationale": "Independent follow-ups support pinning; open interest is not free historically, so round strikes stand in. Asymmetry weakest.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-15-am-i",
@@ -4411,7 +4592,8 @@
       "asymmetry": 1,
       "novelty": 2
     },
-    "rationale": "Same family as overnight_hold and rejected 12-10-am-d; the overnight leg has no stop. Asymmetry weakest."
+    "rationale": "Same family as overnight_hold and rejected 12-10-am-d; the overnight leg has no stop. Asymmetry weakest.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-15-am-l",
@@ -4433,7 +4615,8 @@
       "asymmetry": 3,
       "novelty": 2
     },
-    "rationale": "Monthly industry-lead evidence, chips not among the leaders named; evidence weakest."
+    "rationale": "Monthly industry-lead evidence, chips not among the leaders named; evidence weakest.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-15-am-m",
@@ -4456,7 +4639,8 @@
       "asymmetry": 3,
       "novelty": 4
     },
-    "rationale": "Drift is documented over weeks, not one session, and the headlines need a small pull script; testability weakest."
+    "rationale": "Drift is documented over weeks, not one session, and the headlines need a small pull script; testability weakest.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-15-pm-a",
@@ -4488,7 +4672,8 @@
       "asymmetry": 1,
       "novelty": 4
     },
-    "rationale": "Top-journal result in 20 countries. Weakest: asymmetry, no stop and a monthly exit."
+    "rationale": "Top-journal result in 20 countries. Weakest: asymmetry, no stop and a monthly exit.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-15-pm-b",
@@ -4514,7 +4699,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "Published out of sample, but quarterly and on indexes. Weakest: asymmetry; FXA trades thinly on the IEX feed."
+    "rationale": "Published out of sample, but quarterly and on indexes. Weakest: asymmetry; FXA trades thinly on the IEX feed.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-15-pm-c",
@@ -4539,7 +4725,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Clear mechanism and named loser. Weakest: asymmetry, and only 8 meetings a year."
+    "rationale": "Clear mechanism and named loser. Weakest: asymmetry, and only 8 meetings a year.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-15-pm-d",
@@ -4561,7 +4748,8 @@
       "asymmetry": 1,
       "novelty": 3
     },
-    "rationale": "Weakest: evidence, since a later replication finds the effect reversed. About 2 trades a year."
+    "rationale": "Weakest: evidence, since a later replication finds the effect reversed. About 2 trades a year.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-15-pm-e",
@@ -4625,7 +4813,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "Specific loser and a strong paper. Weakest: asymmetry; turnover is a proxy because share counts are not in the bars."
+    "rationale": "Specific loser and a strong paper. Weakest: asymmetry; turnover is a proxy because share counts are not in the bars.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-15-pm-f",
@@ -4689,7 +4878,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "Fully mechanical from closes. Weakest: asymmetry; effect is strongest in small caps, these are large."
+    "rationale": "Fully mechanical from closes. Weakest: asymmetry; effect is strongest in small caps, these are large.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-15-pm-g",
@@ -4721,7 +4911,8 @@
       "asymmetry": 3,
       "novelty": 4
     },
-    "rationale": "Well-known effect with mixed replication. Weakest: evidence and testability; the customer map is hand-made from general knowledge of 10-K disclosures."
+    "rationale": "Well-known effect with mixed replication. Weakest: evidence and testability; the customer map is hand-made from general knowledge of 10-K disclosures.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-15-pm-h",
@@ -4785,7 +4976,8 @@
       "asymmetry": 3,
       "novelty": 4
     },
-    "rationale": "Direct published test of this rule. Weakest: asymmetry near 1:1; target-price history comes from Yahoo."
+    "rationale": "Direct published test of this rule. Weakest: asymmetry near 1:1; target-price history comes from Yahoo.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-15-pm-i",
@@ -4849,7 +5041,8 @@
       "asymmetry": 3,
       "novelty": 4
     },
-    "rationale": "Earnings evidence carried over to other filings. Weakest: evidence and testability; needs EDGAR per-company history because events.csv 8-K rows are mislabelled."
+    "rationale": "Earnings evidence carried over to other filings. Weakest: evidence and testability; needs EDGAR per-company history because events.csv 8-K rows are mislabelled.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-15-pm-k",
@@ -4886,7 +5079,8 @@
       "asymmetry": 1,
       "novelty": 4
     },
-    "rationale": "Weakest: asymmetry, no stop; evidence is contested and 6 years of bars cover under two half-lives."
+    "rationale": "Weakest: asymmetry, no stop; evidence is contested and 6 years of bars cover under two half-lives.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-15-pm-l",
@@ -4950,7 +5144,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "Weakest: asymmetry; the paper uses intraday returns, this uses daily ones."
+    "rationale": "Weakest: asymmetry; the paper uses intraday returns, this uses daily ones.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-15-pm-m",
@@ -4978,7 +5173,8 @@
       "asymmetry": 4,
       "novelty": 3
     },
-    "rationale": "Named forced seller and a 2:1 target. Weakest: evidence, since the paper shows fund flows, not this trading rule."
+    "rationale": "Named forced seller and a 2:1 target. Weakest: evidence, since the paper shows fund flows, not this trading rule.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-16-am-a",
@@ -5000,7 +5196,8 @@
       "asymmetry": 3,
       "novelty": 5
     },
-    "rationale": "Regulatory constraint with a causal study behind it, but the study measures the restriction's price effect, not this day-two trade; evidence weakest."
+    "rationale": "Regulatory constraint with a causal study behind it, but the study measures the restriction's price effect, not this day-two trade; evidence weakest.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-16-am-b",
@@ -5043,7 +5240,8 @@
       "asymmetry": 2,
       "novelty": 5
     },
-    "rationale": "Large transaction study, but the effect is measured at one cent from the level, so 15m bars are a loose proxy; asymmetry weakest."
+    "rationale": "Large transaction study, but the effect is measured at one cent from the level, so 15m bars are a loose proxy; asymmetry weakest.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-16-am-c",
@@ -5075,7 +5273,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Source covers night price discovery, not a rebound rule; evidence and asymmetry weakest. Drafted 12-15 but never added (source clash)."
+    "rationale": "Source covers night price discovery, not a rebound rule; evidence and asymmetry weakest. Drafted 12-15 but never added (source clash).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-16-am-d",
@@ -5105,7 +5304,8 @@
       "asymmetry": 3,
       "novelty": 4
     },
-    "rationale": "The cited study argues against gap filling; evidence weakest."
+    "rationale": "The cited study argues against gap filling; evidence weakest.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-16-am-e",
@@ -5127,7 +5327,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Published out of sample on spot bitcoin, not ETFs; very short hold leaves little over costs. Asymmetry weakest."
+    "rationale": "Published out of sample on spot bitcoin, not ETFs; very short hold leaves little over costs. Asymmetry weakest.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-16-am-f",
@@ -5149,7 +5350,8 @@
       "asymmetry": 3,
       "novelty": 4
     },
-    "rationale": "Only a broker blog supports the premium reverting, and over weeks; evidence weakest."
+    "rationale": "Only a broker blog supports the premium reverting, and over weeks; evidence weakest.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-16-am-g",
@@ -5195,7 +5397,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "Documented with honest cost warnings; long leg only leaves market risk. Asymmetry weakest."
+    "rationale": "Documented with honest cost warnings; long leg only leaves market risk. Asymmetry weakest.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-16-am-h",
@@ -5218,7 +5421,8 @@
       "asymmetry": 3,
       "novelty": 5
     },
-    "rationale": "New asset class, but the free feed has about 5 bars a day in CORN and 3 in SOYB, so it cannot be tested honestly; testability weakest."
+    "rationale": "New asset class, but the free feed has about 5 bars a day in CORN and 3 in SOYB, so it cannot be tested honestly; testability weakest.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-16-am-i",
@@ -5240,7 +5444,8 @@
       "asymmetry": 4,
       "novelty": 3
     },
-    "rationale": "Published with formal inference on the same underlying; same breakout family as orb. Novelty weakest."
+    "rationale": "Published with formal inference on the same underlying; same breakout family as orb. Novelty weakest.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-16-am-j",
@@ -5262,7 +5467,8 @@
       "asymmetry": 3,
       "novelty": 2
     },
-    "rationale": "Near relative of the rejected GDX/GLD spread idea, with a gold-gap trigger; novelty weakest."
+    "rationale": "Near relative of the rejected GDX/GLD spread idea, with a gold-gap trigger; novelty weakest.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-16-am-k",
@@ -5284,7 +5490,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Press report on the flow, none on the reversal; evidence weakest. Drafted 12-15 but never added (source clash)."
+    "rationale": "Press report on the flow, none on the reversal; evidence weakest. Drafted 12-15 but never added (source clash).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-16-am-l",
@@ -5310,7 +5517,8 @@
       "asymmetry": 1,
       "novelty": 2
     },
-    "rationale": "Close to the rejected country-ETF idea, with a home-close window; no stop overnight. Asymmetry weakest."
+    "rationale": "Close to the rejected country-ETF idea, with a home-close window; no stop overnight. Asymmetry weakest.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-16-am-m",
@@ -5331,7 +5539,8 @@
       "asymmetry": 1,
       "novelty": 3
     },
-    "rationale": "The auction price is not in the free feed and cannot be acted on before the close; asymmetry weakest."
+    "rationale": "The auction price is not in the free feed and cannot be acted on before the close; asymmetry weakest.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-16-pm-a",
@@ -5354,7 +5563,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "Top-journal result, uses a newly cached earnings history. Weakest: asymmetry, a report gap can jump the stop."
+    "rationale": "Top-journal result, uses a newly cached earnings history. Weakest: asymmetry, a report gap can jump the stop.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-16-pm-b",
@@ -5377,7 +5587,8 @@
       "asymmetry": 3,
       "novelty": 3
     },
-    "rationale": "Clear condition that separates good from bad drift. Weakest: novelty, the fourth post-earnings drift variant."
+    "rationale": "Clear condition that separates good from bad drift. Weakest: novelty, the fourth post-earnings drift variant.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-16-pm-c",
@@ -5400,7 +5611,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Published after costs in liquid names. Weakest: asymmetry. Simplified: relative volume replaces share turnover."
+    "rationale": "Published after costs in liquid names. Weakest: asymmetry. Simplified: relative volume replaces share turnover.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-16-pm-d",
@@ -5423,7 +5635,8 @@
       "asymmetry": 2,
       "novelty": 2
     },
-    "rationale": "Weakest: novelty, the sixth momentum tilt, and no agreed mechanism."
+    "rationale": "Weakest: novelty, the sixth momentum tilt, and no agreed mechanism.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-16-pm-e",
@@ -5446,7 +5659,8 @@
       "asymmetry": 3,
       "novelty": 3
     },
-    "rationale": "The price condition removes targets that only chase price. Weakest: edge; later papers question target informativeness."
+    "rationale": "The price condition removes targets that only chase price. Weakest: edge; later papers question target informativeness.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-16-pm-f",
@@ -5469,7 +5683,8 @@
       "asymmetry": 1,
       "novelty": 5
     },
-    "rationale": "New signal type, correct per-company EDGAR history. Weakest: asymmetry; effect is small and mostly a long-short result."
+    "rationale": "New signal type, correct per-company EDGAR history. Weakest: asymmetry; effect is small and mostly a long-short result.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-16-pm-g",
@@ -5502,7 +5717,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Out of sample in 11 countries. Weakest: asymmetry; ETFs trade in US hours, which may remove the lag."
+    "rationale": "Out of sample in 11 countries. Weakest: asymmetry; ETFs trade in US hours, which may remove the lag.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-16-pm-h",
@@ -5530,7 +5746,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Weakest: asymmetry. Source tests single bonds, not ETF timing; 12-08-pm-f ran the opposite direction."
+    "rationale": "Weakest: asymmetry. Source tests single bonds, not ETF timing; 12-08-pm-f ran the opposite direction.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-16-pm-i",
@@ -5555,7 +5772,8 @@
       "asymmetry": 1,
       "novelty": 3
     },
-    "rationale": "Weakest: evidence; the cited paper reports an out-of-sample failure."
+    "rationale": "Weakest: evidence; the cited paper reports an out-of-sample failure.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-16-pm-j",
@@ -5579,7 +5797,8 @@
       "asymmetry": 1,
       "novelty": 2
     },
-    "rationale": "Weakest: evidence, a failed replication."
+    "rationale": "Weakest: evidence, a failed replication.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-16-pm-k",
@@ -5605,7 +5824,8 @@
       "asymmetry": 2,
       "novelty": 2
     },
-    "rationale": "Weakest: novelty, close to the 52-week-high and trend ideas already rejected."
+    "rationale": "Weakest: novelty, close to the 52-week-high and trend ideas already rejected.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-16-pm-l",
@@ -5627,7 +5847,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Named payer, profitable after costs and replicated. Weakest: asymmetry, short-volatility tail loss."
+    "rationale": "Named payer, profitable after costs and replicated. Weakest: asymmetry, short-volatility tail loss.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-16-pm-m",
@@ -5656,7 +5877,8 @@
       "asymmetry": 1,
       "novelty": 2
     },
-    "rationale": "Weakest: asymmetry and novelty; mostly market exposure with one week out."
+    "rationale": "Weakest: asymmetry and novelty; mostly market exposure with one week out.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-17-am-a",
@@ -5678,7 +5900,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "Forced buyer and 33 years of intraday evidence; asymmetry weakest."
+    "rationale": "Forced buyer and 33 years of intraday evidence; asymmetry weakest.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-17-am-b",
@@ -5701,7 +5924,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "Mechanism and event are specific and dates are cached; a night hold has no stop, asymmetry weakest."
+    "rationale": "Mechanism and event are specific and dates are cached; a night hold has no stop, asymmetry weakest.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-17-am-c",
@@ -5724,7 +5948,8 @@
       "asymmetry": 1,
       "novelty": 2
     },
-    "rationale": "Strong paper, but the index version was rejected on 12-03 and costs are large against a 15-minute hold; asymmetry weakest."
+    "rationale": "Strong paper, but the index version was rejected on 12-03 and costs are large against a 15-minute hold; asymmetry weakest.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-17-am-d",
@@ -5747,7 +5972,8 @@
       "asymmetry": 4,
       "novelty": 4
     },
-    "rationale": "Uses the cached acceptance times; few intraday filings per stock, testability and evidence weakest."
+    "rationale": "Uses the cached acceptance times; few intraday filings per stock, testability and evidence weakest.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-17-am-e",
@@ -5771,7 +5997,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "Evidence leans against the fade; evidence weakest."
+    "rationale": "Evidence leans against the fade; evidence weakest.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-17-am-f",
@@ -5802,7 +6029,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "Published trading rule on the same spread, though over days rather than hours; asymmetry weakest."
+    "rationale": "Published trading rule on the same spread, though over days rather than hours; asymmetry weakest.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-17-am-g",
@@ -5824,7 +6052,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "The source shows volume in the window, not returns; evidence weakest. Differs from the rejected first-half-hour rule by signal, volume condition and window."
+    "rationale": "The source shows volume in the window, not returns; evidence weakest. Differs from the rejected first-half-hour rule by signal, volume condition and window.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-17-am-h",
@@ -5846,7 +6075,8 @@
       "asymmetry": 1,
       "novelty": 5
     },
-    "rationale": "Well documented, but FXE has about 9 bars a day on the free feed and costs exceed the effect; testability and asymmetry weakest."
+    "rationale": "Well documented, but FXE has about 9 bars a day on the free feed and costs exceed the effect; testability and asymmetry weakest.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-17-am-i",
@@ -5868,7 +6098,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "New asset for the pool, but the closest study is negative; evidence weakest."
+    "rationale": "New asset for the pool, but the closest study is negative; evidence weakest.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-17-am-j",
@@ -5891,7 +6122,8 @@
       "asymmetry": 4,
       "novelty": 4
     },
-    "rationale": "The source documents jumps and volume, not drift; evidence weakest."
+    "rationale": "The source documents jumps and volume, not drift; evidence weakest.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-17-am-k",
@@ -5913,7 +6145,8 @@
       "asymmetry": 3,
       "novelty": 4
     },
-    "rationale": "Press evidence only, and analysts in it dispute a lead; evidence weakest."
+    "rationale": "Press evidence only, and analysts in it dispute a lead; evidence weakest.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-17-am-l",
@@ -5945,7 +6178,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Costs of 20-30 bps per round trip against a short night hold; evidence and asymmetry weakest."
+    "rationale": "Costs of 20-30 bps per round trip against a short night hold; evidence and asymmetry weakest.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-17-am-m",
@@ -5967,7 +6201,8 @@
       "asymmetry": 3,
       "novelty": 4
     },
-    "rationale": "Trade press describes the gaps but not whether they continue; evidence weakest."
+    "rationale": "Trade press describes the gaps but not whether they continue; evidence weakest.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-17-pm-a",
@@ -5990,7 +6225,8 @@
       "asymmetry": 3,
       "novelty": 3
     },
-    "rationale": "Published drift after streak-extending surprises, testable on the cached yfinance EPS history. Weakest: novelty, same PEAD family as several rejected ideas."
+    "rationale": "Published drift after streak-extending surprises, testable on the cached yfinance EPS history. Weakest: novelty, same PEAD family as several rejected ideas.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-17-pm-b",
@@ -6013,7 +6249,8 @@
       "asymmetry": 3,
       "novelty": 3
     },
-    "rationale": "Classic but modest drift; ex-date entry lags the declaration. Weakest: edge, the loser is vague."
+    "rationale": "Classic but modest drift; ex-date entry lags the declaration. Weakest: edge, the loser is vague.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-17-pm-d",
@@ -6036,7 +6273,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "New aggregate signal, but six years of Form 4 parsing across @expanded is heavy and the signal is slow. Weakest: testability."
+    "rationale": "New aggregate signal, but six years of Form 4 parsing across @expanded is heavy and the signal is slow. Weakest: testability.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-17-pm-e",
@@ -6059,7 +6297,8 @@
       "asymmetry": 3,
       "novelty": 3
     },
-    "rationale": "Fully testable from ^VVIX; the paper predicts tail-hedge returns, not index returns. Weakest: evidence."
+    "rationale": "Fully testable from ^VVIX; the paper predicts tail-hedge returns, not index returns. Weakest: evidence.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-17-pm-f",
@@ -6082,7 +6321,8 @@
       "asymmetry": 3,
       "novelty": 2
     },
-    "rationale": "Clear flow mechanism and fully mechanical. Weakest: novelty, close to the rejected everything-down liquidation rebound."
+    "rationale": "Clear flow mechanism and fully mechanical. Weakest: novelty, close to the rejected everything-down liquidation rebound.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-17-pm-g",
@@ -6108,7 +6348,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "New dataset and asset class; evidence has weakened since financialization and ETFs carry roll cost. Weakest: asymmetry, no stop or target."
+    "rationale": "New dataset and asset class; evidence has weakened since financialization and ETFs carry roll cost. Weakest: asymmetry, no stop or target.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-17-pm-h",
@@ -6131,7 +6372,8 @@
       "asymmetry": 3,
       "novelty": 3
     },
-    "rationale": "Cited study finds only a weak OVX-return link. Weakest: evidence."
+    "rationale": "Cited study finds only a weak OVX-return link. Weakest: evidence.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-17-pm-i",
@@ -6154,7 +6396,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Published drift with a named predictable component; 2y yield is a proxy for fed funds futures. Weakest: asymmetry, no stop."
+    "rationale": "Published drift with a named predictable component; 2y yield is a proxy for fed funds futures. Weakest: asymmetry, no stop.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-17-pm-j",
@@ -6177,7 +6420,8 @@
       "asymmetry": 1,
       "novelty": 3
     },
-    "rationale": "Index-level timing is our extension of a stock-level premium. Weakest: asymmetry, regime switch with no stop."
+    "rationale": "Index-level timing is our extension of a stock-level premium. Weakest: asymmetry, regime switch with no stop.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-17-pm-k",
@@ -6200,7 +6444,8 @@
       "asymmetry": 3,
       "novelty": 4
     },
-    "rationale": "About 24 events since 2020 and no published test. Weakest: evidence."
+    "rationale": "About 24 events since 2020 and no published test. Weakest: evidence.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-17-pm-l",
@@ -6222,7 +6467,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Parsing 13F holdings for 20 funds is heavy and holdings are 45 days stale. Weakest: edge."
+    "rationale": "Parsing 13F holdings for 20 funds is heavy and holdings are 45 days stale. Weakest: edge.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-17-pm-c",
@@ -6243,7 +6489,8 @@
       "asymmetry": 3,
       "novelty": 3
     },
-    "rationale": "Well-replicated intra-industry lead-lag with a named slow counterparty. Weakest: novelty, near twin-stock and customer-momentum ideas."
+    "rationale": "Well-replicated intra-industry lead-lag with a named slow counterparty. Weakest: novelty, near twin-stock and customer-momentum ideas.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-18-am-a",
@@ -6265,7 +6512,8 @@
       "asymmetry": 3,
       "novelty": 4
     },
-    "rationale": "New catalyst type (minutes days). Weakest: evidence - studies show higher yield volatility on minutes days, not a post-14:15 drift; ~50 events since 2020-07."
+    "rationale": "New catalyst type (minutes days). Weakest: evidence - studies show higher yield volatility on minutes days, not a post-14:15 drift; ~50 events since 2020-07.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-18-am-b",
@@ -6305,7 +6553,8 @@
       "asymmetry": 3,
       "novelty": 4
     },
-    "rationale": "First Form 144 idea; preprint finds large-cap alpha. Weakest: testability - needs an EDGAR Form 144 parser for value, role and 10b5-1 flag."
+    "rationale": "First Form 144 idea; preprint finds large-cap alpha. Weakest: testability - needs an EDGAR Form 144 parser for value, role and 10b5-1 flag.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-18-am-c",
@@ -6329,7 +6578,8 @@
       "asymmetry": 3,
       "novelty": 3
     },
-    "rationale": "Published night-return link to Hong Kong. Weakest: testability - needs HK intraday bars, ratios and FX plus short boats history."
+    "rationale": "Published night-return link to Hong Kong. Weakest: testability - needs HK intraday bars, ratios and FX plus short boats history.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-18-am-d",
@@ -6351,7 +6601,8 @@
       "asymmetry": 3,
       "novelty": 3
     },
-    "rationale": "Settlement mechanism is documented. Weakest: evidence - the paper covers the April 2020 settlement, not a repeatable intraday reversal."
+    "rationale": "Settlement mechanism is documented. Weakest: evidence - the paper covers the April 2020 settlement, not a repeatable intraday reversal.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-18-am-e",
@@ -6374,7 +6625,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Easy to test on free bars. Weakest: edge and evidence - practitioner counts disagree, effect small."
+    "rationale": "Easy to test on free bars. Weakest: edge and evidence - practitioner counts disagree, effect small.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-18-am-f",
@@ -6397,7 +6649,8 @@
       "asymmetry": 3,
       "novelty": 3
     },
-    "rationale": "Forced carry unwind is a real mechanism. Weakest: evidence - one episode (Aug 2024), no predictive study; FXY may be thin on IEX 15m."
+    "rationale": "Forced carry unwind is a real mechanism. Weakest: evidence - one episode (Aug 2024), no predictive study; FXY may be thin on IEX 15m.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-18-am-g",
@@ -6419,7 +6672,8 @@
       "asymmetry": 2,
       "novelty": 5
     },
-    "rationale": "Uncorrelated supply catalyst. Weakest: evidence - no study, and one issuer."
+    "rationale": "Uncorrelated supply catalyst. Weakest: evidence - no study, and one issuer.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-18-am-h",
@@ -6440,7 +6694,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Published overnight move after adds. Weakest: testability - few adds and short boats history; effect has decayed."
+    "rationale": "Published overnight move after adds. Weakest: testability - few adds and short boats history; effect has decayed.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-18-am-i",
@@ -6463,7 +6718,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Thin pre-market liquidity is documented. Weakest: evidence - price-impact study, not a continuation test; pre-market IEX bars thin."
+    "rationale": "Thin pre-market liquidity is documented. Weakest: evidence - price-impact study, not a continuation test; pre-market IEX bars thin.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-18-am-j",
@@ -6484,7 +6740,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Close-pressure reversal is documented. Weakest: asymmetry - small target vs 15 bps/side costs; after-hours may reverse it first."
+    "rationale": "Close-pressure reversal is documented. Weakest: asymmetry - small target vs 15 bps/side costs; after-hours may reverse it first.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-18-am-k",
@@ -6507,7 +6764,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Fully mechanical on IEF/SPY bars. Weakest: evidence - a conference slide deck, not a full paper with out-of-sample results."
+    "rationale": "Fully mechanical on IEF/SPY bars. Weakest: evidence - a conference slide deck, not a full paper with out-of-sample results.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-18-am-l",
@@ -6529,7 +6787,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "New data source. Weakest: evidence and testability - no study; flow history needs scraping."
+    "rationale": "New data source. Weakest: evidence and testability - no study; flow history needs scraping.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-18-pm-a",
@@ -6552,7 +6811,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "Weakest: testability - NAAIM page has no direct file link; also no published study."
+    "rationale": "Weakest: testability - NAAIM page has no direct file link; also no published study.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-18-pm-b",
@@ -6575,7 +6835,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Weakest: testability - AAII file returns HTTP 403 to scripts."
+    "rationale": "Weakest: testability - AAII file returns HTTP 403 to scripts.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-18-pm-c",
@@ -6598,7 +6859,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Weakest: evidence - no study supports SKEW timing; edge vague."
+    "rationale": "Weakest: evidence - no study supports SKEW timing; edge vague.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-18-pm-d",
@@ -6621,7 +6883,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Weakest: evidence - no published test."
+    "rationale": "Weakest: evidence - no published test.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-18-pm-e",
@@ -6644,7 +6907,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "Peer-reviewed carry result; weakest: asymmetry - no stop, exit only on signal flip."
+    "rationale": "Peer-reviewed carry result; weakest: asymmetry - no stop, exit only on signal flip.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-18-pm-f",
@@ -6667,7 +6931,8 @@
       "asymmetry": 1,
       "novelty": 4
     },
-    "rationale": "Weakest: evidence - the source finds no predictability from past aggregate earnings."
+    "rationale": "Weakest: evidence - the source finds no predictability from past aggregate earnings.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-18-pm-g",
@@ -6688,7 +6953,8 @@
       "asymmetry": 3,
       "novelty": 2
     },
-    "rationale": "Weakest: novelty - same family as rejected reversal ideas (2026-12-09-pm-j, 2026-12-07-pm-k), new no-news filter."
+    "rationale": "Weakest: novelty - same family as rejected reversal ideas (2026-12-09-pm-j, 2026-12-07-pm-k), new no-news filter.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-18-pm-h",
@@ -6711,7 +6977,8 @@
       "asymmetry": 3,
       "novelty": 2
     },
-    "rationale": "Weakest: evidence (secondary summary only) and novelty (near rejected 2026-12-15-pm-h)."
+    "rationale": "Weakest: evidence (secondary summary only) and novelty (near rejected 2026-12-15-pm-h).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-18-pm-i",
@@ -6751,7 +7018,8 @@
       "asymmetry": 3,
       "novelty": 3
     },
-    "rationale": "Replicated but decaying; weakest: edge - loser vague and long-only halves the hedge."
+    "rationale": "Replicated but decaying; weakest: edge - loser vague and long-only halves the hedge.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-18-pm-j",
@@ -6774,7 +7042,8 @@
       "asymmetry": 3,
       "novelty": 3
     },
-    "rationale": "Weakest: evidence - no cited result for positive pre-announcement drift; few events."
+    "rationale": "Weakest: evidence - no cited result for positive pre-announcement drift; few events.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-18-pm-k",
@@ -6797,7 +7066,8 @@
       "asymmetry": 1,
       "novelty": 3
     },
-    "rationale": "Weakest: asymmetry (calendar hold, no stop); paper covers dividends, not coupons."
+    "rationale": "Weakest: asymmetry (calendar hold, no stop); paper covers dividends, not coupons.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-18-pm-l",
@@ -6820,7 +7090,8 @@
       "asymmetry": 3,
       "novelty": 3
     },
-    "rationale": "Weakest: evidence - practitioner source only; pool has survivorship bias."
+    "rationale": "Weakest: evidence - practitioner source only; pool has survivorship bias.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-21-am-a",
@@ -6844,7 +7115,8 @@
       "asymmetry": 2,
       "novelty": 5
     },
-    "rationale": "Published with out-of-sample, after-cost results. Weakest: asymmetry, exits follow the forecast. The proxies are much simpler than the paper's factors."
+    "rationale": "Published with out-of-sample, after-cost results. Weakest: asymmetry, exits follow the forecast. The proxies are much simpler than the paper's factors.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-21-am-b",
@@ -6866,7 +7138,8 @@
       "asymmetry": 3,
       "novelty": 5
     },
-    "rationale": "New scheduled catalyst and fully mechanical. Weakest: evidence, the source's edge lived in the first minute."
+    "rationale": "New scheduled catalyst and fully mechanical. Weakest: evidence, the source's edge lived in the first minute.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-21-am-c",
@@ -6888,7 +7161,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "Strong mechanism from a published paper. Weakest: testability, SVXY prints about 3 bars a night and SVIX 8 on the overnight feed."
+    "rationale": "Strong mechanism from a published paper. Weakest: testability, SVXY prints about 3 bars a night and SVIX 8 on the overnight feed.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-21-am-d",
@@ -6912,7 +7186,8 @@
       "asymmetry": 4,
       "novelty": 2
     },
-    "rationale": "Clear mechanism with a stop at half the target. Weakest: evidence (conditional averages, not a strategy) and novelty: relative of the rejected 2026-12-07-am-k."
+    "rationale": "Clear mechanism with a stop at half the target. Weakest: evidence (conditional averages, not a strategy) and novelty: relative of the rejected 2026-12-07-am-k.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-21-am-e",
@@ -6935,7 +7210,8 @@
       "asymmetry": 3,
       "novelty": 2
     },
-    "rationale": "Easy to test. Weakest: evidence (the paper is about crude itself) and novelty: relative of rejected 2026-12-14-pm-n and 2026-12-11-am-e."
+    "rationale": "Easy to test. Weakest: evidence (the paper is about crude itself) and novelty: relative of rejected 2026-12-14-pm-n and 2026-12-11-am-e.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-21-am-f",
@@ -6958,7 +7234,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "Good paper and mechanism. Weakest: evidence, the index volatility curve is a rough stand-in for each stock's dealer gamma, which the paper measures directly."
+    "rationale": "Good paper and mechanism. Weakest: evidence, the index volatility curve is a rough stand-in for each stock's dealer gamma, which the paper measures directly.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-21-am-g",
@@ -7003,7 +7280,8 @@
       "asymmetry": 1,
       "novelty": 3
     },
-    "rationale": "Many events and cached dates. Weakest: asymmetry, no stop is possible overnight and the gain is capped by the dividend."
+    "rationale": "Many events and cached dates. Weakest: asymmetry, no stop is possible overnight and the gain is capped by the dividend.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-21-am-h",
@@ -7025,7 +7303,8 @@
       "asymmetry": 2,
       "novelty": 2
     },
-    "rationale": "Weakest: evidence and novelty; about 23 trades in 700 days, and two relatives failed (2026-12-07-pm-d, 2026-12-10-am-k)."
+    "rationale": "Weakest: evidence and novelty; about 23 trades in 700 days, and two relatives failed (2026-12-07-pm-d, 2026-12-10-am-k).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-21-am-i",
@@ -7047,7 +7326,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "Weakest: testability, needs past holdings weights and better than IEX last prints."
+    "rationale": "Weakest: testability, needs past holdings weights and better than IEX last prints.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-21-am-j",
@@ -7070,7 +7350,8 @@
       "asymmetry": 3,
       "novelty": 1
     },
-    "rationale": "Well-supported mechanism, but studied over days, not hours. Weakest: novelty, relative of rejected 2026-12-11-am-a and 2026-12-09-am-j."
+    "rationale": "Well-supported mechanism, but studied over days, not hours. Weakest: novelty, relative of rejected 2026-12-11-am-a and 2026-12-09-am-j.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-21-am-k",
@@ -7093,7 +7374,8 @@
       "asymmetry": 4,
       "novelty": 3
     },
-    "rationale": "Uses cached 8-K acceptance times. Weakest: evidence, the paper explains patterns and does not test this rule."
+    "rationale": "Uses cached 8-K acceptance times. Weakest: evidence, the paper explains patterns and does not test this rule.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-21-am-l",
@@ -7114,7 +7396,8 @@
       "asymmetry": 3,
       "novelty": 4
     },
-    "rationale": "New asset for the overnight session, with about 16 bars a night. Weakest: evidence, no study of these hours."
+    "rationale": "New asset for the overnight session, with about 16 bars a night. Weakest: evidence, no study of these hours.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-21-pm-a",
@@ -7136,7 +7419,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Weakest: evidence and asymmetry - firm-level event-study channel, no tested rotation rule, no stop."
+    "rationale": "Weakest: evidence and asymmetry - firm-level event-study channel, no tested rotation rule, no stop.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-21-pm-b",
@@ -7158,7 +7442,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "Weakest: edge and evidence - lead found by in-sample transfer entropy only; crypto-specific news breaks it."
+    "rationale": "Weakest: edge and evidence - lead found by in-sample transfer entropy only; crypto-specific news breaks it.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-21-pm-c",
@@ -7179,7 +7464,8 @@
       "asymmetry": 1,
       "novelty": 4
     },
-    "rationale": "Weakest: asymmetry - one-session short-vol hold with weekend crash tail; paper tests equity options, not VIX ETPs."
+    "rationale": "Weakest: asymmetry - one-session short-vol hold with weekend crash tail; paper tests equity options, not VIX ETPs.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-21-pm-e",
@@ -7201,7 +7487,8 @@
       "asymmetry": 3,
       "novelty": 2
     },
-    "rationale": "Weakest: evidence - no study isolates 10% holders; Alpha Architect calls them noisier than officer buys."
+    "rationale": "Weakest: evidence - no study isolates 10% holders; Alpha Architect calls them noisier than officer buys.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-21-pm-f",
@@ -7223,7 +7510,8 @@
       "asymmetry": 2,
       "novelty": 2
     },
-    "rationale": "Weakest: evidence - index-sponsor commentary only, no test."
+    "rationale": "Weakest: evidence - index-sponsor commentary only, no test.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-21-pm-g",
@@ -7246,7 +7534,8 @@
       "asymmetry": 3,
       "novelty": 2
     },
-    "rationale": "Weakest: evidence - CXO finds no reliable rate-to-utility lag; same family as homebuilder rate-lead."
+    "rationale": "Weakest: evidence - CXO finds no reliable rate-to-utility lag; same family as homebuilder rate-lead.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-21-pm-i",
@@ -7268,7 +7557,8 @@
       "asymmetry": 1,
       "novelty": 2
     },
-    "rationale": "Weakest: asymmetry - monthly factor tilt with no stop; same family as gross-profitability and accruals tilts."
+    "rationale": "Weakest: asymmetry - monthly factor tilt with no stop; same family as gross-profitability and accruals tilts.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-21-pm-j",
@@ -7290,7 +7580,8 @@
       "asymmetry": 3,
       "novelty": 3
     },
-    "rationale": "Weakest: evidence - no published test of the VXN/VIX spread."
+    "rationale": "Weakest: evidence - no published test of the VXN/VIX spread.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-21-pm-k",
@@ -7312,7 +7603,8 @@
       "asymmetry": 3,
       "novelty": 4
     },
-    "rationale": "Weakest: evidence and testability - mixed event studies; decision list built by hand."
+    "rationale": "Weakest: evidence and testability - mixed event studies; decision list built by hand.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-21-pm-l",
@@ -7337,7 +7629,8 @@
       "asymmetry": 1,
       "novelty": 3
     },
-    "rationale": "Weakest: asymmetry - 4-week hold with no stop."
+    "rationale": "Weakest: asymmetry - 4-week hold with no stop.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-21-pm-d",
@@ -7359,7 +7652,8 @@
       "asymmetry": 3,
       "novelty": 3
     },
-    "rationale": "Weakest: evidence - published (JAR 2008) but later work finds it fades with sector-ETF ownership."
+    "rationale": "Weakest: evidence - published (JAR 2008) but later work finds it fades with sector-ETF ownership.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-21-pm-h",
@@ -7381,7 +7675,8 @@
       "asymmetry": 2,
       "novelty": 2
     },
-    "rationale": "Weakest: novelty - same family as 2026-12-10-am-i (announcement premium), selection by past announcement returns."
+    "rationale": "Weakest: novelty - same family as 2026-12-10-am-i (announcement premium), selection by past announcement returns.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-22-am-a",
@@ -7403,7 +7698,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "New catalyst type with a clean free calendar. Weakest: evidence, since no study of intraday price pressure around buyback operations."
+    "rationale": "New catalyst type with a clean free calendar. Weakest: evidence, since no study of intraday price pressure around buyback operations.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-22-am-b",
@@ -7425,7 +7721,8 @@
       "asymmetry": 2,
       "novelty": 2
     },
-    "rationale": "Published announcement-jump evidence, but in FX, and close kin to rejected macro-day ideas. Weakest: novelty."
+    "rationale": "Published announcement-jump evidence, but in FX, and close kin to rejected macro-day ideas. Weakest: novelty.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-22-am-c",
@@ -7457,7 +7754,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Strong published short-seller evidence, mechanical on free FINRA files and bars. Weakest: asymmetry (time exit, stop near 1:1), and inverse bars are thin for NVDS/CONI."
+    "rationale": "Strong published short-seller evidence, mechanical on free FINRA files and bars. Weakest: asymmetry (time exit, stop near 1:1), and inverse bars are thin for NVDS/CONI.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-22-am-d",
@@ -7480,7 +7778,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Filing-reaction evidence exists, but nothing on overnight timing. Weakest: testability, since boats bars barely cover the midcaps where insider buys happen."
+    "rationale": "Filing-reaction evidence exists, but nothing on overnight timing. Weakest: testability, since boats bars barely cover the midcaps where insider buys happen.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-22-am-e",
@@ -7502,7 +7801,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Uses the cached correct 8-K timestamps and the overnight window. Weakest: asymmetry (fixed exit, symmetric stop)."
+    "rationale": "Uses the cached correct 8-K timestamps and the overnight window. Weakest: asymmetry (fixed exit, symmetric stop).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-22-am-f",
@@ -7531,7 +7831,8 @@
       "asymmetry": 3,
       "novelty": 2
     },
-    "rationale": "Fully mechanical on bars and prompted by today's chip-export gap. Weakest: evidence (blog plus a general reversal study); same family as gap_fade."
+    "rationale": "Fully mechanical on bars and prompted by today's chip-export gap. Weakest: evidence (blog plus a general reversal study); same family as gap_fade.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-22-am-g",
@@ -7557,7 +7858,8 @@
       "asymmetry": 2,
       "novelty": 5
     },
-    "rationale": "New mechanism (pricing gap, not direction) with a published award-winning source. Weakest: asymmetry and testability: IEX 5m prints may be stale, which creates false gaps."
+    "rationale": "New mechanism (pricing gap, not direction) with a published award-winning source. Weakest: asymmetry and testability: IEX 5m prints may be stale, which creates false gaps.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-22-am-h",
@@ -7579,7 +7881,8 @@
       "asymmetry": 3,
       "novelty": 2
     },
-    "rationale": "Easy to test, but the only source is a TradingView script with no results. Weakest: evidence."
+    "rationale": "Easy to test, but the only source is a TradingView script with no results. Weakest: evidence.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-22-am-i",
@@ -7601,7 +7904,8 @@
       "asymmetry": 3,
       "novelty": 1
     },
-    "rationale": "Mechanical, with a defined stop and trend-day upside. Weakest: novelty (near the rejected 2026-12-07-am-e first-half-hour pair)."
+    "rationale": "Mechanical, with a defined stop and trend-day upside. Weakest: novelty (near the rejected 2026-12-07-am-e first-half-hour pair).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-22-am-j",
@@ -7623,7 +7927,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "Only new prediction-market angle this run. Weakest: evidence, and it is unclear whether odds lead or lag the ETF."
+    "rationale": "Only new prediction-market angle this run. Weakest: evidence, and it is unclear whether odds lead or lag the ETF.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-22-am-k",
@@ -7646,7 +7951,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "Specific limited-arbitrage mechanism, prompted by today's MRVL/LITE move. Weakest: testability (manual deal list with ratios, few concurrent stock deals)."
+    "rationale": "Specific limited-arbitrage mechanism, prompted by today's MRVL/LITE move. Weakest: testability (manual deal list with ratios, few concurrent stock deals).",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-22-am-l",
@@ -7670,7 +7976,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "New overnight catalyst, but only 12 events a year, so it cannot reach 30 holdout trades. Weakest: evidence and testability."
+    "rationale": "New overnight catalyst, but only 12 events a year, so it cannot reach 30 holdout trades. Weakest: evidence and testability.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-22-am-m",
@@ -7692,7 +7999,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "New catalyst type, but the source documents losses, not reversal. Weakest: evidence; dates must be scraped by hand."
+    "rationale": "New catalyst type, but the source documents losses, not reversal. Weakest: evidence; dates must be scraped by hand.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-22-pm-a",
@@ -7715,7 +8023,8 @@
       "asymmetry": 3,
       "novelty": 2
     },
-    "rationale": "Named forced seller and a much-cited paper. Weakest: novelty, close to earlier down-day reversal ideas; volume is the new part."
+    "rationale": "Named forced seller and a much-cited paper. Weakest: novelty, close to earlier down-day reversal ideas; volume is the new part.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-22-pm-b",
@@ -7738,7 +8047,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "New signal family with top-journal evidence. Weakest: asymmetry, no stop or target; the effect is weaker in large caps."
+    "rationale": "New signal family with top-journal evidence. Weakest: asymmetry, no stop or target; the effect is weaker in large caps.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-22-pm-c",
@@ -7761,7 +8071,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Published with strong factor results. Weakest: asymmetry; the pool is small for monthly cross-section regressions."
+    "rationale": "Published with strong factor results. Weakest: asymmetry; the pool is small for monthly cross-section regressions.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-22-pm-d",
@@ -7784,7 +8095,8 @@
       "asymmetry": 2,
       "novelty": 5
     },
-    "rationale": "First attention data in the pool. Weakest: evidence, the source tests the index, not single stocks."
+    "rationale": "First attention data in the pool. Weakest: evidence, the source tests the index, not single stocks.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-22-pm-e",
@@ -7810,7 +8122,8 @@
       "asymmetry": 2,
       "novelty": 5
     },
-    "rationale": "New data type. Weakest: asymmetry, and a later study says the pattern faded; FRED values are revised."
+    "rationale": "New data type. Weakest: asymmetry, and a later study says the pattern faded; FRED values are revised.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-22-pm-f",
@@ -7840,7 +8153,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "Published predictor with a daily free index. Weakest: asymmetry; published horizon is three months, not four weeks."
+    "rationale": "Published predictor with a daily free index. Weakest: asymmetry; published horizon is three months, not four weeks.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-22-pm-g",
@@ -7864,7 +8178,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "No return test in the source and the index is published weekly. Weakest: evidence."
+    "rationale": "No return test in the source and the index is published weekly. Weakest: evidence.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-22-pm-h",
@@ -7887,7 +8202,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Demand surprises are shown to move yields for weeks. Weakest: asymmetry; bid-to-cover is a rough proxy for the paper's measure."
+    "rationale": "Demand surprises are shown to move yields for weeks. Weakest: asymmetry; bid-to-cover is a rough proxy for the paper's measure.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-22-pm-i",
@@ -7917,7 +8233,8 @@
       "asymmetry": 3,
       "novelty": 4
     },
-    "rationale": "Forced tax sellers, published twice, stronger in the retest. Weakest: asymmetry; one event a year gives few independent tests."
+    "rationale": "Forced tax sellers, published twice, stronger in the retest. Weakest: asymmetry; one event a year gives few independent tests.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-22-pm-j",
@@ -7941,7 +8258,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Mechanical on free bars. Weakest: asymmetry; overlaps with earlier volatility and correlation filters."
+    "rationale": "Mechanical on free bars. Weakest: asymmetry; overlaps with earlier volatility and correlation filters.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-22-pm-k",
@@ -7969,7 +8287,8 @@
       "asymmetry": 1,
       "novelty": 4
     },
-    "rationale": "New cross-asset signal with international evidence. Weakest: asymmetry, no defined exit; published horizon is a year."
+    "rationale": "New cross-asset signal with international evidence. Weakest: asymmetry, no defined exit; published horizon is a year.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-22-pm-l",
@@ -7993,7 +8312,8 @@
       "asymmetry": 1,
       "novelty": 4
     },
-    "rationale": "Solid paper, but late filers are nearly absent from liquid names and the trade is short. Weakest: asymmetry."
+    "rationale": "Solid paper, but late filers are nearly absent from liquid names and the trade is short. Weakest: asymmetry.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-22-pm-m",
@@ -8016,7 +8336,8 @@
       "asymmetry": 3,
       "novelty": 4
     },
-    "rationale": "Live theme, but only a handful of past events and a hand-built list. Weakest: testability."
+    "rationale": "Live theme, but only a handful of past events and a hand-built list. Weakest: testability.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-23-am-a",
@@ -8038,7 +8359,8 @@
       "asymmetry": 3,
       "novelty": 4
     },
-    "rationale": "Plausible flow story, but the source is a chart opinion with no results. Weakest: evidence."
+    "rationale": "Plausible flow story, but the source is a chart opinion with no results. Weakest: evidence.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-23-am-b",
@@ -8059,7 +8381,8 @@
       "asymmetry": 1,
       "novelty": 3
     },
-    "rationale": "Peer-reviewed, and the authors report that few versions survive costs. Weakest: asymmetry, no stop overnight."
+    "rationale": "Peer-reviewed, and the authors report that few versions survive costs. Weakest: asymmetry, no stop overnight.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-23-am-c",
@@ -8083,7 +8406,8 @@
       "asymmetry": 1,
       "novelty": 3
     },
-    "rationale": "Strong paper with an out-of-sample test, but it forecasts quarters, not nights. Weakest: asymmetry."
+    "rationale": "Strong paper with an out-of-sample test, but it forecasts quarters, not nights. Weakest: asymmetry.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-23-am-d",
@@ -8105,7 +8429,8 @@
       "asymmetry": 4,
       "novelty": 3
     },
-    "rationale": "Clean rules and 2:1 payoff, but the script publishes no trustworthy results. Weakest: evidence."
+    "rationale": "Clean rules and 2:1 payoff, but the script publishes no trustworthy results. Weakest: evidence.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-23-am-e",
@@ -8127,7 +8452,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "No study found that tests this ratio on next-day returns. Weakest: evidence."
+    "rationale": "No study found that tests this ratio on next-day returns. Weakest: evidence.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-23-am-f",
@@ -8149,7 +8475,8 @@
       "asymmetry": 1,
       "novelty": 4
     },
-    "rationale": "Chronological holdout and honest failure reporting, but no stop and a vague counterparty. Weakest: asymmetry and edge."
+    "rationale": "Chronological holdout and honest failure reporting, but no stop and a vague counterparty. Weakest: asymmetry and edge.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-23-am-g",
@@ -8181,7 +8508,8 @@
       "asymmetry": 3,
       "novelty": 4
     },
-    "rationale": "Strong monthly evidence moved to a 15-minute horizon, which the paper does not test. Weakest: evidence and asymmetry."
+    "rationale": "Strong monthly evidence moved to a 15-minute horizon, which the paper does not test. Weakest: evidence and asymmetry.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-23-am-h",
@@ -8205,7 +8533,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "Tested quarter by quarter, with the author reporting the pairs that failed. Weakest: asymmetry, a tiny move per trade."
+    "rationale": "Tested quarter by quarter, with the author reporting the pairs that failed. Weakest: asymmetry, a tiny move per trade.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-23-am-i",
@@ -8231,7 +8560,8 @@
       "asymmetry": 3,
       "novelty": 3
     },
-    "rationale": "Few issuers have a liquid inverse ETF, so few events. Weakest: testability."
+    "rationale": "Few issuers have a liquid inverse ETF, so few events. Weakest: testability.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-23-am-j",
@@ -8252,7 +8582,8 @@
       "asymmetry": 3,
       "novelty": 4
     },
-    "rationale": "No free dated history of rating changes. Weakest: testability."
+    "rationale": "No free dated history of rating changes. Weakest: testability.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-23-am-k",
@@ -8274,7 +8605,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "About 11 events in 700 days, far below 30 holdout trades. Weakest: evidence."
+    "rationale": "About 11 events in 700 days, far below 30 holdout trades. Weakest: evidence.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-23-am-l",
@@ -8296,7 +8628,8 @@
       "asymmetry": 3,
       "novelty": 4
     },
-    "rationale": "No market history found and no published result. Weakest: evidence and testability."
+    "rationale": "No market history found and no published result. Weakest: evidence and testability.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-23-am-m",
@@ -8318,7 +8651,8 @@
       "asymmetry": 3,
       "novelty": 4
     },
-    "rationale": "Our stock pool has almost no restatements, so it needs a new small-cap list. Weakest: testability."
+    "rationale": "Our stock pool has almost no restatements, so it needs a new small-cap list. Weakest: testability.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-23-pm-a",
@@ -8351,7 +8685,8 @@
       "asymmetry": 3,
       "novelty": 4
     },
-    "rationale": "The paper uses futures positions rather than prices, a related signal. Weakest: evidence."
+    "rationale": "The paper uses futures positions rather than prices, a related signal. Weakest: evidence.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-23-pm-b",
@@ -8378,7 +8713,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "Clear profit link. Weakest: evidence, one practitioner backtest, and no stop."
+    "rationale": "Clear profit link. Weakest: evidence, one practitioner backtest, and no stop.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-23-pm-c",
@@ -8422,7 +8758,8 @@
       "asymmetry": 3,
       "novelty": 3
     },
-    "rationale": "Published mechanism, new universe. Weakest: novelty and the paper's own warning that costs can eat the profit."
+    "rationale": "Published mechanism, new universe. Weakest: novelty and the paper's own warning that costs can eat the profit.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-23-pm-d",
@@ -8458,7 +8795,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "Many independent events. Weakest: asymmetry; the source itself reports the effect declining."
+    "rationale": "Many independent events. Weakest: asymmetry; the source itself reports the effect declining.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-23-pm-e",
@@ -8488,7 +8826,8 @@
       "asymmetry": 1,
       "novelty": 5
     },
-    "rationale": "Fully mechanical and unrelated to the rest of the pool. Weakest: asymmetry, and a weak mechanism."
+    "rationale": "Fully mechanical and unrelated to the rest of the pool. Weakest: asymmetry, and a weak mechanism.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-23-pm-f",
@@ -8512,7 +8851,8 @@
       "asymmetry": 1,
       "novelty": 5
     },
-    "rationale": "Free daily index. Weakest: asymmetry; long most of the time, so hard to tell from the market."
+    "rationale": "Free daily index. Weakest: asymmetry; long most of the time, so hard to tell from the market.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-23-pm-g",
@@ -8535,7 +8875,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Strong paper. Weakest: asymmetry; the paper says the most delayed group is a tiny part of the market."
+    "rationale": "Strong paper. Weakest: asymmetry; the paper says the most delayed group is a tiny part of the market.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-23-pm-h",
@@ -8562,7 +8903,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Named payer. Weakest: asymmetry; the same source finds little power over days to a month in Cboe's older index."
+    "rationale": "Named payer. Weakest: asymmetry; the same source finds little power over days to a month in Cboe's older index.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-23-pm-i",
@@ -8587,7 +8929,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "In-sample source, revised data. Weakest: evidence."
+    "rationale": "In-sample source, revised data. Weakest: evidence.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-23-pm-j",
@@ -8611,7 +8954,8 @@
       "asymmetry": 1,
       "novelty": 4
     },
-    "rationale": "Out-of-sample evidence in the paper. Weakest: asymmetry; sector dispersion is a simple stand-in for its stock portfolios."
+    "rationale": "Out-of-sample evidence in the paper. Weakest: asymmetry; sector dispersion is a simple stand-in for its stock portfolios.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-23-pm-k",
@@ -8639,7 +8983,8 @@
       "asymmetry": 1,
       "novelty": 5
     },
-    "rationale": "First freight signal in the pool. Weakest: asymmetry; the fund only dates from 2018 and carries roll costs."
+    "rationale": "First freight signal in the pool. Weakest: asymmetry; the fund only dates from 2018 and carries roll costs.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-23-pm-l",
@@ -8664,7 +9009,8 @@
       "asymmetry": 3,
       "novelty": 5
     },
-    "rationale": "Named forced seller and a new asset group. Weakest: asymmetry; few signals per fund."
+    "rationale": "Named forced seller and a new asset group. Weakest: asymmetry; few signals per fund.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-23-pm-m",
@@ -8687,7 +9033,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "Very few liquid names run self-tenders, so 30 trades are unlikely. Weakest: testability."
+    "rationale": "Very few liquid names run self-tenders, so 30 trades are unlikely. Weakest: testability.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-24-am-a",
@@ -8709,7 +9056,8 @@
       "asymmetry": 1,
       "novelty": 3
     },
-    "rationale": "Strong cross-sectional paper, but it is about slopes, not net returns. Weakest: asymmetry, no stop overnight."
+    "rationale": "Strong cross-sectional paper, but it is about slopes, not net returns. Weakest: asymmetry, no stop overnight.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-24-am-b",
@@ -8736,7 +9084,8 @@
       "asymmetry": 3,
       "novelty": 3
     },
-    "rationale": "Forced flow is named, but the study was seen only in search excerpts (page refused access). Weakest: evidence."
+    "rationale": "Forced flow is named, but the study was seen only in search excerpts (page refused access). Weakest: evidence.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-24-am-c",
@@ -8758,7 +9107,8 @@
       "asymmetry": 1,
       "novelty": 4
     },
-    "rationale": "Long published backtest (2006-2025) known only from a listing; the study itself was not readable. Weakest: asymmetry."
+    "rationale": "Long published backtest (2006-2025) known only from a listing; the study itself was not readable. Weakest: asymmetry.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-24-am-d",
@@ -8780,7 +9130,8 @@
       "asymmetry": 2,
       "novelty": 2
     },
-    "rationale": "The underlying paper covers 1996-2022, but its net result is behind a paywall. Weakest: novelty, close to the rejected 5m down-jump idea."
+    "rationale": "The underlying paper covers 1996-2022, but its net result is behind a paywall. Weakest: novelty, close to the rejected 5m down-jump idea.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-24-am-e",
@@ -8805,7 +9156,8 @@
       "asymmetry": 1,
       "novelty": 4
     },
-    "rationale": "The paper could not be opened; only a search excerpt was read. Weakest: asymmetry."
+    "rationale": "The paper could not be opened; only a search excerpt was read. Weakest: asymmetry.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-24-am-f",
@@ -8827,7 +9179,8 @@
       "asymmetry": 1,
       "novelty": 4
     },
-    "rationale": "A chart post with no test behind it. Weakest: evidence."
+    "rationale": "A chart post with no test behind it. Weakest: evidence.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-24-am-g",
@@ -8854,7 +9207,8 @@
       "asymmetry": 1,
       "novelty": 2
     },
-    "rationale": "Reported Sharpe above 4 needs fills at the exact opening price. Weakest: asymmetry."
+    "rationale": "Reported Sharpe above 4 needs fills at the exact opening price. Weakest: asymmetry.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-24-am-h",
@@ -8883,7 +9237,8 @@
       "asymmetry": 1,
       "novelty": 3
     },
-    "rationale": "28-year sample but all in-sample, no cost test. Weakest: asymmetry."
+    "rationale": "28-year sample but all in-sample, no cost test. Weakest: asymmetry.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-24-am-i",
@@ -8904,7 +9259,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "No free dated list of go-shop deals. Weakest: testability."
+    "rationale": "No free dated list of go-shop deals. Weakest: testability.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-24-am-j",
@@ -8926,7 +9282,8 @@
       "asymmetry": 3,
       "novelty": 3
     },
-    "rationale": "Few contests in our stock pool and conflicting long-run evidence. Weakest: testability."
+    "rationale": "Few contests in our stock pool and conflicting long-run evidence. Weakest: testability.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-24-am-k",
@@ -8948,7 +9305,8 @@
       "asymmetry": 3,
       "novelty": 3
     },
-    "rationale": "The evidence points the other way: odds lag futures. Weakest: edge."
+    "rationale": "The evidence points the other way: odds lag futures. Weakest: edge.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-24-am-l",
@@ -8976,7 +9334,8 @@
       "asymmetry": 1,
       "novelty": 2
     },
-    "rationale": "Evidence is for index futures, not single stocks. Weakest: asymmetry and novelty."
+    "rationale": "Evidence is for index futures, not single stocks. Weakest: asymmetry and novelty.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-24-am-m",
@@ -9000,7 +9359,8 @@
       "asymmetry": 1,
       "novelty": 1
     },
-    "rationale": "Close to the rejected first-half-hour idea; the source argues the overnight part does the work. Weakest: novelty."
+    "rationale": "Close to the rejected first-half-hour idea; the source argues the overnight part does the work. Weakest: novelty.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-24-pm-a",
@@ -9023,7 +9383,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "Published 40-day effect, strongest in poor performers. Weakest: asymmetry; one event per stock per year."
+    "rationale": "Published 40-day effect, strongest in poor performers. Weakest: asymmetry; one event per stock per year.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-24-pm-b",
@@ -9046,7 +9407,8 @@
       "asymmetry": 1,
       "novelty": 4
     },
-    "rationale": "Award paper but only its abstract was read. The old lumber contract is gone and the new one starts in 2022. Weakest: asymmetry."
+    "rationale": "Award paper but only its abstract was read. The old lumber contract is gone and the new one starts in 2022. Weakest: asymmetry.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-24-pm-c",
@@ -9072,7 +9434,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "Strong paper on an aggregate measure; here applied per commodity. Weakest: asymmetry."
+    "rationale": "Strong paper on an aggregate measure; here applied per commodity. Weakest: asymmetry.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-24-pm-d",
@@ -9094,7 +9457,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "Top-journal predictor. Weakest: asymmetry and novelty; close to the rejected crude carry idea and only two funds."
+    "rationale": "Top-journal predictor. Weakest: asymmetry and novelty; close to the rejected crude carry idea and only two funds.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-24-pm-e",
@@ -9127,7 +9491,8 @@
       "asymmetry": 3,
       "novelty": 4
     },
-    "rationale": "The source shows drift inside Taiwan, not across to US customers. Weakest: evidence."
+    "rationale": "The source shows drift inside Taiwan, not across to US customers. Weakest: evidence.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-24-pm-f",
@@ -9154,7 +9519,8 @@
       "asymmetry": 2,
       "novelty": 5
     },
-    "rationale": "New free data. Weakest: evidence; the source only links counts to passenger numbers."
+    "rationale": "New free data. Weakest: evidence; the source only links counts to passenger numbers.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-24-pm-g",
@@ -9179,7 +9545,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "Practitioner claim only. Weakest: evidence. Supply is flat to down over the last month."
+    "rationale": "Practitioner claim only. Weakest: evidence. Supply is flat to down over the last month.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-24-pm-h",
@@ -9204,7 +9571,8 @@
       "asymmetry": 3,
       "novelty": 5
     },
-    "rationale": "Named forced seller. Weakest: evidence; the author's own backtest, no out-of-sample study found."
+    "rationale": "Named forced seller. Weakest: evidence; the author's own backtest, no out-of-sample study found.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-24-pm-i",
@@ -9226,7 +9594,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "Clear forced seller, but later work finds small price pressure. Weakest: asymmetry."
+    "rationale": "Clear forced seller, but later work finds small price pressure. Weakest: asymmetry.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-24-pm-j",
@@ -9249,7 +9618,8 @@
       "asymmetry": 1,
       "novelty": 3
     },
-    "rationale": "Strong paper using intraday skewness; daily returns stand in. Weakest: asymmetry."
+    "rationale": "Strong paper using intraday skewness; daily returns stand in. Weakest: asymmetry.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-24-pm-k",
@@ -9272,7 +9642,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "Two top-journal papers. Weakest: asymmetry; the beta is a rough stand-in for index duration."
+    "rationale": "Two top-journal papers. Weakest: asymmetry; the beta is a rough stand-in for index duration.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-24-pm-l",
@@ -9297,7 +9668,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "Funding pattern is documented, the equity link is not. Weakest: evidence."
+    "rationale": "Funding pattern is documented, the equity link is not. Weakest: evidence.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-24-pm-m",
@@ -9320,7 +9692,8 @@
       "asymmetry": 1,
       "novelty": 4
     },
-    "rationale": "Old published pattern, no clean free session calendar at hand. Weakest: asymmetry and testability."
+    "rationale": "Old published pattern, no clean free session calendar at hand. Weakest: asymmetry and testability.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-25-am-a",
@@ -9343,7 +9716,8 @@
       "asymmetry": 4,
       "novelty": 4
     },
-    "rationale": "Clean rules and 2:1 payoff. Weakest: evidence, the source is an indicator page with no results."
+    "rationale": "Clean rules and 2:1 payoff. Weakest: evidence, the source is an indicator page with no results.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-25-am-b",
@@ -9367,7 +9741,8 @@
       "asymmetry": 3,
       "novelty": 4
     },
-    "rationale": "Fully testable on bars we have. Weakest: evidence; only the thesis contents page was read and no breadth result was seen."
+    "rationale": "Fully testable on bars we have. Weakest: evidence; only the thesis contents page was read and no breadth result was seen.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-25-am-c",
@@ -9400,7 +9775,8 @@
       "asymmetry": 4,
       "novelty": 5
     },
-    "rationale": "Named, forced seller and a new event type. Weakest: evidence; the paper shows the drop, we saw no reversal numbers. Few events."
+    "rationale": "Named, forced seller and a new event type. Weakest: evidence; the paper shows the drop, we saw no reversal numbers. Few events.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-25-am-d",
@@ -9424,7 +9800,8 @@
       "asymmetry": 2,
       "novelty": 4
     },
-    "rationale": "The expiry pull is documented by a data vendor, a direction afterwards is not. Weakest: evidence."
+    "rationale": "The expiry pull is documented by a data vendor, a direction afterwards is not. Weakest: evidence.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-25-am-e",
@@ -9446,7 +9823,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "The source studies jumps that happen together, not one leading the other. Weakest: evidence."
+    "rationale": "The source studies jumps that happen together, not one leading the other. Weakest: evidence.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-25-am-f",
@@ -9468,7 +9846,8 @@
       "asymmetry": 1,
       "novelty": 4
     },
-    "rationale": "Peer-reviewed with a clear forced trader. Weakest: asymmetry, no stop and a move of a few basis points."
+    "rationale": "Peer-reviewed with a clear forced trader. Weakest: asymmetry, no stop and a move of a few basis points.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-25-am-g",
@@ -9498,7 +9877,8 @@
       "asymmetry": 3,
       "novelty": 2
     },
-    "rationale": "Broad paper evidence, but close to gap rules already rejected. Weakest: novelty."
+    "rationale": "Broad paper evidence, but close to gap rules already rejected. Weakest: novelty.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-25-am-h",
@@ -9519,7 +9899,8 @@
       "asymmetry": 3,
       "novelty": 3
     },
-    "rationale": "The source studies market quality, not returns. Weakest: evidence and a vague counterparty."
+    "rationale": "The source studies market quality, not returns. Weakest: evidence and a vague counterparty.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-25-am-i",
@@ -9540,7 +9921,8 @@
       "asymmetry": 3,
       "novelty": 4
     },
-    "rationale": "No free dated list of rulings, and our news history starts 2026-04-29. Weakest: testability."
+    "rationale": "No free dated list of rulings, and our news history starts 2026-04-29. Weakest: testability.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-25-am-j",
@@ -9562,7 +9944,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "About 6 holdout events. Weakest: edge."
+    "rationale": "About 6 holdout events. Weakest: edge.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-25-am-k",
@@ -9584,7 +9967,8 @@
       "asymmetry": 2,
       "novelty": 3
     },
-    "rationale": "The digest covers volume shocks in general. Weakest: evidence; the rule cannot tell buyers from sellers."
+    "rationale": "The digest covers volume shocks in general. Weakest: evidence; the rule cannot tell buyers from sellers.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-25-am-l",
@@ -9606,7 +9990,8 @@
       "asymmetry": 3,
       "novelty": 4
     },
-    "rationale": "The source itself says basis traders hold most of the short. Weakest: edge and evidence."
+    "rationale": "The source itself says basis traders hold most of the short. Weakest: edge and evidence.",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-25-adhoc-mom60",
@@ -9627,7 +10012,8 @@
     "status": "rejected",
     "note": "REJECT (standalone & overlay): SPY 2006-26 TR NextOpen 2bp+SGOV 8.59% CAGR Sh 0.64 DD -19.1% vs BH 10.87% Sh 0.55 DD -55.2%, but 100% 2008-only (ex-GFC 2010-26 8.28% Sh 0.64 vs BH 13.79% Sh 0.76, -550bp/yr drag; 2022 -17.3% vs -18.4%); sharp local spike at 60d not plateau (40d Sh 0.47, 90d Sh 0.48); fails cross-asset (hurts QQQ/IWM/GLD, EW cross-asset Sh 0.49-0.60 < EW BH 0.62); 98% STCG (+158-178bp/yr extra tax drag); as regime filter removes net winners on 11/11 deployed sleeves, pooled ORB (22 syms: rem +0.033% vs kept -0.024%), orb/TSLA HO 2025-26 (rem 55.6% WR +15.5%), and analyst upgrades (5d rem +2.04% vs kept +0.83%).",
     "grades": {},
-    "rationale": ""
+    "rationale": "",
+    "capacity_moat": ""
   },
   {
     "id": "2026-12-25-adhoc-nq-vol",
@@ -9645,6 +10031,51 @@
     "status": "rejected",
     "note": "REJECT (Alpaca ETF & futures): Alpaca ETF 2bp/side loses -$9,727 in 2025-26 OOS (PF 0.89, Sh -0.60); futures 0.5bp RT decays OOS to PF 1.16 (realistic stress PF 1.11, t=+0.74, DSR(30)=0.139 << 0.90); 0/9 principled improvements restored OOS edge.",
     "grades": {},
-    "rationale": ""
+    "rationale": "",
+    "capacity_moat": ""
+  },
+  {
+    "id": "2026-12-25-adhoc-form4-smallcap",
+    "created": "2026-12-25",
+    "title": "Market-wide small/mid-cap Form 4 officer/director cluster buys",
+    "source": "SEC Form 345 bulk 2018q1-2026q1 (33 quarters)",
+    "edge": "",
+    "rules": "",
+    "symbols": [
+      "IWM",
+      "@MIDCAP"
+    ],
+    "status": "rejected",
+    "note": "REJECT (6/6 variants fail, 4,222 clusters / 1,724 tickers, 1,166 loaded, 32.4% missing/delisted, entry next open after filing_date, 5bp/side): smid_3ins_250k_20d Dev N=356 +0.94% exc IWM +0.61% (t=+0.87) PF 1.17 portSR -0.01, HO N=104 +0.95% exc -0.44% PF 1.22 portSR -0.09, DSR(200)=0.003, rand ctrl +1.15% vs +0.94% (p=0.56); best Dev smid_3ins_250k_60d (+4.81%, exc +2.45%, t=+2.05) collapsed HO (+0.84%, exc IWM -4.50%, t=-2.41, PF 1.11, DSR 0.016); SurvAdj Dev% negative on all 6 (-1.74% to -4.45%).",
+    "grades": {},
+    "rationale": "",
+    "capacity_moat": ""
+  },
+  {
+    "id": "2026-12-28-adhoc-bond-month-end",
+    "created": "2026-12-28",
+    "title": "Month-end bond duration rebalancing and CEF DRIP compression",
+    "source": "https://futures-algo-strategies.github.io/strategy-ledger/ (R005)",
+    "edge": "Forced month-end bond index duration rebalancing stacks with open-market monthly DRIP buying on retail-dominated muni/credit CEFs into the 1st-of-month pay date, compressing discounts; breaks if CEFs trade at sustained premiums or during severe rate/credit crashes.",
+    "rules": "1d rth collared limits (max_spread_bps=35): enter at close 5 trading days before month-end (fills T-4 open), exit at last trading day close (fills day-1 open). EVENT FILTER: trade through FOMC/CPI/NFP/PCE (calendar-forced rebalancing & DRIP).",
+    "symbols": [
+      "PDI",
+      "PTY",
+      "NAD",
+      "NEA",
+      "NVG",
+      "NZF"
+    ],
+    "status": "paper",
+    "note": "Deployed in deployments.json: PDI, PTY, NAD, NEA @ 0.07 each (0.28 combined)",
+    "grades": {
+      "edge": 5,
+      "evidence": 4,
+      "testability": 5,
+      "asymmetry": 3,
+      "novelty": 4
+    },
+    "rationale": "Strongest ETF-native lead from Strategy Ledger (R005) amplified by uninvestable CEF DRIP discount compression; weakest criterion is monthly 12x/yr cadence.",
+    "capacity_moat": "Retail-dominated municipal and credit CEFs ($4M-$51M ADV); $500M+ funds cannot scale monthly open-market DRIP compression."
   }
 ]

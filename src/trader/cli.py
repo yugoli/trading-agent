@@ -593,6 +593,46 @@ def _slippage(args: argparse.Namespace) -> int:
     return 0
 
 
+def _forward(args: argparse.Namespace) -> int:
+    import json
+
+    from trader.deploy import load_deployments
+    from trader.forward import audit_forward, forward_audit_to_dict, render_forward_audit
+    from trader.journal import Journal
+
+    journal = Journal()
+    if args.reconcile:
+        from trader.live import reconcile_paper_slippage
+
+        n = reconcile_paper_slippage(journal=journal, fetch_bar_open=not args.no_bars)
+        print(f"reconciled {n} paper order(s) from Alpaca\n")
+
+    deployments = load_deployments()
+    bar_cache: dict[tuple[str, str, str], pd.DataFrame | None] = {}
+
+    def _loader(symbol: str, timeframe: str, session: str) -> pd.DataFrame | None:
+        key = (symbol, timeframe, session)
+        if key not in bar_cache:
+            try:
+                bar_cache[key] = load_bars(symbol, timeframe, args.days, args.source, session=session, feed=args.feed)
+            except BarsError:
+                bar_cache[key] = None
+        return bar_cache[key]
+
+    audit = audit_forward(
+        journal,
+        deployments,
+        bar_loader=_loader if args.with_replay else None,
+        cost_bps=args.cost_bps,
+        include_catalysts=args.include_catalysts,
+    )
+    if args.json:
+        print(json.dumps(forward_audit_to_dict(audit), indent=2, default=str))
+    else:
+        print(render_forward_audit(audit))
+    return 0
+
+
 def _verify(args: argparse.Namespace) -> int:
     import json
 
@@ -1257,6 +1297,18 @@ def main() -> int:
     slip.add_argument("--strategy", default="", help="filter by strategy")
     slip.add_argument("--assumed-bps", type=float, default=DEFAULT_COST_BPS, help="backtest cost assumption per side")
     slip.set_defaults(run=_slippage)
+
+    fwd = sub.add_parser("forward", help="honest paper scoreboard: live + retired sleeves, fill rate, backtest stretch, replay parity")
+    fwd.add_argument("--reconcile", action="store_true", help="reconcile fills & terminal unfilled orders from Alpaca first")
+    fwd.add_argument("--no-bars", action="store_true", help="skip 1m bar lookup during --reconcile")
+    fwd.add_argument("--with-replay", action="store_true", help="load history for backtest stretch percentile, years-to-t2, and signal parity")
+    fwd.add_argument("--days", type=int, default=700, help="history days for --with-replay")
+    fwd.add_argument("--source", default="auto", choices=["auto", "alpaca", "yahoo"])
+    fwd.add_argument("--feed", default="auto", choices=["auto", "iex", "sip", "delayed_sip", "overnight", "boats"])
+    fwd.add_argument("--cost-bps", type=float, default=DEFAULT_COST_BPS)
+    fwd.add_argument("--include-catalysts", action="store_true", help="include Track B catalyst:* sleeves")
+    fwd.add_argument("--json", action="store_true")
+    fwd.set_defaults(run=_forward)
 
     ver = sub.add_parser("verify", help="two-stage verifier: DSR, trial ledger, folds, cost stress, locked holdout")
     ver.add_argument("strategy", choices=sorted(REGISTRY))

@@ -10,6 +10,7 @@ import pandas as pd
 from trader.backtest import BacktestResult
 
 MIN_HOLDOUT_TRADES = 30
+MIN_POOLED_ENTRY_DATES = 15
 MIN_PROFIT_FACTOR = 1.2
 MIN_POOLED_PROFITABLE_SHARE = 0.5
 SAME_BET_CORRELATION = 0.6
@@ -70,6 +71,13 @@ def judge_pooled(pairs: Sequence[tuple[BacktestResult, BacktestResult]]) -> Verd
         failed.append(f"pooled holdout mean return {mean_ho:.1f}%")
     if total_trades < MIN_HOLDOUT_TRADES:
         failed.append(f"only {total_trades} pooled holdout trades")
+    has_complete_dates = any(r.entry_dates for r in holdouts) and all(
+        len(r.entry_dates) == r.trades for r in holdouts if r.trades > 0
+    )
+    if has_complete_dates:
+        distinct_dates = len({d for r in holdouts for d in r.entry_dates})
+        if distinct_dates < MIN_POOLED_ENTRY_DATES:
+            failed.append(f"only {distinct_dates} distinct pooled entry dates (< {MIN_POOLED_ENTRY_DATES})")
     if pooled_pf < MIN_PROFIT_FACTOR:
         failed.append(f"pooled holdout profit factor {pooled_pf:.2f}")
     if weighted_exp <= 0:

@@ -59,7 +59,9 @@ REQUIRED_KEYS = {
 COACH_KEYS = (
     "ts", "strategy", "symbol", "cost_bps", "dev", "dev_sr_daily",
     "folds_sharpe", "dsr_dev", "n_trials", "dev_fails", "dev_passed",
-    "cost_stress_return_pct", "neighbours", "mcpt", "mc_dd", "pool_cscv", "pool_spa", "rules_fingerprint",
+    "cost_stress_return_pct", "delay_stress_return_pct", "ex_top_days",
+    "daily_t", "distinct_entry_days", "years_to_t2", "random_entry",
+    "neighbours", "mcpt", "mc_dd", "pool_cscv", "pool_spa", "rules_fingerprint",
 )
 
 TESTED_IDEA_STATUSES = frozenset({"backtested", "approved", "paper", "rejected", "retired"})
@@ -484,6 +486,203 @@ def fold_sharpes(daily_returns: pd.Series, k: int = 5) -> list[float]:
 
 
 @dataclass(frozen=True)
+class ExTopDaysResult:
+    """Outlier-day concentration audit: what remains after dropping the K best trading days."""
+
+    k_requested: int
+    dropped: int
+    active_days: int
+    full_return_pct: float
+    ex_return_pct: float
+    ex_sharpe: float
+    top_k_share_pct: float
+
+
+def ex_top_days(daily_returns: pd.Series, *, k: int = 10) -> ExTopDaysResult | None:
+    """Drop up to `k` best positive trading days to test if a handful of outliers carry the strategy."""
+    r = daily_returns.dropna().astype(float)
+    active_mask = r.abs() > 1e-12
+    n_active = int(active_mask.sum())
+    if n_active < 2 or k <= 0:
+        return None
+    pos_idx = r[r > 1e-12].sort_values(ascending=False).index
+    drop_n = min(int(k), len(pos_idx), max(0, n_active - 1))
+    drop_idx = pos_idx[:drop_n]
+    r_ex = r.drop(index=drop_idx) if drop_n > 0 else r
+
+    full_ret = float(np.prod(1.0 + np.clip(r.to_numpy(dtype=float), -0.999, None)) - 1.0) * 100.0
+    ex_ret = float(np.prod(1.0 + np.clip(r_ex.to_numpy(dtype=float), -0.999, None)) - 1.0) * 100.0
+    sd_ex = float(r_ex.std(ddof=1)) if len(r_ex) > 1 else 0.0
+    ex_sr = float(math.sqrt(252.0) * r_ex.mean() / sd_ex) if sd_ex > 1e-12 else 0.0
+    share = ((full_ret - ex_ret) / full_ret * 100.0) if full_ret > 1e-9 else 0.0
+    return ExTopDaysResult(
+        k_requested=int(k),
+        dropped=drop_n,
+        active_days=n_active,
+        full_return_pct=round(full_ret, 2),
+        ex_return_pct=round(ex_ret, 2),
+        ex_sharpe=round(ex_sr, 2),
+        top_k_share_pct=round(share, 1),
+    )
+
+
+def daily_clustered_t(
+    trade_returns: Sequence[float],
+    entry_dates: Sequence[str],
+) -> tuple[float | None, int]:
+    """Session-clustered trade t-statistic: multiple trades on the same calendar day count as one draw."""
+    net = np.asarray([float(x) for x in trade_returns], dtype=np.float64)
+    if len(net) < 2 or len(entry_dates) != len(net):
+        return None, len(set(entry_dates))
+    days = np.asarray(entry_dates)
+    resid = pd.Series(net - net.mean()).groupby(days).sum().to_numpy(dtype=np.float64)
+    k = len(resid)
+    if k < 2 or not np.any(resid):
+        return None, k
+    se = math.sqrt(float(np.sum(resid * resid)) * k / (k - 1)) / len(net)
+    if se <= 1e-15:
+        return None, k
+    return round(float(net.mean() / se), 3), k
+
+
+def years_to_significance(daily_returns: pd.Series, *, target_t: float = 2.0) -> float | None:
+    """Estimated forward trading years needed to reach `t >= target_t` at observed daily mean/SD."""
+    sr_d = daily_sharpe(daily_returns)
+    if sr_d is None or sr_d <= 1e-9 or target_t <= 0:
+        return None
+    return round(float((target_t / sr_d) ** 2 / 252.0), 2)
+
+
+def forward_stretch_percentile(
+    backtest_trade_returns: Sequence[float],
+    forward_trade_returns: Sequence[float],
+) -> float | None:
+    """Share [0..100] of contiguous backtest windows of length len(forward) that did worse than forward."""
+    bt = np.asarray([float(x) for x in backtest_trade_returns if math.isfinite(float(x))], dtype=np.float64)
+    fwd = np.asarray([float(x) for x in forward_trade_returns if math.isfinite(float(x))], dtype=np.float64)
+    m = len(fwd)
+    if m < 1 or len(bt) < m:
+        return None
+    fwd_ret = float(np.prod(np.clip(1.0 + fwd, 1e-3, None)) - 1.0)
+    log_bt = np.log(np.clip(1.0 + bt, 1e-3, None))
+    csum = np.concatenate(([0.0], np.cumsum(log_bt)))
+    win_rets = np.expm1(csum[m:] - csum[:-m])
+    return round(float(np.mean(win_rets < fwd_ret) * 100.0), 1)
+
+
+@dataclass(frozen=True)
+class RandomEntryResult:
+    """Matched time-of-day / same-year random-entry timing control (Strategy Ledger check_trades)."""
+
+    real_mean_pct: float
+    random_mean_pct: float
+    beats_pct: float
+    p_value: float
+    trades_used: int
+    n_draws: int
+
+
+def random_entry_control(
+    bars: pd.DataFrame,
+    target: pd.Series,
+    *,
+    signed: bool = False,
+    short_bars: pd.DataFrame | None = None,
+    n_draws: int = 500,
+    seed: int = 42,
+) -> RandomEntryResult:
+    """Compare real trade entries against random days at the same time of day, year, side, and hold length.
+
+    Isolates WHEN the strategy trades from market drift and time-of-day seasonality. Both real and random
+    trades are priced at next-bar opens before costs so differences reflect entry timing, not fill models.
+    """
+    if n_draws <= 0 or len(bars) < 4:
+        return RandomEntryResult(0.0, 0.0, 0.0, 1.0, 0, max(0, int(n_draws)))
+
+    use_pair = signed and short_bars is not None
+    if use_pair:
+        assert short_bars is not None
+        common = bars.index.intersection(short_bars.index)
+        bars = bars.loc[common]
+        short_bars = short_bars.loc[common]
+
+    n = len(bars)
+    t_arr = target.reindex(bars.index).fillna(0.0).to_numpy(dtype=float)
+    held = np.empty(n, dtype=float)
+    held[0] = 0.0
+    held[1:] = np.clip(t_arr[:-1], -1.0, 1.0) if signed else np.clip(t_arr[:-1], 0.0, 1.0)
+    sides = np.sign(held)
+
+    # Extract contiguous non-zero position runs: (entry_bar_idx, hold_bars, side)
+    trades: list[tuple[int, int, float]] = []
+    i = 0
+    while i < n:
+        s = float(sides[i])
+        if s == 0.0:
+            i += 1
+            continue
+        j = i + 1
+        while j < n and float(sides[j]) == s:
+            j += 1
+        hold = j - i
+        if i + hold < n:
+            trades.append((i, hold, s))
+        i = j
+
+    if len(trades) < 2:
+        return RandomEntryResult(0.0, 0.0, 0.0, 1.0, len(trades), int(n_draws))
+
+    long_open = bars["Open"].to_numpy(dtype=float)
+    short_open = short_bars["Open"].to_numpy(dtype=float) if (use_pair and short_bars is not None) else None
+
+    def _ret_pct(starts: np.ndarray, hold: int, side: float) -> np.ndarray:
+        if side < 0 and short_open is not None:
+            return (short_open[starts + hold] / short_open[starts] - 1.0) * 100.0
+        move = long_open[starts + hold] / long_open[starts] - 1.0
+        return (move if side > 0 else -move) * 100.0
+
+    idx_dt = pd.DatetimeIndex(bars.index)
+    years = idx_dt.year.to_numpy()
+    minutes = (idx_dt.hour * 60 + idx_dt.minute).to_numpy()
+    days = idx_dt.normalize().to_numpy()
+
+    by_ym = pd.Series(np.arange(n)).groupby([years, minutes]).indices
+    by_m = pd.Series(np.arange(n)).groupby(minutes).indices
+
+    rng = np.random.default_rng(seed)
+    real_sum = 0.0
+    rand_totals = np.zeros(n_draws, dtype=np.float64)
+    for a, h, s in trades:
+        real_sum += float(_ret_pct(np.array([a]), h, s)[0])
+        pool = by_ym[(years[a], minutes[a])]
+        pool = pool[(pool + h < n) & (days[pool] != days[a])]
+        if len(pool) < 5:
+            pool = by_m[minutes[a]]
+            pool = pool[(pool + h < n) & (days[pool] != days[a])]
+        if len(pool) < 5:
+            pool = np.arange(n - h)
+            pool = pool[days[pool] != days[a]]
+        if len(pool) == 0:
+            pool = np.arange(n - h)
+        picks = rng.choice(pool, size=n_draws)
+        rand_totals += _ret_pct(picks, h, s)
+
+    m_tr = len(trades)
+    real_mean = real_sum / m_tr
+    rand_means = rand_totals / m_tr
+    beats = float(np.mean(rand_means < real_mean) * 100.0)
+    p_val = float((int(np.sum(rand_means >= real_mean)) + 1) / (n_draws + 1))
+    return RandomEntryResult(
+        real_mean_pct=round(real_mean, 4),
+        random_mean_pct=round(float(rand_means.mean()), 4),
+        beats_pct=round(beats, 1),
+        p_value=round(p_val, 4),
+        trades_used=m_tr,
+        n_draws=int(n_draws),
+    )
+
+
+@dataclass(frozen=True)
 class PermutationResult:
     p_value: float
     real_sharpe: float
@@ -863,6 +1062,7 @@ def _result_summary(r: BacktestResult) -> dict[str, Any]:
         "expectancy_pct": round(r.expectancy_pct, 3),
         "worst_trade_pct": round(r.worst_trade_pct, 2),
         "worst_day_pct": round(r.worst_day_pct, 2),
+        "gap_filtered_trades": r.gap_filtered_trades,
     }
 
 
@@ -892,6 +1092,12 @@ class VerificationReport:
     mc_dd: MonteCarloDDResult | None = None
     pool_cscv: CSCVResult | None = None
     pool_spa: SPAResult | None = None
+    ex_top_days: ExTopDaysResult | None = None
+    delay_stress: BacktestResult | None = None
+    random_entry: RandomEntryResult | None = None
+    daily_t: float | None = None
+    distinct_entry_days: int = 0
+    years_to_t2: float | None = None
 
 
 def verify_strategy(
@@ -961,9 +1167,17 @@ def verify_strategy(
         )
 
     cost_stress: BacktestResult | None = None
+    delay_stress: BacktestResult | None = None
+    rand_entry_res: RandomEntryResult | None = None
     nb_tested = 0
     nb_positive = 0
     mcpt_res: PermutationResult | None = None
+
+    ex_k = int(dev_rules.get("ex_top_days_k", 10))
+    ex_top_res = ex_top_days(dev_res.daily_returns, k=ex_k)
+    dev_daily_t, distinct_days = daily_clustered_t(dev_res.trade_returns, dev_res.entry_dates)
+    yrs_t2 = years_to_significance(dev_res.daily_returns, target_t=2.0)
+
     if not dev_fails:
         stress_mult = float(dev_rules["cost_stress_mult"])
         if use_pair:
@@ -978,6 +1192,46 @@ def verify_strategy(
                 f"fails {stress_mult:g}x cost stress ({cost_bps * stress_mult:g} bps): "
                 f"ret {cost_stress.return_pct:.2f}%, Sharpe {cost_stress.sharpe:.2f}"
             )
+        if (
+            bool(dev_rules.get("require_ex_top_days_positive", False))
+            and ex_top_res is not None
+            and ex_top_res.active_days >= max(20, ex_top_res.dropped + 5)
+            and ex_top_res.ex_return_pct <= 0
+        ):
+            dev_fails.append(
+                f"fails ex-top-{ex_top_res.dropped}-days check: ret {ex_top_res.ex_return_pct:+.2f}% <= 0 "
+                f"(top {ex_top_res.dropped} days = {ex_top_res.top_k_share_pct:.0f}% of profit)"
+            )
+        delay_target = dev_target.shift(1).fillna(0.0)
+        if use_pair:
+            assert dev_short is not None
+            delay_stress = run_pair_backtest(
+                spec, dev_bars, dev_short, cash=cash, cost_bps=cost_bps, target=delay_target
+            )
+        else:
+            delay_stress = run_backtest(spec, dev_bars, cash=cash, cost_bps=cost_bps, target=delay_target)
+        if bool(dev_rules.get("require_delay_positive", False)) and (
+            delay_stress.return_pct <= 0 or delay_stress.sharpe <= 0
+        ):
+            dev_fails.append(
+                f"fails 1-bar delay stress: ret {delay_stress.return_pct:+.2f}%, Sharpe {delay_stress.sharpe:.2f}"
+            )
+        rand_draws = int(dev_rules.get("random_entry_draws", 0))
+        if rand_draws > 0:
+            rand_entry_res = random_entry_control(
+                dev_bars,
+                dev_target,
+                signed=spec.signed,
+                short_bars=dev_short,
+                n_draws=rand_draws,
+            )
+            min_beats = float(dev_rules.get("random_entry_min_beats", 0.95)) * 100.0
+            if rand_entry_res.trades_used >= 5 and rand_entry_res.beats_pct < min_beats:
+                dev_fails.append(
+                    f"random-entry control beats {rand_entry_res.beats_pct:.1f}% < {min_beats:.0f}% "
+                    f"(real {rand_entry_res.real_mean_pct:+.3f}% vs rand {rand_entry_res.random_mean_pct:+.3f}%, "
+                    f"p={rand_entry_res.p_value:.3f})"
+                )
         if neighbour_specs:
             nb_tested = len(neighbour_specs)
             for nspec in neighbour_specs:
@@ -1081,6 +1335,33 @@ def verify_strategy(
         "folds_sharpe": folds,
         "dsr_dev": round(dsr_dev, 4),
         "cost_stress_return_pct": round(cost_stress.return_pct, 2) if cost_stress is not None else None,
+        "delay_stress_return_pct": round(delay_stress.return_pct, 2) if delay_stress is not None else None,
+        "daily_t": dev_daily_t,
+        "distinct_entry_days": distinct_days,
+        "years_to_t2": yrs_t2,
+        "ex_top_days": (
+            {
+                "dropped": ex_top_res.dropped,
+                "active_days": ex_top_res.active_days,
+                "ex_return_pct": ex_top_res.ex_return_pct,
+                "ex_sharpe": ex_top_res.ex_sharpe,
+                "top_k_share_pct": ex_top_res.top_k_share_pct,
+            }
+            if ex_top_res is not None
+            else None
+        ),
+        "random_entry": (
+            {
+                "real_mean_pct": rand_entry_res.real_mean_pct,
+                "random_mean_pct": rand_entry_res.random_mean_pct,
+                "beats_pct": rand_entry_res.beats_pct,
+                "p_value": rand_entry_res.p_value,
+                "trades_used": rand_entry_res.trades_used,
+                "n_draws": rand_entry_res.n_draws,
+            }
+            if rand_entry_res is not None
+            else None
+        ),
         "neighbours": {"tested": nb_tested, "positive": nb_positive} if nb_tested else None,
         "mcpt": (
             {
@@ -1139,6 +1420,12 @@ def verify_strategy(
         rules_fingerprint=fp,
         record=rec,
         mc_dd=mc_dd_res,
+        ex_top_days=ex_top_res,
+        delay_stress=delay_stress,
+        random_entry=rand_entry_res,
+        daily_t=dev_daily_t,
+        distinct_entry_days=distinct_days,
+        years_to_t2=yrs_t2,
     )
 
 
@@ -1155,16 +1442,37 @@ def render_verification(rep: VerificationReport) -> str:
     luck_sr = expected_max_sharpe(rep.n_trials, 1.0 / t_dev, annualize=True)
     short_sym = rep.record.get("short_symbol")
     sym_label = f"{rep.symbol}/{short_sym}" if short_sym else rep.symbol
+    gap_str = f" | gap-filtered {d.gap_filtered_trades}" if d.gap_filtered_trades else ""
     lines = [
         f"Verify {rep.strategy} on {sym_label} | holdout_start={rep.holdout_start} | rules={rep.rules_fingerprint}",
         f"Dev ({d.start:%Y-%m-%d} -> {d.end:%Y-%m-%d}): "
         f"ret {d.return_pct:+.2f}% (b&h {d.buy_hold_pct:+.2f}%) | Sharpe {d.sharpe:.2f} (luck SR0 {luck_sr:.2f}) | "
-        f"DSR {rep.dsr_dev:.3f} (n={rep.n_trials} trials) | trades {d.trades} | PF {d.profit_factor:.2f} | maxDD {d.max_drawdown_pct:.2f}%",
+        f"DSR {rep.dsr_dev:.3f} (n={rep.n_trials} trials) | trades {d.trades}{gap_str} | PF {d.profit_factor:.2f} | maxDD {d.max_drawdown_pct:.2f}%",
         f"  Folds Sharpe: {list(rep.folds_sharpe)} ({sum(s > 0 for s in rep.folds_sharpe)}/{len(rep.folds_sharpe)} positive)",
     ]
     if rep.cost_stress is not None:
         cs = rep.cost_stress
         lines.append(f"  2x Cost Stress: ret {cs.return_pct:+.2f}% | Sharpe {cs.sharpe:.2f}")
+    if rep.delay_stress is not None:
+        ds = rep.delay_stress
+        lines.append(f"  1-bar Delay Stress: ret {ds.return_pct:+.2f}% | Sharpe {ds.sharpe:.2f}")
+    if rep.ex_top_days is not None:
+        et = rep.ex_top_days
+        lines.append(
+            f"  Ex-Top-{et.dropped} Days ({et.active_days} active): "
+            f"ret {et.ex_return_pct:+.2f}% | Sharpe {et.ex_sharpe:.2f} | top-{et.dropped} share {et.top_k_share_pct:.1f}%"
+        )
+    if rep.daily_t is not None or rep.years_to_t2 is not None:
+        t_str = f"t={rep.daily_t:+.2f} ({rep.distinct_entry_days} entry days)" if rep.daily_t is not None else "t=n/a"
+        y_str = f" | fwd yrs for t=2: {rep.years_to_t2:.1f}y" if rep.years_to_t2 is not None else ""
+        lines.append(f"  Clustered Trade Stat: {t_str}{y_str}")
+    if rep.random_entry is not None:
+        re_ = rep.random_entry
+        lines.append(
+            f"  Random-Entry Control ({re_.n_draws} draws, {re_.trades_used} trades): "
+            f"real {re_.real_mean_pct:+.3f}% vs rand {re_.random_mean_pct:+.3f}% "
+            f"(beats {re_.beats_pct:.1f}%, p={re_.p_value:.4f})"
+        )
     if rep.neighbours_tested:
         lines.append(f"  Neighbours: {rep.neighbours_positive}/{rep.neighbours_tested} positive")
     if rep.mcpt is not None:

@@ -63,6 +63,7 @@ class PortfolioAudit:
     high_corr_pairs: tuple[tuple[str, str, float], ...]
     books: tuple[BookStats, ...]
     marginals: tuple[MarginalImpact, ...]
+    effective_bets: float = 0.0
 
 
 def align_return_streams(streams: Mapping[str, pd.Series]) -> pd.DataFrame:
@@ -173,11 +174,16 @@ def analyze_portfolio(
             )
         )
 
-    # Correlation matrix & high-correlation pairs
+    # Correlation matrix, effective independent bets (eigenvalue participation ratio), & high-corr pairs
     corr_df = mat.corr().fillna(0.0)
     corr_dict: dict[str, dict[str, float]] = {
         r: {c: round(float(corr_df.loc[r, c]), 3) for c in cols} for r in cols
     }
+    corr_mat = corr_df.to_numpy(dtype=np.float64, copy=True)
+    np.fill_diagonal(corr_mat, 1.0)
+    eigvals = np.maximum(np.linalg.eigvalsh(corr_mat), 0.0)
+    eig_sq = float(np.sum(eigvals * eigvals))
+    eff_bets = float((np.sum(eigvals) ** 2) / eig_sq) if eig_sq > 1e-12 else float(len(cols))
     high_pairs: list[tuple[str, str, float]] = []
     for i, a in enumerate(cols):
         for b in cols[i + 1 :]:
@@ -246,12 +252,14 @@ def analyze_portfolio(
         high_corr_pairs=tuple(high_pairs),
         books=tuple(books),
         marginals=tuple(marginals),
+        effective_bets=round(eff_bets, 2),
     )
 
 
 def render_portfolio_audit(audit: PortfolioAudit, *, title: str = "Portfolio Diversification Audit") -> str:
+    eff_str = f" | effective bets: {audit.effective_bets:.2f}/{len(audit.sleeves)}" if audit.sleeves else ""
     lines = [
-        f"{title} ({audit.start} -> {audit.end}, {audit.days} trading days)",
+        f"{title} ({audit.start} -> {audit.end}, {audit.days} trading days{eff_str})",
         "",
         "Sleeves:",
         f"  {'Sleeve':<24} {'Wt':>5} {'Ann%':>7} {'Vol%':>6} {'SR':>6} {'DD%':>6} {'WrstD%':>7} {'Act%':>6} {'Beta':>6}",

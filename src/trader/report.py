@@ -227,6 +227,8 @@ def print_comparison(rows: list[Comparison], risk_per_trade: float = DEFAULT_RIS
         for name, items in sorted(multi.items()):
             pooled = judge_pooled([(c.in_sample, c.holdout) for c in items])
             total_tr = sum(c.holdout.trades for c in items)
+            distinct_dates = len({d for c in items for d in c.holdout.entry_dates})
+            dates_str = f" dates={distinct_dates:<3}" if distinct_dates else ""
             prof = sum(1 for c in items if c.holdout.return_pct > 0)
             mean_ho = sum(c.holdout.return_pct for c in items) / len(items)
             why = "POOLED PAPER" if pooled.label == "paper" else "pass: " + pooled.reasons[0]
@@ -235,7 +237,7 @@ def print_comparison(rows: list[Comparison], risk_per_trade: float = DEFAULT_RIS
             if audit is not None:
                 cscv, spa = audit
                 audit_str = f" | PBO={cscv.pbo * 100:.1f}% SPA={spa.spa_beats_luck_pct:.1f}% (RC {spa.rc_beats_luck_pct:.1f}%)"
-            print(f"  {name:<18} syms={len(items):<3} prof={prof}/{len(items):<3} trades={total_tr:<4} meanHO={mean_ho:+6.2f}%  {why}{audit_str}")
+            print(f"  {name:<18} syms={len(items):<3} prof={prof}/{len(items):<3} trades={total_tr:<4}{dates_str} meanHO={mean_ho:+6.2f}%  {why}{audit_str}")
 
     if not candidates:
         print("No single-symbol pair cleared every gate.")

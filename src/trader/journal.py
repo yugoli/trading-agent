@@ -8,7 +8,7 @@ from pathlib import Path
 
 from trader.feed import GapFill
 from trader.risk import Decision, OrderIntent
-from trader.slippage import SlippageRecord, slippage_bps
+from trader.slippage import SlippageRecord, missed_move_bps, slippage_bps
 
 JOURNAL_FILE = Path("journal.db")
 
@@ -38,9 +38,22 @@ CREATE TABLE IF NOT EXISTS fills (
     filled_qty REAL,
     fill_ts TEXT,
     slip_vs_signal_bps REAL,
-    slip_vs_open_bps REAL
+    slip_vs_open_bps REAL,
+    order_status TEXT,
+    order_type TEXT,
+    limit_price REAL,
+    followup_price REAL,
+    missed_move_bps REAL
 )
 """
+
+_FILLS_MIGRATIONS = (
+    ("order_status", "TEXT"),
+    ("order_type", "TEXT"),
+    ("limit_price", "REAL"),
+    ("followup_price", "REAL"),
+    ("missed_move_bps", "REAL"),
+)
 
 
 def _now() -> str:
@@ -59,6 +72,10 @@ class Journal:
         self._db.execute(_EQUITY)
         self._db.execute(_FEED)
         self._db.execute(_FILLS)
+        existing_cols = {row[1] for row in self._db.execute("PRAGMA table_info(fills)").fetchall()}
+        for col, col_type in _FILLS_MIGRATIONS:
+            if col not in existing_cols:
+                self._db.execute(f"ALTER TABLE fills ADD COLUMN {col} {col_type}")
         self._db.commit()
 
     def record_gap(self, gap: GapFill) -> None:
@@ -121,15 +138,18 @@ class Journal:
         side: str,
         bar_ts: str | None,
         signal_price: float | None,
+        *,
+        order_type: str | None = None,
+        limit_price: float | None = None,
     ) -> None:
-        """Record reference price and signal bar timestamp when an order is submitted."""
+        """Record reference price, order type/limit, and signal bar timestamp when an order is submitted."""
         self._db.execute(
             """
             INSERT OR IGNORE INTO fills
-                (order_id, ts, symbol, strategy, side, bar_ts, signal_price)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+                (order_id, ts, symbol, strategy, side, bar_ts, signal_price, order_type, limit_price)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (order_id, _now(), symbol, strategy, side, bar_ts, signal_price),
+            (order_id, _now(), symbol, strategy, side, bar_ts, signal_price, order_type, limit_price),
         )
         self._db.commit()
 
@@ -146,6 +166,9 @@ class Journal:
         bar_ts: str | None = None,
         signal_price: float | None = None,
         bar_open: float | None = None,
+        order_status: str = "filled",
+        order_type: str | None = None,
+        limit_price: float | None = None,
     ) -> None:
         """Store actual broker fill and compute realized slippage in bps."""
         slip_sig = (
@@ -162,8 +185,9 @@ class Journal:
             """
             INSERT INTO fills
                 (order_id, ts, symbol, strategy, side, bar_ts, signal_price, bar_open,
-                 fill_price, filled_qty, fill_ts, slip_vs_signal_bps, slip_vs_open_bps)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 fill_price, filled_qty, fill_ts, slip_vs_signal_bps, slip_vs_open_bps,
+                 order_status, order_type, limit_price)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(order_id) DO UPDATE SET
                 bar_ts = COALESCE(fills.bar_ts, excluded.bar_ts),
                 signal_price = COALESCE(fills.signal_price, excluded.signal_price),
@@ -172,22 +196,75 @@ class Journal:
                 filled_qty = excluded.filled_qty,
                 fill_ts = excluded.fill_ts,
                 slip_vs_signal_bps = COALESCE(excluded.slip_vs_signal_bps, fills.slip_vs_signal_bps),
-                slip_vs_open_bps = COALESCE(excluded.slip_vs_open_bps, fills.slip_vs_open_bps)
+                slip_vs_open_bps = COALESCE(excluded.slip_vs_open_bps, fills.slip_vs_open_bps),
+                order_status = COALESCE(excluded.order_status, fills.order_status),
+                order_type = COALESCE(excluded.order_type, fills.order_type),
+                limit_price = COALESCE(excluded.limit_price, fills.limit_price)
             """,
             (
                 order_id, ts, symbol, strategy, side, bar_ts, signal_price, bar_open,
                 fill_price, filled_qty, fill_ts, slip_sig, slip_open,
+                order_status, order_type, limit_price,
+            ),
+        )
+        self._db.commit()
+
+    def record_unfilled(
+        self,
+        order_id: str,
+        ts: str,
+        symbol: str,
+        strategy: str,
+        side: str,
+        order_status: str,
+        *,
+        bar_ts: str | None = None,
+        signal_price: float | None = None,
+        bar_open: float | None = None,
+        order_type: str | None = None,
+        limit_price: float | None = None,
+        followup_price: float | None = None,
+    ) -> None:
+        """Record a terminal unfilled order (canceled/expired/rejected) and missed-move adverse selection."""
+        ref_px = limit_price if (limit_price is not None and limit_price > 0) else (
+            signal_price if (signal_price is not None and signal_price > 0) else bar_open
+        )
+        missed = (
+            round(missed_move_bps(side, ref_px, followup_price), 2)
+            if ref_px is not None and ref_px > 0 and followup_price is not None and followup_price > 0
+            else None
+        )
+        self._db.execute(
+            """
+            INSERT INTO fills
+                (order_id, ts, symbol, strategy, side, bar_ts, signal_price, bar_open,
+                 order_status, order_type, limit_price, followup_price, missed_move_bps)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(order_id) DO UPDATE SET
+                bar_ts = COALESCE(fills.bar_ts, excluded.bar_ts),
+                signal_price = COALESCE(fills.signal_price, excluded.signal_price),
+                bar_open = COALESCE(excluded.bar_open, fills.bar_open),
+                order_status = excluded.order_status,
+                order_type = COALESCE(excluded.order_type, fills.order_type),
+                limit_price = COALESCE(excluded.limit_price, fills.limit_price),
+                followup_price = COALESCE(excluded.followup_price, fills.followup_price),
+                missed_move_bps = COALESCE(excluded.missed_move_bps, fills.missed_move_bps)
+            """,
+            (
+                order_id, ts, symbol, strategy, side, bar_ts, signal_price, bar_open,
+                order_status, order_type, limit_price, followup_price, missed,
             ),
         )
         self._db.commit()
 
     def unreconciled_orders(self) -> list[dict[str, object]]:
-        """Orders missing fill prices: pending rows in `fills` plus historical `events` rows."""
+        """Orders missing fill prices and not in a terminal unfilled state."""
         pending_rows = self._db.execute(
             """
-            SELECT order_id, ts, symbol, strategy, side, bar_ts, signal_price, bar_open
+            SELECT order_id, ts, symbol, strategy, side, bar_ts, signal_price, bar_open, order_type, limit_price
             FROM fills
             WHERE fill_price IS NULL
+              AND (order_status IS NULL OR LOWER(order_status) NOT IN ('canceled', 'cancelled', 'expired', 'rejected'))
             ORDER BY ts ASC
             """
         ).fetchall()
@@ -195,6 +272,7 @@ class Journal:
             {
                 "order_id": r[0], "ts": r[1], "symbol": r[2], "strategy": r[3],
                 "side": r[4], "bar_ts": r[5], "signal_price": r[6], "bar_open": r[7],
+                "order_type": r[8], "limit_price": r[9],
             }
             for r in pending_rows
         ]
@@ -212,6 +290,7 @@ class Journal:
                 {
                     "order_id": r[0], "ts": r[1], "symbol": r[2], "strategy": r[3],
                     "side": r[4], "bar_ts": None, "signal_price": None, "bar_open": None,
+                    "order_type": None, "limit_price": None,
                 }
             )
         return out
@@ -231,10 +310,41 @@ class Journal:
         rows = self._db.execute(
             f"""
             SELECT order_id, ts, symbol, strategy, side, bar_ts, signal_price, bar_open,
-                   fill_price, filled_qty, fill_ts, slip_vs_signal_bps, slip_vs_open_bps
+                   fill_price, filled_qty, fill_ts, slip_vs_signal_bps, slip_vs_open_bps,
+                   order_status, order_type, limit_price, followup_price, missed_move_bps
             FROM fills {where}
             ORDER BY ts ASC
             """,
             params,
         ).fetchall()
         return tuple(SlippageRecord(*r) for r in rows)
+
+    def all_sleeve_keys(self) -> tuple[tuple[str, str], ...]:
+        """All (strategy, symbol) pairs that ever submitted an order or recorded a fill (live + retired)."""
+        rows = self._db.execute(
+            """
+            SELECT DISTINCT strategy, symbol FROM fills
+            UNION
+            SELECT DISTINCT strategy, symbol FROM events WHERE order_id IS NOT NULL
+            ORDER BY strategy ASC, symbol ASC
+            """
+        ).fetchall()
+        return tuple((str(r[0]), str(r[1]).upper()) for r in rows)
+
+    def order_events(self, strategy: str, symbol: str) -> tuple[tuple[str, str], ...]:
+        """Submitted (timestamp, side) pairs for a sleeve from fills/events, sorted chronologically."""
+        rows = self._db.execute(
+            """
+            SELECT COALESCE(bar_ts, ts) AS t, side
+            FROM fills
+            WHERE strategy = ? AND symbol = ?
+            UNION ALL
+            SELECT e.ts AS t, e.side
+            FROM events e
+            LEFT JOIN fills f ON f.order_id = e.order_id
+            WHERE e.strategy = ? AND e.symbol = ? AND e.order_id IS NOT NULL AND e.side IS NOT NULL AND f.order_id IS NULL
+            ORDER BY t ASC
+            """,
+            (strategy, symbol.upper(), strategy, symbol.upper()),
+        ).fetchall()
+        return tuple((str(r[0]), str(r[1]).lower()) for r in rows)

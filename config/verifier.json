@@ -11,7 +11,12 @@
     "cost_stress_mult": 2.0,
     "min_neighbour_share": 0.6,
     "mcpt_permutations": 200,
-    "mcpt_max_pvalue": 0.05
+    "mcpt_max_pvalue": 0.05,
+    "ex_top_days_k": 10,
+    "require_ex_top_days_positive": true,
+    "require_delay_positive": true,
+    "random_entry_draws": 500,
+    "random_entry_min_beats": 0.95
   },
   "holdout": {
     "min_trades": 15,

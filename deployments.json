@@ -43,5 +43,25 @@
     "strategy": "cef_discount",
     "symbol": "BST",
     "size": 0.16
+  },
+  {
+    "strategy": "bond_month_end",
+    "symbol": "PDI",
+    "size": 0.07
+  },
+  {
+    "strategy": "bond_month_end",
+    "symbol": "PTY",
+    "size": 0.07
+  },
+  {
+    "strategy": "bond_month_end",
+    "symbol": "NAD",
+    "size": 0.07
+  },
+  {
+    "strategy": "bond_month_end",
+    "symbol": "NEA",
+    "size": 0.07
   }
 ]

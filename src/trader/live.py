@@ -460,8 +460,21 @@ def run_paper(deployments: tuple[Deployment, ...]) -> None:
         journal.record(leg_symbol, spec.name, leg_target, intent, decision, order_id)
         if order_id:
             ref_for_slip = quote.mid if quote is not None else (leg_ref if leg_ref > 0 else None)
+            is_limit = use_extended or spec.limit_order
+            lim_px: float | None = None
+            if use_extended and leg_ref > 0:
+                _, lim_px = build_extended_limit_params(intent.side, intent.notional_usd, leg_ref, pos_qty)
+            elif spec.limit_order and (quote is not None or leg_ref > 0):
+                _, lim_px = build_rth_limit_params(intent.side, intent.notional_usd, quote, leg_ref, pos_qty)
             journal.record_order_ref(
-                order_id, leg_symbol, spec.name, intent.side, closed_at.isoformat(), ref_for_slip
+                order_id,
+                leg_symbol,
+                spec.name,
+                intent.side,
+                closed_at.isoformat(),
+                ref_for_slip,
+                order_type="limit" if is_limit else "market",
+                limit_price=lim_px,
             )
         log.info(
             "%s %s %s $%.2f -> %s (%s)", spec.name, intent.side, leg_symbol, intent.notional_usd,
@@ -597,7 +610,13 @@ def run_paper(deployments: tuple[Deployment, ...]) -> None:
         journal.record(symbol, strat_label, action.target, intent, decision, order_id)
         if order_id:
             journal.record_order_ref(
-                order_id, symbol, strat_label, intent.side, closed_at.isoformat(), last_px if last_px > 0 else None
+                order_id,
+                symbol,
+                strat_label,
+                intent.side,
+                closed_at.isoformat(),
+                last_px if last_px > 0 else None,
+                order_type="market",
             )
         log.info(
             "%s %s %s $%.2f -> %s (%s; %s)",
