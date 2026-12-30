@@ -10035,6 +10035,1613 @@
     "capacity_moat": ""
   },
   {
+    "id": "2026-12-25-pm-a",
+    "created": "2026-12-25",
+    "title": "Stocks that short sellers leave alone",
+    "source": "https://ideas.repec.org/a/eee/jfinec/v96y2010i1p80-97.html",
+    "edge": "Heavily traded stocks with little short interest have been checked by short sellers and passed; the good news is priced slowly. Holders who only watch for high short interest lose. Breaks when short interest reflects hedging, not views.",
+    "rules": "1d bars, rth. FINRA short interest, twice a month, used 14 days after the settlement date. Hold a stock while its days-to-cover is in the lowest fifth of the 44-stock pool, otherwise flat. EVENT FILTER: macro days (2026-12-30 minutes, 2027-01-08 NFP, 2027-01-13 CPI): trade through, slow signal; constituent earnings: trade through; mega-supply: trade through, none known; news-proxy: delay entry one session if |open gap| > 2x the 20-day median.",
+    "symbols": [
+      "@MEGA",
+      "@HIGHBETA",
+      "@MIDCAP"
+    ],
+    "status": "rejected",
+    "note": "PASS (least_shorted, 1d, 44 stocks): basic pooled gate passed (IS +49.2%, HO +14.9% / +14.7% at 5bp vs B&H +16.4%, 151 trades, PF 2.20). Verifier on NFLX failed dev: 24 trades (gate 30), DSR 0.10 (gate 0.95, 390 trials). Against the same-day pool: HO +10.3 bp/day p=0.006, IS +0.7 bp/day p=0.41. AMD alone is about half the HO mean; without it HO p=0.056.",
+    "grades": {
+      "edge": 4,
+      "evidence": 5,
+      "testability": 4,
+      "asymmetry": 1,
+      "novelty": 4
+    },
+    "rationale": "Top-journal result, 1988-2005. Weakest: asymmetry, no stop.",
+    "capacity_moat": ""
+  },
+  {
+    "id": "2026-12-25-pm-b",
+    "created": "2026-12-25",
+    "title": "Negative bitcoin futures funding, buy crypto stocks",
+    "source": "https://arxiv.org/abs/1912.03270",
+    "edge": "When perpetual-futures funding turns negative, shorts pay to stay short, so the short side is crowded. Those shorts lose when they cover. Breaks when the selling is a real credit event.",
+    "rules": "1d bars, rth. If bitcoin perpetual funding averaged over 7 days is below zero, buy at the next open; sell when the average is above 5% a year or after 20 sessions; stop on a close 15% below. EVENT FILTER: macro days (2026-12-30 minutes, 2027-01-08 NFP, 2027-01-13 CPI): skip entries that fill that day; constituent earnings: trade through; mega-supply: trade through, none known; news-proxy: skip entry if |open gap| > 2x the 20-day median.",
+    "symbols": [
+      "COIN",
+      "MSTR",
+      "MARA",
+      "RIOT",
+      "CLSK"
+    ],
+    "status": "rejected",
+    "note": "PASS (negative_funding, 1d, 5 names): IS -16.3%, HO +0.7% / -0.1% at 5bp, 56 trades, PF 1.17 (gate 1.2), 40% of names profitable. Filter off: HO -4.5%.",
+    "grades": {
+      "edge": 4,
+      "evidence": 2,
+      "testability": 5,
+      "asymmetry": 3,
+      "novelty": 4
+    },
+    "rationale": "The source tests causality between funding and price, not this trade. Weakest: evidence.",
+    "capacity_moat": ""
+  },
+  {
+    "id": "2026-12-25-pm-c",
+    "created": "2026-12-25",
+    "title": "Extreme fear in the crypto sentiment index",
+    "source": "https://alternative.me/crypto/fear-and-greed-index/",
+    "edge": "Retail holders sell coins and crypto stocks in panic. They lose when the panic passes. Breaks in a long bear market, where fear lasts for months.",
+    "rules": "1d bars, rth. Buy when the daily index climbs back above 20 after at least 3 days below; hold 20 sessions; stop on a close 15% below. EVENT FILTER: macro days (2026-12-30 minutes, 2027-01-08 NFP, 2027-01-13 CPI): skip entries that fill that day; constituent earnings: trade through; mega-supply: trade through, none known; news-proxy: skip entry if |open gap| > 2x the 20-day median.",
+    "symbols": [
+      "COIN",
+      "MSTR",
+      "MARA",
+      "RIOT",
+      "CLSK"
+    ],
+    "status": "shelved",
+    "note": "",
+    "grades": {
+      "edge": 3,
+      "evidence": 1,
+      "testability": 5,
+      "asymmetry": 3,
+      "novelty": 3
+    },
+    "rationale": "Index provider's page, no return study. Weakest: evidence.",
+    "capacity_moat": ""
+  },
+  {
+    "id": "2026-12-25-pm-d",
+    "created": "2026-12-25",
+    "title": "Style-factor funds keep their one-month lead",
+    "source": "https://www.Aqr.Com/-/media/AQR/Documents/Insights/Journal-Article/Factor-Momentum-Everywhere-JPM-Quant-19.pdf?sc_lang=en",
+    "edge": "Factor returns persist from month to month as money moves slowly between styles. Investors who rebalance out of the leading style lose. Breaks at sharp style reversals.",
+    "rules": "1d bars, rth. At each month start, hold a factor fund for the month if its last 21-day return beat SPY's, otherwise flat. EVENT FILTER: macro days (2026-12-30 minutes, 2027-01-08 NFP, 2027-01-13 CPI): trade through, slow signal; constituent earnings: trade through; mega-supply: trade through, none known; news-proxy: delay entry one session if |open gap| > 2x the 20-day median.",
+    "symbols": [
+      "MTUM",
+      "VLUE",
+      "QUAL",
+      "USMV",
+      "SIZE",
+      "IWF",
+      "IWD"
+    ],
+    "status": "rejected",
+    "note": "PASS (style_fund_momentum, 1d, 7 ETFs): basic pooled gate passed (IS +26.7%, HO +7.8% / +7.6% at 5bp vs B&H +29.5%, 37 trades, PF 1.82). Verifier on QUAL failed dev: 15 trades (gate 30), DSR 0.07 (gate 0.95, 392 trials). No timing value: HO p=0.41, IS p=0.98.",
+    "grades": {
+      "edge": 3,
+      "evidence": 4,
+      "testability": 5,
+      "asymmetry": 1,
+      "novelty": 4
+    },
+    "rationale": "Published Sharpe 0.84 with a one-month look-back on 65 long-short factors; long-only funds carry market exposure. Weakest: asymmetry.",
+    "capacity_moat": ""
+  },
+  {
+    "id": "2026-12-25-pm-e",
+    "created": "2026-12-25",
+    "title": "Option fear above actual moves, asset by asset",
+    "source": "https://www.bankofcanada.ca/2017/12/staff-working-paper-2017-58/",
+    "edge": "When implied volatility is far above realised, hedgers are overpaying for protection on that asset and its expected return is high. Hedgers lose. Breaks when the feared event arrives.",
+    "rules": "1d bars, rth. For each asset with its own Cboe volatility index: if the index divided by 21-day realised volatility is above its 80th percentile of the past year, buy at the next open; hold 20 sessions; stop on a close 8% below. EVENT FILTER: macro days (2026-12-30 minutes, 2027-01-08 NFP, 2027-01-13 CPI): skip entries that fill that day; constituent earnings: trade through; for single stocks the ratio rises before reports; mega-supply: trade through, none known; news-proxy: skip entry if |open gap| > 2x the 20-day median.",
+    "symbols": [
+      "AAPL",
+      "AMZN",
+      "GOOGL",
+      "GS",
+      "IBM",
+      "GLD",
+      "USO",
+      "EEM"
+    ],
+    "status": "rejected",
+    "note": "PASS (own_fear_premium, 1d, 8 names): basic pooled gate passed (IS +32.0%, HO +18.3% / +17.6% at 5bp vs B&H +40.9%, 69 trades, PF 1.93, 88% profitable). Verifier on GOOGL failed dev: 25 trades (gate 30), DSR 0.58 (gate 0.95, 391 trials). Days held are not better than average days: HO p=0.30, IS p=0.23.",
+    "grades": {
+      "edge": 4,
+      "evidence": 4,
+      "testability": 4,
+      "asymmetry": 2,
+      "novelty": 3
+    },
+    "rationale": "The source finds the total premium weaker than its downside part. Weakest: asymmetry.",
+    "capacity_moat": ""
+  },
+  {
+    "id": "2026-12-25-pm-f",
+    "created": "2026-12-25",
+    "title": "Broker stocks have lagged: risk is paid more",
+    "source": "https://econpapers.repec.org/RePEc:eee:jfinec:v:126:y:2017:i:1:p:1-35",
+    "edge": "Dealers are the marginal buyers in many markets. When their equity falls they cut risk and expected returns rise. Investors who sell alongside them lose. Breaks when dealer losses keep growing.",
+    "rules": "1d bars, rth. If broker-dealer stocks (IAI) trail SPY over 60 days by more than one standard deviation of the past year, buy risk assets at the next open; hold 40 sessions; stop on a close 8% below. EVENT FILTER: macro days (2026-12-30 minutes, 2027-01-08 NFP, 2027-01-13 CPI): skip entries that fill that day; constituent earnings: trade through; mega-supply: trade through, none known; news-proxy: skip entry if |open gap| > 2x the 20-day median.",
+    "symbols": [
+      "SPY",
+      "IWM",
+      "HYG",
+      "EEM",
+      "DBC"
+    ],
+    "status": "rejected",
+    "note": "PASS (broker_lag_premium, 1d, 5 ETFs): IS -11.5%, HO +3.6% / +3.3% at 5bp vs B&H +25.5%, 26 trades (gate 30), PF 1.51.",
+    "grades": {
+      "edge": 3,
+      "evidence": 4,
+      "testability": 4,
+      "asymmetry": 2,
+      "novelty": 4
+    },
+    "rationale": "Top-journal factor; the timing rule and the IAI stand-in are mine. Weakest: asymmetry.",
+    "capacity_moat": ""
+  },
+  {
+    "id": "2026-12-25-pm-g",
+    "created": "2026-12-25",
+    "title": "Step aside while flu is spreading",
+    "source": "https://ideas.repec.org/a/cup/jfinqa/v48y2013i03p979-1000_00.html",
+    "edge": "More flu goes with less trading and lower US returns. Holders in peak flu weeks lose. Breaks when flu season meets strong January inflows.",
+    "rules": "1d bars, rth. Weekly CDC flu-visit share, used 9 days after the week ends. Be out while it is above its 52-week average and higher than 4 weeks earlier, otherwise hold the index. EVENT FILTER: macro days (2026-12-30 minutes, 2027-01-08 NFP, 2027-01-13 CPI): trade through, slow signal; constituent earnings: trade through; mega-supply: trade through, none known; news-proxy: delay entry one session if |open gap| > 2x the 20-day median.",
+    "symbols": [
+      "SPY",
+      "QQQ",
+      "IWM",
+      "DIA"
+    ],
+    "status": "rejected",
+    "note": "PASS (flu_season_exit, 1d, 4 ETFs): only 12 HO trades (gate 30), 4 distinct entry dates. IS +100.8% vs B&H +100.0%, HO +26.1% / +25.8% at 5bp vs B&H +22.5%. Timing p=0.028 over all years, 0.18 in HO. Uses revised CDC data.",
+    "grades": {
+      "edge": 3,
+      "evidence": 4,
+      "testability": 4,
+      "asymmetry": 1,
+      "novelty": 5
+    },
+    "rationale": "Published in JFQA. Weakest: asymmetry; mostly long the index.",
+    "capacity_moat": ""
+  },
+  {
+    "id": "2026-12-25-pm-h",
+    "created": "2026-12-25",
+    "title": "Falling pump prices lift retailers",
+    "source": "https://www.nber.org/system/files/working_papers/w13614/w13614.pdf",
+    "edge": "Drivers cannot cut fuel use quickly, so cheaper petrol frees cash for shops. Investors who wait for retailers' reports lose. Breaks when petrol falls because demand is collapsing.",
+    "rules": "1d bars, rth. Weekly US pump price: hold retail funds while the price is more than 3% below its level 8 weeks earlier, otherwise flat. EVENT FILTER: macro days (2026-12-30 minutes, 2027-01-08 NFP, 2027-01-13 CPI): trade through, slow signal; constituent earnings: trade through; mega-supply: trade through, none known; news-proxy: delay entry one session if |open gap| > 2x the 20-day median.",
+    "symbols": [
+      "XRT",
+      "XLY",
+      "TJX",
+      "DLTR",
+      "WMT"
+    ],
+    "status": "shelved",
+    "note": "",
+    "grades": {
+      "edge": 3,
+      "evidence": 1,
+      "testability": 5,
+      "asymmetry": 2,
+      "novelty": 3
+    },
+    "rationale": "The source covers grocery spending, not stock returns. Weakest: evidence.",
+    "capacity_moat": ""
+  },
+  {
+    "id": "2026-12-25-pm-i",
+    "created": "2026-12-25",
+    "title": "Payroll-tax receipts lead consumer stocks",
+    "source": "https://imf.org/-/media/Files/Publications/WP/2017/wp17227.ashx",
+    "edge": "Daily Treasury cash data show wage growth before payroll reports. Investors who wait for monthly data lose. Breaks when tax rules or bonus timing move receipts.",
+    "rules": "1d bars, rth. Hold consumer funds while withheld-tax deposits of the past 60 days, against the same days a year earlier, are growing faster than 60 days before. EVENT FILTER: macro days (2026-12-30 minutes, 2027-01-08 NFP, 2027-01-13 CPI): trade through, slow signal; constituent earnings: trade through; mega-supply: trade through, none known; news-proxy: delay entry one session if |open gap| > 2x the 20-day median.",
+    "symbols": [
+      "XLY",
+      "XRT",
+      "XLF",
+      "IWM"
+    ],
+    "status": "shelved",
+    "note": "",
+    "grades": {
+      "edge": 3,
+      "evidence": 1,
+      "testability": 4,
+      "asymmetry": 2,
+      "novelty": 5
+    },
+    "rationale": "The source supports daily fiscal data as an economic indicator, not a trade. Weakest: evidence.",
+    "capacity_moat": ""
+  },
+  {
+    "id": "2026-12-25-pm-j",
+    "created": "2026-12-25",
+    "title": "Voluntary good-news filing drifts",
+    "source": "https://archive.nyu.edu/bitstream/2451/27579/2/SSRN-id1126816.pdf",
+    "edge": "Companies choose when to file voluntary 8-Ks, and investors digest good ones slowly. Early sellers lose. Breaks when the filing is promotion.",
+    "rules": "1d bars, rth. 8-K with Item 7.01 or 8.01 and no results item (2.02). If the stock beats SPY by 2 points or more on the first session after acceptance, buy at the next open; hold 30 sessions; stop on a close 10% below. EVENT FILTER: macro days (2026-12-30 minutes, 2027-01-08 NFP, 2027-01-13 CPI): skip entries that fill that day; constituent earnings: trade through; mega-supply: trade through, none known; news-proxy: trade through, the gap is the signal if |open gap| > 2x the 20-day median.",
+    "symbols": [
+      "@MEGA",
+      "@HIGHBETA",
+      "@MIDCAP"
+    ],
+    "status": "rejected",
+    "note": "PASS (voluntary_filing_drift, 1d, 44 stocks): IS -1.6%, HO +0.8% / +0.7% at 5bp, 53 trades, PF 1.19 (gate 1.2), 32% of names profitable.",
+    "grades": {
+      "edge": 4,
+      "evidence": 3,
+      "testability": 4,
+      "asymmetry": 3,
+      "novelty": 2
+    },
+    "rationale": "The source finds drift up to 90 days for some 8-K items, not named in the excerpt. Weakest: novelty; close to the rejected 8-K reaction drift.",
+    "capacity_moat": ""
+  },
+  {
+    "id": "2026-12-25-pm-k",
+    "created": "2026-12-25",
+    "title": "Currency funds: last month's winners",
+    "source": "https://www.bis.org/publ/work366.pdf",
+    "edge": "Currency trends persist because central banks and hedgers act slowly. Firms hedging against the trend lose. Breaks at policy turning points.",
+    "rules": "1d bars, rth. At each month start, hold a currency fund for the month if its 21-day return is positive and among the best two of seven, otherwise flat. EVENT FILTER: macro days (2026-12-30 minutes, 2027-01-08 NFP, 2027-01-13 CPI): trade through, slow signal; constituent earnings: n/a, currency funds; mega-supply: trade through, none known; news-proxy: delay entry one session if |open gap| > 2x the 20-day median.",
+    "symbols": [
+      "FXE",
+      "FXY",
+      "FXB",
+      "FXA",
+      "FXC",
+      "FXF",
+      "UUP"
+    ],
+    "status": "rejected",
+    "note": "PASS (currency_fund_momentum, 1d, 7 ETFs): IS +0.6%, HO -0.4% / -0.6% at 5bp, 27 trades (gate 30), PF 0.86, 43% of funds profitable.",
+    "grades": {
+      "edge": 3,
+      "evidence": 5,
+      "testability": 5,
+      "asymmetry": 1,
+      "novelty": 3
+    },
+    "rationale": "Up to 10% a year across 48 currencies, part of it eaten by costs; strongest in small currencies not covered here. Weakest: asymmetry.",
+    "capacity_moat": ""
+  },
+  {
+    "id": "2026-12-25-pm-l",
+    "created": "2026-12-25",
+    "title": "Municipal bond funds cheap against Treasuries",
+    "source": "https://www.pimco.com/en-us/8p0xsp381fz0",
+    "edge": "Retail holders pull money out of municipal funds after losses, which pushes prices below what Treasuries justify. Those sellers lose. Breaks when tax law changes.",
+    "rules": "1d bars, rth. Strip the Treasury move (252-day beta on IEF) from the fund's 20-day return. If the rest is more than 1.5 standard deviations below normal, buy at the next open; hold 20 sessions; stop on a close 4% below. EVENT FILTER: macro days (2026-12-30 minutes, 2027-01-08 NFP, 2027-01-13 CPI): skip entries that fill that day; constituent earnings: n/a, bond funds; mega-supply: trade through, none known; news-proxy: skip entry if |open gap| > 2x the 20-day median.",
+    "symbols": [
+      "MUB",
+      "VTEB",
+      "TFI",
+      "HYD",
+      "CMF"
+    ],
+    "status": "rejected",
+    "note": "PASS (muni_cheapness, 1d, 5 ETFs): IS -0.8%, HO -3.1% / -3.5% at 5bp, 31 trades, PF 0.58, 0% of funds profitable.",
+    "grades": {
+      "edge": 4,
+      "evidence": 2,
+      "testability": 5,
+      "asymmetry": 3,
+      "novelty": 4
+    },
+    "rationale": "Manager commentary: past outflow cycles preceded tightening. Weakest: evidence.",
+    "capacity_moat": ""
+  },
+  {
+    "id": "2026-12-25-pm-m",
+    "created": "2026-12-25",
+    "title": "Avoid stocks with many failed deliveries",
+    "source": "https://econpapers.repec.org/RePEc:eee:empfin:v:38:y:2016:i:pa:p:81-102",
+    "edge": "Failed deliveries mark informed short selling. Buyers of those stocks lose. Breaks when failures come from fund market makers.",
+    "rules": "1d bars, rth. Hold pool stocks whose failed deliveries over the past month are in the lowest fifth relative to volume, otherwise flat. EVENT FILTER: macro days (2026-12-30 minutes, 2027-01-08 NFP, 2027-01-13 CPI): trade through, slow signal; constituent earnings: trade through; mega-supply: trade through, none known; news-proxy: delay entry one session if |open gap| > 2x the 20-day median.",
+    "symbols": [
+      "@MIDCAP",
+      "@HIGHBETA"
+    ],
+    "status": "shelved",
+    "note": "",
+    "grades": {
+      "edge": 3,
+      "evidence": 4,
+      "testability": 1,
+      "asymmetry": 1,
+      "novelty": 4
+    },
+    "rationale": "The paper's effect is on the short side. Weakest: testability; the SEC file refused a plain download tonight.",
+    "capacity_moat": ""
+  },
+  {
+    "id": "2026-12-25-pm-n",
+    "created": "2026-12-25",
+    "title": "Restructuring charge, then recovery",
+    "source": "https://nber.org/system/files/working_papers/w7295/w7295.pdf",
+    "edge": "Investors sell on layoff news before savings show. Those sellers lose if costs fall. Breaks when layoffs signal falling demand.",
+    "rules": "1d bars, rth. After an 8-K Item 2.05 (exit costs), if the stock falls on the day, buy at the next open; hold 40 sessions; stop on a close 10% below. EVENT FILTER: macro days (2026-12-30 minutes, 2027-01-08 NFP, 2027-01-13 CPI): skip entries that fill that day; constituent earnings: trade through; mega-supply: trade through, none known; news-proxy: trade through, the gap is the signal if |open gap| > 2x the 20-day median.",
+    "symbols": [
+      "@MEGA",
+      "@HIGHBETA",
+      "@MIDCAP"
+    ],
+    "status": "shelved",
+    "note": "",
+    "grades": {
+      "edge": 2,
+      "evidence": 3,
+      "testability": 2,
+      "asymmetry": 2,
+      "novelty": 3
+    },
+    "rationale": "The source finds negative reactions, not a recovery. Weakest: testability; 10 such filings in our pool since 2020.",
+    "capacity_moat": ""
+  },
+  {
+    "id": "2026-12-28-am-a",
+    "created": "2026-12-28",
+    "title": "Fund price drops while its NAV does not",
+    "source": "https://ideas.repec.org/a/bla/finrev/v38y2003i2p273-291.html",
+    "edge": "Retail holders sell a closed-end fund on a bad day although its portfolio is worth the same. The seller pays for speed; the buyer is paid when price returns to NAV. The source finds excess returns only when the discount closes through price, which is this case. Breaks when the drop front-runs a payout cut or an overvalued NAV.",
+    "rules": "[1d/rth] Fund price return minus NAV return over 3 sessions at or below -2.5%, NAV return itself at or above -1%, and the fund at a discount. Buy next open. Exit when half of the gap has closed, after 15 sessions, or on a 5% loss. EVENT FILTER: macro days: no new entry filling on CPI/NFP/PCE/FOMC days (next 2027-01-08 NFP, 2027-01-13 CPI). Constituent earnings: n/a, funds. Mega-supply: trade through, no link to these names. News-proxy: trade through, a gap without a NAV move is the signal.",
+    "symbols": [
+      "@ALL_CEF"
+    ],
+    "status": "rejected",
+    "note": "PASS (cef_price_shock, 1d, 32 funds): dev +5.0% mean, 259 trades, +0.62% a trade, 50% of funds up. Verifier dev failed on RQI: 16 trades, DSR 0.064. Basket alpha t 1.34 at 10bp, 0.64 at 20bp. Dev only (to 2026-05-29), 10bp a side; holdout not opened.",
+    "grades": {
+      "edge": 4,
+      "evidence": 3,
+      "testability": 5,
+      "asymmetry": 3,
+      "novelty": 3
+    },
+    "rationale": "Clear loser and data in hand. Weakest: asymmetry and closeness to the live cef_discount rule (3-day shock here, 1-year z-score there).",
+    "capacity_moat": "Funds trade $1M-$45M a day, shares cannot be created or redeemed, and the 3% limit on fund-of-fund stakes keeps large funds out."
+  },
+  {
+    "id": "2026-12-28-am-b",
+    "created": "2026-12-28",
+    "title": "Closed-end fund cheap against its own peer group",
+    "source": "https://law-journals-books.vlex.com/vid/exploiting-closedend-fund-discounts-855659869",
+    "edge": "Discounts of similar funds move together. A fund that falls behind its peers by an unusual amount does so on one holder's selling, not on news for the group. That seller loses. Breaks when the fund has its own problem, such as a payout cut.",
+    "rules": "[1d/rth] Spread = fund discount minus the median discount of its group (municipal or taxable). Buy when the spread is 2 standard deviations below its 120-session mean, sell when back at the mean, after 40 sessions, or on a 7% loss. EVENT FILTER: macro days: no new entry filling on CPI/NFP/PCE/FOMC days (next 2027-01-08 NFP, 2027-01-13 CPI). Constituent earnings: n/a, funds. Mega-supply: trade through, no link to these names. News-proxy: trade through.",
+    "symbols": [
+      "@ALL_CEF"
+    ],
+    "status": "rejected",
+    "note": "PASS (cef_peer_discount, 1d, 32 funds): dev +11.1% mean, 264 trades, +1.37% a trade, 69% of funds up, timing p=0.005, still +9.2% at 20bp. Verifier dev failed on ETV: 12 trades (gate 30), 3/5 folds, DSR 0.087 at 400 trials. Basket Sharpe 0.79 since 2017 but alpha t only 1.15 over holding the funds, 0.75 correlated with the live cef_discount. Dev only (to 2026-05-29), 10bp a side; holdout not opened.",
+    "grades": {
+      "edge": 4,
+      "evidence": 3,
+      "testability": 5,
+      "asymmetry": 3,
+      "novelty": 3
+    },
+    "rationale": "Published alphas on discounts, seen only as an abstract. Weakest: novelty, same family as cef_discount.",
+    "capacity_moat": "Funds trade $1M-$45M a day, shares cannot be created or redeemed, and the 3% limit on fund-of-fund stakes keeps large funds out."
+  },
+  {
+    "id": "2026-12-28-am-c",
+    "created": "2026-12-28",
+    "title": "Municipal funds lag a Treasury rally",
+    "source": "https://core.ac.uk/download/357528319.pdf",
+    "edge": "Municipal fund holders are retail and look at the payout, not at yields. The source cites Klibanoff, Lamont and Wizman: fund prices underreact to news about their value. Holders who sell before the repricing lose. Breaks when municipal bonds do not follow Treasuries.",
+    "rules": "[1d/rth] TLT up 2% or more over 5 sessions and the fund's price up less than 0.5% over the same 5: buy next open, hold 10 sessions, stop 4%. EVENT FILTER: macro days: no new entry filling on CPI/NFP/PCE/FOMC days (next 2027-01-08 NFP, 2027-01-13 CPI). Constituent earnings: n/a, funds. Mega-supply: trade through, no link to these names. News-proxy: trade through.",
+    "symbols": [
+      "@MUNI_CEF"
+    ],
+    "status": "rejected",
+    "note": "PASS (muni_lags_treasuries, 1d, 15 funds): dev +24.0% mean, 405 trades, all funds up since 2020-07. Verifier dev failed on NZF: 29 trades, 3/5 folds, DSR 0.174. On Yahoo bars from 2017 the basket Sharpe is 0.34: 2020 -6.0%, 2025 -5.0%; last two verifier folds negative. Dev only (to 2026-05-29), 10bp a side; holdout not opened.",
+    "grades": {
+      "edge": 4,
+      "evidence": 2,
+      "testability": 5,
+      "asymmetry": 3,
+      "novelty": 4
+    },
+    "rationale": "Sensible lag story, but the evidence is second-hand and on country funds. Weakest: evidence.",
+    "capacity_moat": "Funds trade $1M-$45M a day, shares cannot be created or redeemed, and the 3% limit on fund-of-fund stakes keeps large funds out."
+  },
+  {
+    "id": "2026-12-28-am-d",
+    "created": "2026-12-28",
+    "title": "Business development companies run up into the dividend date",
+    "source": "https://seekingalpha.com/mp/1263-systematic-income/articles/5936519-bdc-weekly-review-take-care-around-ex-div-dates",
+    "edge": "Income buyers purchase before the ex-date to collect the payout and push the price up; they pay the premium. We sell to them the day before. Breaks when credit news dominates.",
+    "rules": "[1d/rth] Buy 10 sessions before a regular quarterly ex-dividend date (already declared), sell at the open of the ex-date. Stop 6%. EVENT FILTER: macro days: no new entry filling on CPI/NFP/PCE/FOMC days (next 2027-01-08 NFP, 2027-01-13 CPI). Constituent earnings: trade through, BDC reports often fall in the window; the 6% stop is the guard. Mega-supply: trade through, no link to these names. News-proxy: no entry after a day with |gap| > 2x 20-day median. No ex-date known for the coming 10 sessions.",
+    "symbols": [
+      "@BDC"
+    ],
+    "status": "rejected",
+    "note": "PASS (bdc_exdate_runup, 1d, 13 BDCs): dev +5.1% mean, 239 trades, +2.0% at 20bp; no better than an average day (timing -1.7bp a day, p=0.70). Dev only (to 2026-05-29), 10bp a side; holdout not opened.",
+    "grades": {
+      "edge": 4,
+      "evidence": 2,
+      "testability": 4,
+      "asymmetry": 2,
+      "novelty": 4
+    },
+    "rationale": "Real clientele flow, commentary-level evidence. Weakest: evidence and asymmetry.",
+    "capacity_moat": "BDCs trade $3M-$60M a day outside the largest two; index and fund-of-fund expense rules keep many institutions out, holders are retail income buyers."
+  },
+  {
+    "id": "2026-12-28-am-e",
+    "created": "2026-12-28",
+    "title": "Buy BDCs far below their reported NAV",
+    "source": "https://www.morningstar.com/funds/ignoring-reality-or-overreacting-semiliquid-funds-versus-bdcs",
+    "edge": "Retail sells BDCs in credit scares below any likely loss. The source says average discounts beyond 20% closed quickly, in 2008 and 2020 too. Breaks when NAVs are marked down to the price.",
+    "rules": "[1d/rth] Price below 80% of the last filed NAV per share and above its 20-day average: buy, exit at 92% of NAV, after 120 sessions, or on a 12% loss. EVENT FILTER: macro days: no new entry filling on CPI/NFP/PCE/FOMC days (next 2027-01-08 NFP, 2027-01-13 CPI). Constituent earnings: skip 3 sessions before the report that resets NAV. Mega-supply: trade through, no link to these names. News-proxy: no entry after a day with |gap| > 2x 20-day median.",
+    "symbols": [
+      "@BDC"
+    ],
+    "status": "shelved",
+    "note": "",
+    "grades": {
+      "edge": 4,
+      "evidence": 2,
+      "testability": 1,
+      "asymmetry": 4,
+      "novelty": 4
+    },
+    "rationale": "Good payoff shape. Weakest: testability, SEC refused our NAV download today (403) and no other free dated history is at hand.",
+    "capacity_moat": "BDCs trade $3M-$60M a day; fund expense rules keep institutions out."
+  },
+  {
+    "id": "2026-12-28-am-f",
+    "created": "2026-12-28",
+    "title": "Weekly losers among quiet small stocks bounce",
+    "source": "https://mysimon.rochester.edu/novy-marx/research/RRLP.pdf",
+    "edge": "Whoever sells a small, slow-trading stock in a hurry pays for the liquidity. The paper finds the reversal is stronger in small and volatile stocks and lasts longer in low-turnover ones. Breaks when the drop is company news.",
+    "rules": "[1d/rth] 5-session return 6 points or more below the small-cap value ETF (IJS), on volume at or below 1.2x the 60-day average: buy next open, hold 10 sessions, stop 8%. EVENT FILTER: macro days: no new entry filling on CPI/NFP/PCE/FOMC days (next 2027-01-08 NFP, 2027-01-13 CPI). Constituent earnings: skip if the stock reported in the last 5 sessions or reports in the next 10 (next: CALM 2027-01-06). Mega-supply: trade through, no link to these names. News-proxy: no entry after a day with |gap| > 2x 20-day median.",
+    "symbols": [
+      "@SMALLCAP"
+    ],
+    "status": "rejected",
+    "note": "PASS (small_quiet_loser, 1d, 20 stocks): dev +16.4% mean, 318 trades, but worse than an average day in the same stocks (timing -2.7bp a day, p=0.68). Dev only (to 2026-05-29), 10bp a side; holdout not opened.",
+    "grades": {
+      "edge": 4,
+      "evidence": 4,
+      "testability": 5,
+      "asymmetry": 2,
+      "novelty": 2
+    },
+    "rationale": "Best evidence of the batch. Weakest: novelty, weekly reversal was tried on larger stocks; the volume condition and universe are new.",
+    "capacity_moat": "Companies of roughly $1B-$8B that trade $10M-$60M a day on average; a $500M fund moves the price getting in."
+  },
+  {
+    "id": "2026-12-28-am-g",
+    "created": "2026-12-28",
+    "title": "Late-day flush in small stocks, buy at 15:45",
+    "source": "https://pages.stern.nyu.edu/~asavov/alexisavov/Alexi_Savov_files/DMS_Liquidity_and_Volatility.pdf",
+    "edge": "Market makers dislike holding small stocks overnight and mark them down when sellers show up late. The paper ties reversal returns to that inventory risk. The late seller pays. Breaks when news comes after the close.",
+    "rules": "[15m/rth] Stock down 2.5% or more from 12:00 to 15:30 relative to IJS: buy at 15:45, sell at 15:45 next session. Stop 5% on a 15m close. EVENT FILTER: macro days: no new entry filling on CPI/NFP/PCE/FOMC days (next 2027-01-08 NFP, 2027-01-13 CPI). Constituent earnings: no hold into the stock's own report (next: CALM 2027-01-06). Mega-supply: trade through, no link to these names. News-proxy: no entry after a day with |gap| > 2x 20-day median.",
+    "symbols": [
+      "@SMALLCAP"
+    ],
+    "status": "rejected",
+    "note": "PASS (small_late_flush, 15m, 20 stocks, 700d): dev -2.0%, 71 trades, loses at zero cost too (-1.3%). Dev only (to 2026-05-29), 10bp a side; holdout not opened.",
+    "grades": {
+      "edge": 4,
+      "evidence": 3,
+      "testability": 4,
+      "asymmetry": 2,
+      "novelty": 3
+    },
+    "rationale": "Clear mechanism; 20 bps a round trip must be earned in one day. Weakest: asymmetry.",
+    "capacity_moat": "Companies of roughly $1B-$8B that trade $10M-$60M a day on average; a $500M fund moves the price getting in."
+  },
+  {
+    "id": "2026-12-28-am-h",
+    "created": "2026-12-28",
+    "title": "Earnings beats in small stocks keep drifting",
+    "source": "https://anderson-review.ucla.edu/is-post-earnings-announcement-drift-a-thing-again",
+    "edge": "Few analysts follow these stocks, so the news spreads slowly and early sellers lose. The UCLA piece reports drift in 2001-2024 data; other work says it survives only in the smallest stocks. Breaks as coverage grows.",
+    "rules": "[1d/rth] Reported EPS above the estimate and a first-day return 4 points or more above IJS: buy next open, hold 40 sessions, stop 10%. EVENT FILTER: macro days: no new entry filling on CPI/NFP/PCE/FOMC days (next 2027-01-08 NFP, 2027-01-13 CPI). Constituent earnings: the report is the trigger; exit before the next one through the time limit (next: CALM 2027-01-06). Mega-supply: trade through, no link to these names. News-proxy: trade through, the gap is the signal.",
+    "symbols": [
+      "@SMALLCAP"
+    ],
+    "status": "rejected",
+    "note": "PASS (small_earnings_drift, 1d, 20 stocks): dev +21.8% mean, 112 trades, but below an average day in the same stocks (timing -4.5bp a day, p=0.77). Dev only (to 2026-05-29), 10bp a side; holdout not opened.",
+    "grades": {
+      "edge": 4,
+      "evidence": 4,
+      "testability": 5,
+      "asymmetry": 3,
+      "novelty": 2
+    },
+    "rationale": "Strong literature, contested for this size. Weakest: novelty, drift was rejected in larger stocks.",
+    "capacity_moat": "Companies of roughly $1B-$8B that trade $10M-$60M a day on average; a $500M fund moves the price getting in."
+  },
+  {
+    "id": "2026-12-28-am-i",
+    "created": "2026-12-28",
+    "title": "Thin ETF falls behind its close twin",
+    "source": "https://ideas.repec.org/a/taf/ufajxx/v73y2017i1p24-54.html",
+    "edge": "An ETF that drops against a fund with nearly the same holdings has been pushed by one order. The source finds such gaps close in half a day for stock funds, 2-3 days for bond funds, and earn about 7% a year before costs. The impatient seller loses. Breaks on trading costs.",
+    "rules": "[1h/rth] Twins: PFF/PGX, CWB/ICVT, AVUV/IJS, URNM/URA, SILJ/SIL, COPX/PICK, EWW/ILF. When the thin fund's 7-hour return trails its twin by 2.5 standard deviations (60-day history) and at least 0.6%, buy it; exit when the gap has halved or after 14 hours. EVENT FILTER: macro days: no new entry filling on CPI/NFP/PCE/FOMC days (next 2027-01-08 NFP, 2027-01-13 CPI). Constituent earnings: trade through, both twins hold them. Mega-supply: trade through, no link to these names. News-proxy: trade through, the twin absorbs shared news.",
+    "symbols": [
+      "PFF",
+      "PGX",
+      "CWB",
+      "ICVT",
+      "AVUV",
+      "IJS",
+      "URNM",
+      "SILJ",
+      "COPX",
+      "EWW"
+    ],
+    "status": "rejected",
+    "note": "PASS (thin_etf_twin, 1h, 10 ETFs, 700d): dev +3.4% mean, 46 trades, +0.75% a trade, timing p=0.018. Verifier dev failed on URNM: 9 trades, 1/5 folds, DSR 0.008. Too few signals. Dev only (to 2026-05-29), 10bp a side; holdout not opened.",
+    "grades": {
+      "edge": 4,
+      "evidence": 3,
+      "testability": 5,
+      "asymmetry": 2,
+      "novelty": 4
+    },
+    "rationale": "Direct published test, but the profit is quoted before costs. Weakest: asymmetry.",
+    "capacity_moat": "The thin leg trades $1M-$40M a day; the gap is worth tens of basis points, too little for an institution to size."
+  },
+  {
+    "id": "2026-12-28-am-j",
+    "created": "2026-12-28",
+    "title": "Brazil fund off its regional peers, intraday (signed)",
+    "source": "https://www.fca.org.uk/publication/occasional-papers/op68-etf-mispricing.pdf",
+    "edge": "Dealers who create ETF shares manage their own inventory and let prices drift from fair value for hours. Orders that hit EWZ alone pay for it. Breaks when the news is Brazilian.",
+    "rules": "[15m/rth] EWZ return since the open minus the return of ILF: beyond +/-2 standard deviations for that time of day (60 sessions), take the other side with EWZ or its inverse BZQ. Flat at half the gap or 15:45. Stop 1.5%. EVENT FILTER: macro days: no new entry filling on CPI/NFP/PCE/FOMC days (next 2027-01-08 NFP, 2027-01-13 CPI). Constituent earnings: skip Vale, Petrobras and Itau report days (from February). Mega-supply: trade through, no link to these names. News-proxy: no entry after a day with |gap| > 2x 20-day median.",
+    "symbols": [
+      "EWZ",
+      "BZQ"
+    ],
+    "status": "shelved",
+    "note": "",
+    "grades": {
+      "edge": 3,
+      "evidence": 2,
+      "testability": 4,
+      "asymmetry": 3,
+      "novelty": 4
+    },
+    "rationale": "The only long/inverse pair today. ILF holds much of the same Brazil stocks, so the gap is small. Weakest: evidence for this fund.",
+    "capacity_moat": "The inverse leg (BZQ) trades a few million dollars a day, which caps the trade at retail size."
+  },
+  {
+    "id": "2026-12-28-am-l",
+    "created": "2026-12-28",
+    "title": "Own-share tender offer as a price floor in small stocks",
+    "source": "https://www.insidearbitrage.com/tender-offers/",
+    "edge": "A company bidding for its own stock puts a floor near the low end of the range until expiry. Sellers below the floor lose. Breaks when the offer is withdrawn or the price falls after expiry.",
+    "rules": "[1d/rth] Buy within 1% above the low end of a cash tender range, sell the day before expiry, or at the range midpoint. Stop 4%. EVENT FILTER: macro days: no new entry filling on CPI/NFP/PCE/FOMC days (next 2027-01-08 NFP, 2027-01-13 CPI). Constituent earnings: skip if the company reports before expiry. Mega-supply: trade through, no link to these names. News-proxy: skip after an adverse gap. Dates: Gran Tierra expires 2027-01-19.",
+    "symbols": [
+      "GTE"
+    ],
+    "status": "proposed",
+    "note": "",
+    "grades": {
+      "edge": 5,
+      "evidence": 2,
+      "testability": 1,
+      "asymmetry": 4,
+      "novelty": 4
+    },
+    "rationale": "Strong mechanism, but no free list of past offers with prices. Weakest: testability. Used as a tactical setup instead.",
+    "capacity_moat": "Holders of fewer than 100 shares are bought first; the edge is worth hundreds of dollars per account. Example live now: Gran Tierra, about $370M."
+  },
+  {
+    "id": "2026-12-28-am-m",
+    "created": "2026-12-28",
+    "title": "Fund rights offering: buy after the offer expires",
+    "source": "https://resolve.cambridge.org/core/journals/journal-of-financial-and-quantitative-analysis/article/abs/agency-conflicts-in-closedend-funds-the-case-of-rights-offerings/A9BD552704DEECFB4E2BC7E2627D42EC",
+    "edge": "Holders sell to pay for or avoid the discounted new shares; the source finds premiums turn into discounts during the offer. Once it expires the selling ends. Breaks when the fund launches another.",
+    "rules": "[1d/rth] Buy the session after expiry if the fund's discount widened 4 points or more since the announcement; hold 30 sessions, stop 7%. EVENT FILTER: macro days: no new entry filling on CPI/NFP/PCE/FOMC days (next 2027-01-08 NFP, 2027-01-13 CPI). Constituent earnings: n/a, funds. Mega-supply: trade through, no link to these names. News-proxy: trade through. No expiry date known in the coming 10 sessions.",
+    "symbols": [
+      "@CEF"
+    ],
+    "status": "shelved",
+    "note": "",
+    "grades": {
+      "edge": 4,
+      "evidence": 3,
+      "testability": 1,
+      "asymmetry": 3,
+      "novelty": 4
+    },
+    "rationale": "Good forced-seller story. Weakest: testability, a handful of offers in our 17 funds and no dated list.",
+    "capacity_moat": "Funds trade $1M-$45M a day, shares cannot be created or redeemed, and the 3% limit on fund-of-fund stakes keeps large funds out."
+  },
+  {
+    "id": "2026-12-28-am-n",
+    "created": "2026-12-28",
+    "title": "Preferred-stock funds after a month-end sell-down",
+    "source": "https://www.pulse.bot/bonds/blogs/march-2026-pff-rebalance-fff5abb1-46b9-4c5c-b1ae-76352aecc29b",
+    "edge": "The largest preferred fund must trade illiquid preferreds at month-end whatever the price. Buyers on the other side are paid afterwards. Breaks when rates move the group.",
+    "rules": "[1d/rth] If PFF or PGX lost 0.7% or more against IEF in the last 5 sessions of the month, buy at the first open of the new month, hold 7 sessions, stop 3%. EVENT FILTER: macro days: no new entry filling on CPI/NFP/PCE/FOMC days (next 2027-01-08 NFP, 2027-01-13 CPI). Constituent earnings: trade through. Mega-supply: trade through, no link to these names. News-proxy: no entry after a day with |gap| > 2x 20-day median. Next window: 2027-01-04.",
+    "symbols": [
+      "PFF",
+      "PGX"
+    ],
+    "status": "rejected",
+    "note": "PASS (pref_month_end, 1d, PFF PGX): dev +0.9%, -1.9% at 20bp, 28 trades, timing p=0.36. Dev only (to 2026-05-29), 10bp a side; holdout not opened.",
+    "grades": {
+      "edge": 4,
+      "evidence": 1,
+      "testability": 5,
+      "asymmetry": 2,
+      "novelty": 4
+    },
+    "rationale": "Known flow, but no source shows a rebound. Few trades. Weakest: evidence.",
+    "capacity_moat": "The preferreds themselves trade a few hundred thousand dollars a day; the largest fund's monthly rebalance swamps them."
+  },
+  {
+    "id": "2026-12-28-pm-a",
+    "created": "2026-12-28",
+    "title": "Fund cuts its payout: buy after income holders leave",
+    "source": "https://seekingalpha.com/mp/1263-systematic-income/articles/5355330-what-to-do-after-cef-distribution-cuts",
+    "edge": "Income buyers own a closed-end fund for its payout and sell when it is cut, although the portfolio is worth the same. They lose the discount to the buyer. Breaks when the cut signals real losses in the portfolio.",
+    "rules": "[1d/rth] Regular payout falls 5% or more: buy the 6th open after the ex-date if the discount is wider than its 1-year average. Hold 40 sessions, stop 8%. EVENT FILTER: macro days: no new entry filling on CPI/NFP/PCE/FOMC days (next 2027-01-08 NFP, 2027-01-13 CPI). Constituent earnings: n/a, funds. Mega-supply: trade through, no link to these names. News-proxy: trade through.",
+    "symbols": [
+      "@ALL_CEF"
+    ],
+    "status": "shelved",
+    "note": "",
+    "grades": {
+      "edge": 4,
+      "evidence": 1,
+      "testability": 4,
+      "asymmetry": 2,
+      "novelty": 4
+    },
+    "rationale": "Clear forced seller, but only case reports as support. Weakest: evidence.",
+    "capacity_moat": "Funds trade $1M-$45M a day, shares cannot be created or redeemed, and the 3% limit on fund-of-fund stakes keeps large funds out."
+  },
+  {
+    "id": "2026-12-28-pm-b",
+    "created": "2026-12-28",
+    "title": "Fund raises its payout: price follows slowly",
+    "source": "https://research.polyu.edu.hk/en/publications/dividend-policy-signaling-and-discounts-on-closed-end-funds/",
+    "edge": "The source finds payout commitments signal quality and narrow discounts. Retail holders learn of a raise when the money arrives. Sellers in between lose. Breaks when the raise only returns capital.",
+    "rules": "[1d/rth] Regular payout rises 3% or more: buy the open after the ex-date, hold 40 sessions, stop 7%. EVENT FILTER: macro days: no new entry filling on CPI/NFP/PCE/FOMC days (next 2027-01-08 NFP, 2027-01-13 CPI). Constituent earnings: n/a, funds. Mega-supply: trade through, no link to these names. News-proxy: trade through.",
+    "symbols": [
+      "@ALL_CEF"
+    ],
+    "status": "shelved",
+    "note": "",
+    "grades": {
+      "edge": 3,
+      "evidence": 2,
+      "testability": 4,
+      "asymmetry": 2,
+      "novelty": 3
+    },
+    "rationale": "Published signal effect, no drift evidence. Weakest: evidence and asymmetry.",
+    "capacity_moat": "Funds trade $1M-$45M a day, shares cannot be created or redeemed, and the 3% limit on fund-of-fund stakes keeps large funds out."
+  },
+  {
+    "id": "2026-12-28-pm-c",
+    "created": "2026-12-28",
+    "title": "Group-wide discount panic in closed-end funds",
+    "source": "https://econpapers.repec.org/RePEc:taf:apeclt:v:20:y:2013:i:10:p:956-959",
+    "edge": "The source finds fear moves discounts only in extreme turbulence. Then retail holders sell every fund faster than the portfolios fall, and nobody can redeem to close the gap. They lose to patient buyers. Breaks in a long credit crisis.",
+    "rules": "[1d/rth] Median discount of the group (municipal or taxable) widens 1.5 points or more in 5 sessions: buy next open, hold 20 sessions, stop 8%. EVENT FILTER: macro days: no new entry filling on CPI/NFP/PCE/FOMC days (next 2027-01-08 NFP, 2027-01-13 CPI). Constituent earnings: n/a, funds. Mega-supply: trade through, no link to these names. News-proxy: trade through.",
+    "symbols": [
+      "@ALL_CEF"
+    ],
+    "status": "rejected",
+    "note": "PASS (fund_discount_panic, 1d, 27 funds): dev +42.9% mean at 10bp, 1250 trades on 108 dates, but no better than an average day (p=0.30 from 2017), alpha t -1.24. Holdout not opened.",
+    "grades": {
+      "edge": 4,
+      "evidence": 3,
+      "testability": 5,
+      "asymmetry": 2,
+      "novelty": 3
+    },
+    "rationale": "Mechanism fits the source; all funds signal together, so few independent dates. Weakest: asymmetry.",
+    "capacity_moat": "Funds trade $1M-$45M a day, shares cannot be created or redeemed, and the 3% limit on fund-of-fund stakes keeps large funds out."
+  },
+  {
+    "id": "2026-12-28-pm-d",
+    "created": "2026-12-28",
+    "title": "Closed-end funds with the best portfolios keep leading",
+    "source": "https://digitalcommons.usf.edu/fac_publications/360",
+    "edge": "The source reports persistence in NAV and price performance over 1976-1996. Holders who look at the payout miss it. Breaks when leadership rotates.",
+    "rules": "[1d/rth] On the first close of each month rank taxable funds by 120-session NAV return with payouts; hold the top third for the month. EVENT FILTER: macro days: trade through, monthly rebalance. Next rebalance fills 2027-01-05. Constituent earnings: n/a, funds. Mega-supply: trade through, no link to these names. News-proxy: trade through.",
+    "symbols": [
+      "@CEF"
+    ],
+    "status": "rejected",
+    "note": "PASS (fund_nav_momentum, 1d, 17 funds): dev +45.0% mean at 10bp, 193 trades, worse than an average day (p=0.64 from 2017-07), alpha t -0.18. Holdout not opened.",
+    "grades": {
+      "edge": 3,
+      "evidence": 3,
+      "testability": 5,
+      "asymmetry": 2,
+      "novelty": 4
+    },
+    "rationale": "Old US evidence, UK work finds it short-lived. Weakest: asymmetry, no stop.",
+    "capacity_moat": "Funds trade $1M-$45M a day, shares cannot be created or redeemed, and the 3% limit on fund-of-fund stakes keeps large funds out."
+  },
+  {
+    "id": "2026-12-28-pm-e",
+    "created": "2026-12-28",
+    "title": "Falling short rates relieve leveraged municipal funds",
+    "source": "https://www.dividend.com/closed-end-funds-channel/muni-cef-distribution-cuts-warning-signs/",
+    "edge": "These funds borrow at short rates. When short rates drop, income rises months before the payout and the price follow. Holders who sell at the old payout lose. Breaks when long yields rise at the same time.",
+    "rules": "[1d/rth] 2-year Treasury yield down 0.25 points or more over 63 sessions: buy. Sell when the 63-session change turns positive or on a 7% loss. EVENT FILTER: macro days: no new entry filling on CPI/NFP/PCE/FOMC days (next 2027-01-08 NFP, 2027-01-13 CPI). Constituent earnings: n/a, funds. Mega-supply: trade through, no link to these names. News-proxy: trade through.",
+    "symbols": [
+      "@MUNI_CEF"
+    ],
+    "status": "rejected",
+    "note": "PASS (muni_funding_relief, 1d, 10 funds): dev +36.2% mean at 10bp, all funds up, 162 trades on only 22 dates, timing p=0.10, alpha t 0.70, half the gain from 2019. Holdout not opened.",
+    "grades": {
+      "edge": 4,
+      "evidence": 2,
+      "testability": 5,
+      "asymmetry": 3,
+      "novelty": 4
+    },
+    "rationale": "Mechanical link to earnings, commentary-level evidence. Weakest: evidence; few rate cycles.",
+    "capacity_moat": "Funds trade $1M-$45M a day, shares cannot be created or redeemed, and the 3% limit on fund-of-fund stakes keeps large funds out."
+  },
+  {
+    "id": "2026-12-28-pm-f",
+    "created": "2026-12-28",
+    "title": "Listed lender sells new shares: buy the deal dip",
+    "source": "https://www.investorsalley.com/?p=96272",
+    "edge": "A BDC that sells stock overnight opens at the deal discount; deal buyers flip it for a day or two. Sales above NAV add to NAV per share. The flippers lose the rebound. Breaks when the money is raised out of need.",
+    "rules": "[1d/rth] Open 1.5% or more below the last close on at least 2x normal volume while high-yield bonds are calm: buy next open, hold 10 sessions, stop 5%. Proxy for a share sale, no free dated list. EVENT FILTER: macro days: no new entry filling on CPI/NFP/PCE/FOMC days (next 2027-01-08 NFP, 2027-01-13 CPI). Constituent earnings: skip the 2 days around the company's own report. Mega-supply: trade through, no link to these names. News-proxy: trade through, the gap is the signal.",
+    "symbols": [
+      "@BDC"
+    ],
+    "status": "rejected",
+    "note": "PASS (bdc_share_sale_dip, 1d, 16 BDCs): dev +0.9% mean at 10bp, -0.7% at 20bp, 124 trades, 38% of names up, timing p=0.66. Holdout not opened.",
+    "grades": {
+      "edge": 4,
+      "evidence": 2,
+      "testability": 3,
+      "asymmetry": 3,
+      "novelty": 4
+    },
+    "rationale": "Good forced-seller story, proxy signal. Weakest: evidence.",
+    "capacity_moat": "BDCs trade $2M-$60M a day outside the largest two; fund expense-reporting rules keep many institutions out."
+  },
+  {
+    "id": "2026-12-28-pm-g",
+    "created": "2026-12-28",
+    "title": "Listed lenders lag a rally in high-yield bonds",
+    "source": "https://www.pimco.com/mea/en/insights/the-credit-market-lens-what-bdc-markets-are-signaling-about-private-credit-valuations",
+    "edge": "Bonds reprice credit risk first; the source shows BDC shares and credit out of line for months in 2026. Retail holders who sell into better credit lose. Breaks when the lag is about marks on private loans.",
+    "rules": "[1d/rth] HYG up 1% or more over 5 sessions and the BDC down over the same 5: buy next open, hold 10 sessions, stop 5%. EVENT FILTER: macro days: no new entry filling on CPI/NFP/PCE/FOMC days (next 2027-01-08 NFP, 2027-01-13 CPI). Constituent earnings: trade through; the 5% stop is the guard. Mega-supply: trade through, no link to these names. News-proxy: no entry after a day with |gap| > 2x 20-day median.",
+    "symbols": [
+      "@BDC"
+    ],
+    "status": "rejected",
+    "note": "PASS (bdc_lags_credit, 1d, 16 BDCs): dev +11.0% mean at 10bp, +5.4% at 20bp, 418 trades, timing p=0.41, alpha t 0.40; most of the gain from 2012 and 2016. Holdout not opened.",
+    "grades": {
+      "edge": 3,
+      "evidence": 1,
+      "testability": 5,
+      "asymmetry": 3,
+      "novelty": 4
+    },
+    "rationale": "Testable, but the source shows a gap, not a lead. Weakest: evidence.",
+    "capacity_moat": "BDCs trade $2M-$60M a day outside the largest two; fund expense-reporting rules keep many institutions out."
+  },
+  {
+    "id": "2026-12-28-pm-h",
+    "created": "2026-12-28",
+    "title": "Small stocks rise into their report date",
+    "source": "https://alphaarchitect.com/introducing-the-global-earnings-announcement-premium/",
+    "edge": "Holders want to be paid for carrying report risk; the source covers 46 countries and finds the premium larger for smaller stocks. Sellers who step aside before the report pay it. Breaks when misses cluster.",
+    "rules": "[1d/rth] Hold from 7 days before the projected report date (last year's date + 364 days) to 2 days after it. Stop 12%. EVENT FILTER: macro days: no new entry filling on CPI/NFP/PCE/FOMC days (next 2027-01-08 NFP, 2027-01-13 CPI). Constituent earnings: the report is the bet, held through (next: CALM 2027-01-06). Mega-supply: trade through, no link to these names. News-proxy: trade through.",
+    "symbols": [
+      "@SMALLCAP"
+    ],
+    "status": "rejected",
+    "note": "PASS (small_report_premium, 1d, 18 stocks): dev +58.7% mean at 10bp, 935 trades, timing p=0.069, alpha t 0.84 (0.27 at 20bp), losing in 2025 and 2026. Holdout not opened.",
+    "grades": {
+      "edge": 4,
+      "evidence": 4,
+      "testability": 5,
+      "asymmetry": 2,
+      "novelty": 2
+    },
+    "rationale": "Strong evidence. Weakest: novelty, 12-10-am-i failed on larger stocks; the size claim is what is new.",
+    "capacity_moat": "Companies of roughly $1B-$8B that trade $10M-$60M a day on average; a $500M fund moves the price getting in."
+  },
+  {
+    "id": "2026-12-28-pm-i",
+    "created": "2026-12-28",
+    "title": "Heavy volume without a price move in small stocks",
+    "source": "https://rodneywhitecenter.wharton.upenn.edu/wp-content/uploads/2014/04/9901.pdf",
+    "edge": "The source finds unusual volume precedes a month of gains, more so when the price did not move that day. New watchers become buyers; the block seller has sold too low. Breaks when the seller is informed.",
+    "rules": "[1d/rth] Volume at least 2x its 50-day average with a move within 1 point of IWM: buy next open, hold 20 sessions, stop 8%. EVENT FILTER: macro days: no new entry filling on CPI/NFP/PCE/FOMC days (next 2027-01-08 NFP, 2027-01-13 CPI). Constituent earnings: skip within 2 days of the company's report (next: CALM 2027-01-06). Mega-supply: trade through, no link to these names. News-proxy: no entry after a day with |gap| > 2x 20-day median.",
+    "symbols": [
+      "@SMALLCAP"
+    ],
+    "status": "rejected",
+    "note": "PASS (small_quiet_volume, 1d, 18 stocks, Yahoo since 2012): best of the day. Basket dev Sharpe 1.06 vs 0.96 for holding, alpha +2.4%/yr t 2.47 (t 2.09 at 20bp), basket DSR 0.83; verifier dev on GFF passes trades, Sharpe 0.69 and folds, fails DSR 0.11 (411 trials). On our IEX bars alpha t 0.07 since 2020-07 vs 1.96 on Yahoo volume, so the live runner could not trade it as is. Holdout not opened.",
+    "grades": {
+      "edge": 4,
+      "evidence": 4,
+      "testability": 5,
+      "asymmetry": 2,
+      "novelty": 2
+    },
+    "rationale": "Replicated effect. Weakest: novelty, 12-08-pm-i failed on mid-caps; the flat-price condition is new.",
+    "capacity_moat": "Companies of roughly $1B-$8B that trade $10M-$60M a day on average; a $500M fund moves the price getting in."
+  },
+  {
+    "id": "2026-12-28-pm-j",
+    "created": "2026-12-28",
+    "title": "Small suppliers lag a big customer or rival",
+    "source": "https://ideas.repec.org/a/bla/jfinan/v63y2008i4p1977-2011.html",
+    "edge": "News about a large customer reaches its small suppliers late because few people follow them. Early sellers lose. A 2023 study finds the effect much weaker since publication. Breaks when the link is loose.",
+    "rules": "[1d/rth] Large partner beats IWM by 5 points or more over 20 sessions and the small stock trails that partner by 5 points or more: buy next open, hold 20 sessions, stop 8%. 14 hand-made pairs, e.g. PATK/THO, UFPI/HD, MHO/DHI. EVENT FILTER: macro days: no new entry filling on CPI/NFP/PCE/FOMC days (next 2027-01-08 NFP, 2027-01-13 CPI). Constituent earnings: trade through, the 8% stop is the guard. Mega-supply: trade through, no link to these names. News-proxy: no entry after a day with |gap| > 2x 20-day median.",
+    "symbols": [
+      "PATK",
+      "CWH",
+      "HZO",
+      "UFPI",
+      "GFF",
+      "MHO",
+      "TPH",
+      "CVCO",
+      "PLAB",
+      "DXPE",
+      "INSW",
+      "KTB",
+      "SHOO",
+      "BOOT"
+    ],
+    "status": "rejected",
+    "note": "PASS (small_customer_lag, 1d, 11 stocks): dev +166% mean at 10bp vs +886% for holding, 572 trades, timing p=0.13, alpha t 0.89 (0.46 at 20bp). Holdout not opened.",
+    "grades": {
+      "edge": 4,
+      "evidence": 3,
+      "testability": 4,
+      "asymmetry": 3,
+      "novelty": 3
+    },
+    "rationale": "Famous result, decayed. Weakest: evidence today, and the pairs are my own choice.",
+    "capacity_moat": "Companies of roughly $1B-$8B that trade $10M-$60M a day on average; a $500M fund moves the price getting in."
+  },
+  {
+    "id": "2026-12-28-pm-k",
+    "created": "2026-12-28",
+    "title": "Dry-bulk freight fund follows its trend",
+    "source": "https://openaccess.city.ac.uk/id/eprint/7525/1/Market%20Timing%20FFA%20Nomikos%20%26%20Doctor.pdf",
+    "edge": "Ships take years to build, so rate moves run on for weeks. Shippers and owners who hedge pay for it. Breaks at sudden demand stops and through futures roll costs.",
+    "rules": "[1d/rth] BDRY up 5% or more over 10 sessions and above its 20-day average: buy. Sell below the average or on a 12% loss. EVENT FILTER: macro days: no new entry filling on CPI/NFP/PCE/FOMC days (next 2027-01-08 NFP, 2027-01-13 CPI). Constituent earnings: n/a, freight futures. Mega-supply: trade through, no link to these names. News-proxy: trade through.",
+    "symbols": [
+      "BDRY"
+    ],
+    "status": "rejected",
+    "note": "PASS (freight_trend, 1d, BDRY): Yahoo dev since 2018 +306% at 10bp, 65 trades, timing p=0.036, alpha t 1.99, but verifier dev fails: Sharpe 0.42, 3/5 folds, DSR 0.09, max drawdown 53%, worst day -18.9%. ADV about $1M. Holdout not opened.",
+    "grades": {
+      "edge": 3,
+      "evidence": 3,
+      "testability": 5,
+      "asymmetry": 4,
+      "novelty": 4
+    },
+    "rationale": "New asset for us, tested in the source on freight contracts. Weakest: edge, and one symbol. Under the $1M volume floor.",
+    "capacity_moat": "BDRY trades well under $1M a day; no institution can hold a position."
+  },
+  {
+    "id": "2026-12-28-pm-l",
+    "created": "2026-12-28",
+    "title": "Preferred-stock funds after a rate scare",
+    "source": "https://investing.com/analysis/preferred-stock-etfs-dodge-bullets-from-banking-sector-200118928",
+    "edge": "Income holders pull money when long yields jump and the fund must sell thin preferreds at any price. Those holders lose the rebound. Breaks when yields keep rising.",
+    "rules": "[1d/rth] TLT down 3% or more and the fund down 1.5% or more over 10 sessions: buy next open, hold 15 sessions, stop 4%. EVENT FILTER: macro days: no new entry filling on CPI/NFP/PCE/FOMC days (next 2027-01-08 NFP, 2027-01-13 CPI). Constituent earnings: trade through. Mega-supply: trade through, no link to these names. News-proxy: no entry after a day with |gap| > 2x 20-day median.",
+    "symbols": [
+      "PFF",
+      "PGX",
+      "PGF",
+      "FPE",
+      "VRP"
+    ],
+    "status": "rejected",
+    "note": "PASS (preferred_rate_shock, 1d, 5 funds): dev +21.9% mean at 10bp, 140 trades, timing p=0.026, but 18 points of it came in 2020; verifier dev on PFF since 2020-07: 22 trades, Sharpe 0.08, 3/5 folds, DSR 0.00. Holdout not opened.",
+    "grades": {
+      "edge": 4,
+      "evidence": 1,
+      "testability": 5,
+      "asymmetry": 2,
+      "novelty": 3
+    },
+    "rationale": "Known outflow pattern, no study of the rebound. Weakest: evidence.",
+    "capacity_moat": "The preferreds inside trade a few hundred thousand dollars a day; fund outflows move them."
+  },
+  {
+    "id": "2026-12-28-pm-m",
+    "created": "2026-12-28",
+    "title": "Reverse split that rounds small holdings up to a full share",
+    "source": "https://www.sec.gov/Archives/edgar/data/0001468929/000149315226027965/formdef14a.htm",
+    "edge": "Some companies give a holder of a fraction one whole new share. Owning one old share turns a few cents into a full share; other holders pay by dilution. Breaks when the broker pays cash or the company changes the terms.",
+    "rules": "[1d/rth] Buy one share after a filing confirms round-up at the account level, sell the first open after the split. No price stop; the loss is one old share. EVENT FILTER: macro days: trade through. Constituent earnings: trade through. Mega-supply: trade through, no link to these names. News-proxy: trade through. No split date known for the coming 10 sessions.",
+    "symbols": [
+      "NXGL"
+    ],
+    "status": "shelved",
+    "note": "",
+    "grades": {
+      "edge": 4,
+      "evidence": 2,
+      "testability": 0,
+      "asymmetry": 5,
+      "novelty": 5
+    },
+    "rationale": "Best payoff shape, no scale. Weakest: testability, neither the paper account nor our bars show round-ups.",
+    "capacity_moat": "Pays one extra share per account, so tens of dollars; it cannot be scaled at all."
+  },
+  {
+    "id": "2026-12-28-pm-n",
+    "created": "2026-12-28",
+    "title": "Small cash takeover by tender offer: hold the last spread",
+    "source": "https://www.sec.gov/Archives/edgar/data/0001626450/000119312526508832/d213038d8k.htm",
+    "edge": "Holders sell right after the news to avoid the wait; whoever waits collects the rest. Cash tender offers close in about a month. Breaks when the buyer walks or too few shares are tendered.",
+    "rules": "[1d/rth] Buy 1% or more below a signed all-cash tender price, sell when the spread is under 0.2% or the offer closes. Stop 5%. EVENT FILTER: macro days: trade through. Constituent earnings: trade through. Mega-supply: trade through, no link to these names. News-proxy: skip after an adverse gap. Dates: Commerce.com offer runs at least 20 business days from its start; start date not found.",
+    "symbols": [
+      "CMRC"
+    ],
+    "status": "shelved",
+    "note": "",
+    "grades": {
+      "edge": 3,
+      "evidence": 3,
+      "testability": 1,
+      "asymmetry": 1,
+      "novelty": 2
+    },
+    "rationale": "Real but small, and the spread today is 0.7%. Weakest: testability and payoff: small gains against a large break loss.",
+    "capacity_moat": "Deals under $1B leave a spread worth a few thousand dollars after a large fund's costs. Live example: Commerce.com, about $380M."
+  },
+  {
+    "id": "2026-12-29-am-a",
+    "created": "2026-12-29",
+    "title": "Low opening trade in a fund, same-day rebound",
+    "source": "https://ideas.repec.org/a/bla/finmgt/v39y2010i3p1177-1196.html",
+    "edge": "The source finds strong negative correlation between a fund's overnight and daytime returns and ties it to how opening trades are set. Whoever sells at the open with a market order pays. Breaks when the gap is a payout cut or when costs exceed the rebound.",
+    "rules": "[1h/rth] Fund's gap from last close to open is at least 0.8% below the median gap of its group (municipal or taxable): buy at 10:00, sell at 15:00 the same day. Stop 2%. EVENT FILTER: macro days: no new entry on CPI/NFP/PCE/FOMC days (next 2027-01-08 NFP, 2027-01-13 CPI). Constituent earnings: n/a, funds. Mega-supply: trade through, no link to these names. News-proxy: trade through, the gap is the signal.",
+    "symbols": [
+      "@ALL_CEF"
+    ],
+    "status": "rejected",
+    "note": "PASS (fund_low_open, 15m, 27 funds): dev -2.4% mean at 10bp, -4.8% at 20bp, 333 trades, -0.04% even at zero cost; excess over same clock time -7bp a trade (t -1.1). Dev only (before 2026-06-01), holdout not opened.",
+    "grades": {
+      "edge": 4,
+      "evidence": 3,
+      "testability": 5,
+      "asymmetry": 2,
+      "novelty": 4
+    },
+    "rationale": "Published on exactly this fund type, but no result after costs. Weakest: asymmetry, 20 bp a round trip against a same-day exit.",
+    "capacity_moat": "Funds trade $1M-$50M a day, shares cannot be created or redeemed, and the 3% limit on fund-of-fund stakes keeps large funds out."
+  },
+  {
+    "id": "2026-12-29-am-b",
+    "created": "2026-12-29",
+    "title": "Sister closed-end funds drift apart for two days",
+    "source": "https://www.newyorkfed.org/research/staff_reports/sr513.html",
+    "edge": "Two funds from the same manager hold nearly the same bonds. When one falls behind without a reason in the portfolio, one holder was selling. The paper finds that this kind of unexplained move is the part of short-term reversal that pays. Breaks when payouts of the two diverge.",
+    "rules": "[1h/rth] Two-session return of the fund trails its sister by 2.5 standard deviations (60-day history) and at least 0.7%: buy, exit when half the gap has closed or after 3 sessions. Stop 4%. Pairs: NAD/NEA, NVG/NZF, VGM/VKQ, VMO/VKQ, PDI/PTY, UTF/RQI, ETG/EVT. EVENT FILTER: macro days: no new entry on CPI/NFP/PCE/FOMC days (next 2027-01-08 NFP, 2027-01-13 CPI). Constituent earnings: n/a, funds. Mega-supply: trade through, no link to these names. News-proxy: trade through, the sister absorbs shared news.",
+    "symbols": [
+      "NAD",
+      "NEA",
+      "NVG",
+      "NZF",
+      "VGM",
+      "VKQ",
+      "VMO",
+      "PDI",
+      "PTY",
+      "UTF",
+      "RQI",
+      "ETG",
+      "EVT"
+    ],
+    "status": "rejected",
+    "note": "PASS (sister_fund_gap, 1h, 13 funds): best timing of the day (+21bp a trade over same clock time, t 2.07) but costs take it: dev +2.7% mean at 10bp, -0.8% at 20bp, 223 trades; basket Sharpe 0.62, alpha t 0.12, DSR 0.03. Dev only (before 2026-06-01), holdout not opened.",
+    "grades": {
+      "edge": 4,
+      "evidence": 3,
+      "testability": 5,
+      "asymmetry": 3,
+      "novelty": 3
+    },
+    "rationale": "Clean control for news. The paper is on stocks, not funds. Weakest: novelty, the 12-28 peer-group and ETF-twin ideas are cousins.",
+    "capacity_moat": "Funds trade $1M-$50M a day, shares cannot be created or redeemed, and the 3% limit on fund-of-fund stakes keeps large funds out."
+  },
+  {
+    "id": "2026-12-29-am-c",
+    "created": "2026-12-29",
+    "title": "Closed-end fund falls too far on its ex-dividend day",
+    "source": "https://ideas.repec.org/a/tpr/restat/v87y2005i3p579-586.html",
+    "edge": "The source shows ex-day drops of funds depend on the holders' tax rates, not only on the payout. Holders who wait for the payout and then sell push the price below fair value for a day. Breaks when the payout was cut.",
+    "rules": "[1h/rth] On the ex-date, if the fund's return including the payout is 0.4% or more below its group's median by 15:00, buy; sell after 3 sessions. Stop 3%. EVENT FILTER: macro days: no new entry on CPI/NFP/PCE/FOMC days (next 2027-01-08 NFP, 2027-01-13 CPI). Constituent earnings: n/a, funds. Mega-supply: trade through, no link to these names. News-proxy: no entry on a day with |gap| > 2x the 20-day median.",
+    "symbols": [
+      "@ALL_CEF"
+    ],
+    "status": "rejected",
+    "note": "PASS (fund_exdate_dip, 1h, 27 funds): dev -2.0% mean at 10bp, 111 trades; loses at zero cost (-0.30% a trade), dips kept falling (t -2.3). Dev only (before 2026-06-01), holdout not opened.",
+    "grades": {
+      "edge": 4,
+      "evidence": 2,
+      "testability": 5,
+      "asymmetry": 2,
+      "novelty": 4
+    },
+    "rationale": "Monthly event in 27 funds gives a good sample. The paper shows the drop pattern, not a rebound. Weakest: evidence and asymmetry.",
+    "capacity_moat": "Funds trade $1M-$50M a day, shares cannot be created or redeemed, and the 3% limit on fund-of-fund stakes keeps large funds out."
+  },
+  {
+    "id": "2026-12-29-am-d",
+    "created": "2026-12-29",
+    "title": "Listed lender drops against its peers within a day",
+    "source": "https://business.columbia.edu/sites/default/files-efs/pubfiles/11568/str1.pdf",
+    "edge": "BDCs hold similar loans, so a drop of one against the group without its own report is mostly one seller in a hurry. That seller pays. Breaks when the drop leaks bad credit news.",
+    "rules": "[1h/rth] Seven-hour return 2% or more below the median BDC and beyond 2.5 standard deviations (60-day history), no report within 1 session before or 2 after: buy, exit when half the gap has closed or after 3 sessions. Stop 5%. EVENT FILTER: macro days: no new entry on CPI/NFP/PCE/FOMC days (next 2027-01-08 NFP, 2027-01-13 CPI). Constituent earnings: skip around the BDC's own report (next season from early February). Mega-supply: trade through, no link to these names. News-proxy: trade through, the peer median absorbs sector news.",
+    "symbols": [
+      "@BDC"
+    ],
+    "status": "rejected",
+    "note": "PASS (lender_peer_drop, 1h, 16 BDCs): dev +2.0% mean at 10bp, -0.5% at 20bp, 194 trades; timing t 1.34, basket alpha t -0.02, loses in 2025-26. Dev only (before 2026-06-01), holdout not opened.",
+    "grades": {
+      "edge": 4,
+      "evidence": 3,
+      "testability": 5,
+      "asymmetry": 3,
+      "novelty": 3
+    },
+    "rationale": "Liquidity-provision reversal in a tight peer group. Weakest: novelty, same family as the fund ideas.",
+    "capacity_moat": "BDCs trade $3M-$60M a day outside the largest two; fund expense rules keep many institutions out, holders are retail income buyers."
+  },
+  {
+    "id": "2026-12-29-am-e",
+    "created": "2026-12-29",
+    "title": "Listed lender keeps its gain after the quarterly report",
+    "source": "https://static.uni-graz.at/fileadmin/sowi/Working_Paper/2020-04_Fink.pdf",
+    "edge": "The review covers 222 papers on slow reaction to earnings and reports evidence for REITs, the closest retail income sector. BDC holders read NAV and coverage days later. Early sellers lose. Breaks as coverage grows.",
+    "rules": "[1h/rth] First session after the report: if the BDC is 1.5% or more ahead of its peers' median since the last close before the report by 15:00, buy, hold 10 sessions. Stop 6%. EVENT FILTER: macro days: no new entry on CPI/NFP/PCE/FOMC days (next 2027-01-08 NFP, 2027-01-13 CPI). Constituent earnings: the report is the trigger (next season from early February). Mega-supply: trade through, no link to these names. News-proxy: trade through, the gap is the signal.",
+    "symbols": [
+      "@BDC"
+    ],
+    "status": "rejected",
+    "note": "PASS (lender_report_hold, 1h, 16 BDCs): dev -3.5% mean at 10bp, 50 trades, -1.1% a trade; gains after reports faded (t -2.6). Dev only (before 2026-06-01), holdout not opened.",
+    "grades": {
+      "edge": 3,
+      "evidence": 3,
+      "testability": 5,
+      "asymmetry": 3,
+      "novelty": 3
+    },
+    "rationale": "Mechanical and well studied elsewhere. No BDC evidence found. Weakest: novelty, drift failed here in larger and smaller stocks.",
+    "capacity_moat": "BDCs trade $3M-$60M a day outside the largest two; fund expense rules keep many institutions out, holders are retail income buyers."
+  },
+  {
+    "id": "2026-12-29-am-f",
+    "created": "2026-12-29",
+    "title": "Stock closed-end funds lag a one-day market rally",
+    "source": "https://personal.utdallas.edu/~yexiaoxu/CFDDP.pdf",
+    "edge": "Malkiel and Xu report that large-stock and NAV returns lead fund share returns, as large stocks lead small ones. Retail holders reprice slowly and sell too cheaply the next day. Breaks when the rally is in stocks the fund does not hold.",
+    "rules": "[1h/rth] SPY up 1.2% or more over 7 hours and the fund up less than 0.3 times as much: buy, hold 2 sessions. Stop 4%. EVENT FILTER: macro days: no new entry on CPI/NFP/PCE/FOMC days (next 2027-01-08 NFP, 2027-01-13 CPI). Constituent earnings: n/a, funds. Mega-supply: trade through, no link to these names. News-proxy: trade through, SPY's move is the signal.",
+    "symbols": [
+      "ETV",
+      "ETG",
+      "CSQ",
+      "BST",
+      "STK",
+      "USA",
+      "RVT",
+      "EVT",
+      "EOS"
+    ],
+    "status": "rejected",
+    "note": "PASS (fund_lags_rally, 1h, 9 stock funds): dev -2.5% mean at 10bp, -6.2% at 20bp, 172 trades; timing t 0.59. Dev only (before 2026-06-01), holdout not opened.",
+    "grades": {
+      "edge": 4,
+      "evidence": 3,
+      "testability": 5,
+      "asymmetry": 2,
+      "novelty": 3
+    },
+    "rationale": "Direct evidence on funds, but 1993-2001 monthly data. Weakest: asymmetry and age of the evidence.",
+    "capacity_moat": "Funds trade $1M-$50M a day, shares cannot be created or redeemed, and the 3% limit on fund-of-fund stakes keeps large funds out."
+  },
+  {
+    "id": "2026-12-29-am-h",
+    "created": "2026-12-29",
+    "title": "Friday strength in small stocks carries into Monday",
+    "source": "https://www.cambridge.org/core/services/aop-cambridge-core/content/view/S0022109000008929",
+    "edge": "Abraham and Ikenberry find Monday follows Friday's sign, most of all in small companies, and point to individual investors trading after the weekend. Those late buyers pay. Breaks as algorithms arbitrage it; the data is from before 1994.",
+    "rules": "[15m/rth] Friday 15:30: stock up on the day and 1.5% or more ahead of IWM: buy, sell Monday 15:45. Stop 5% on a 15m close. EVENT FILTER: macro days: no new entry on CPI/NFP/PCE/FOMC days (next 2027-01-08 NFP, 2027-01-13 CPI). Constituent earnings: skip if the company reports from Friday evening to Monday evening (next: CALM 2027-01-06). Mega-supply: trade through, no link to these names. News-proxy: no entry on a day with |gap| > 2x the 20-day median. Skips Friday 2027-01-08 (NFP).",
+    "symbols": [
+      "@SMALLCAP"
+    ],
+    "status": "rejected",
+    "note": "PASS (small_friday_strength, 15m, 18 stocks): dev +0.2% mean at 10bp, -2.3% at 20bp, 231 trades; timing t 0.39. Dev only (before 2026-06-01), holdout not opened.",
+    "grades": {
+      "edge": 3,
+      "evidence": 3,
+      "testability": 5,
+      "asymmetry": 2,
+      "novelty": 4
+    },
+    "rationale": "Simple and testable. Old sample, and the paper's strongest result is for negative Fridays. Weakest: asymmetry.",
+    "capacity_moat": "Companies of roughly $1B-$8B; a $500M fund moves the price getting in and out within days."
+  },
+  {
+    "id": "2026-12-29-am-i",
+    "created": "2026-12-29",
+    "title": "Two-day weekend slump in small stocks bounces",
+    "source": "https://ideas.repec.org/a/bla/jbfnac/v32y2005i7-8p1495-1517.html",
+    "edge": "Brusa, Liu and Schulman tie the weekend drop to small firms and to individual selling on Mondays. Sellers who finish by Monday's close pay for speed. Breaks when the slump is company news.",
+    "rules": "[15m/rth] Stock 3% or more behind IWM over Friday and Monday together and down on both days: buy Monday 15:45, sell Wednesday 15:45. Stop 6%. EVENT FILTER: macro days: no new entry on CPI/NFP/PCE/FOMC days (next 2027-01-08 NFP, 2027-01-13 CPI). Constituent earnings: skip if the company reports within 2 sessions either side (next: CALM 2027-01-06). Mega-supply: trade through, no link to these names. News-proxy: no entry on a day with |gap| > 2x the 20-day median.",
+    "symbols": [
+      "@SMALLCAP"
+    ],
+    "status": "rejected",
+    "note": "PASS (small_weekend_slump, 15m, 18 stocks): dev -0.7% mean at 10bp, 112 trades, timing t -0.71. Without the event filter +5.6% (174 trades); not adopted, seen after the fact. Dev only (before 2026-06-01), holdout not opened.",
+    "grades": {
+      "edge": 3,
+      "evidence": 2,
+      "testability": 5,
+      "asymmetry": 2,
+      "novelty": 3
+    },
+    "rationale": "The paper shows the slump, not the bounce. Weakest: evidence.",
+    "capacity_moat": "Companies of roughly $1B-$8B; a $500M fund moves the price getting in and out within days."
+  },
+  {
+    "id": "2026-12-29-am-j",
+    "created": "2026-12-29",
+    "title": "Junior gold miners lag gold inside the day (signed)",
+    "source": "https://www.vaneck.com/us/en/insights/blogs/gold-investing/gold-miners-the-opportunity-behind-the-volatility/",
+    "edge": "Junior miners move about 1.5 times gold but trade slower. When gold jumps and the junior-miner fund has not followed, sellers quoting old prices lose. Breaks when stock-market moves dominate the miners.",
+    "rules": "[15m/rth] GLD moves 0.4% or more in an hour and JNUG has made less than half of the move its 60-session beta implies: hold JNUG (gold up) or JDST (gold down) until the gap closes or for 2 hours, flat by 15:45. Stop 3%. EVENT FILTER: macro days: no new entry on CPI/NFP/PCE/FOMC days (next 2027-01-08 NFP, 2027-01-13 CPI), gold reacts at once. Constituent earnings: trade through, dozens of small miners. Mega-supply: trade through, no link to these names. News-proxy: no entry on a day with |gap| > 2x the 20-day median.",
+    "symbols": [
+      "JNUG",
+      "JDST"
+    ],
+    "status": "rejected",
+    "note": "PASS (junior_miner_lag_pair, 15m, JNUG/JDST): dev -22.7% at 10bp, 65 trades, -12.1% at zero cost. Dev only (before 2026-06-01), holdout not opened.",
+    "grades": {
+      "edge": 3,
+      "evidence": 1,
+      "testability": 5,
+      "asymmetry": 3,
+      "novelty": 4
+    },
+    "rationale": "The only long/inverse pair today. The source gives the beta, no lag test exists that I found. Weakest: evidence.",
+    "capacity_moat": "The leveraged junior-miner pair trades tens of millions of dollars a day in shares worth a few dollars each; too small for funds, which use futures."
+  },
+  {
+    "id": "2026-12-29-am-k",
+    "created": "2026-12-29",
+    "title": "Cash tender for a small company, gap still open",
+    "source": "https://alphaarchitect.com/2023/04/merger-spread/",
+    "edge": "The 835-deal study in the source found wider gaps earned more even after breaks. Holders who sell for certainty pay the buyer. Breaks on antitrust: the FTC stopped the same buyer's earlier offer for Sportsman's Warehouse in 2021.",
+    "rules": "[1d/rth] Buy the session after a cash tender for a company under $1B opens, if the gap to the offer is 2-8% and there is no financing condition; hold to expiry. Stop 10%. EVENT FILTER: macro days: no new entry on CPI/NFP/PCE/FOMC days (next 2027-01-08 NFP, 2027-01-13 CPI). Constituent earnings: trade through, the offer price governs. Mega-supply: trade through, no link to these names. News-proxy: exit after an adverse gap. Dates: SPWH expires 2027-01-12, CMRC offer opens in January.",
+    "symbols": [
+      "SPWH",
+      "CMRC"
+    ],
+    "status": "shelved",
+    "note": "",
+    "grades": {
+      "edge": 4,
+      "evidence": 3,
+      "testability": 1,
+      "asymmetry": 1,
+      "novelty": 4
+    },
+    "rationale": "Real small-deal edge, but no free list of past offers with prices and the loss is larger than the gain. Weakest: testability.",
+    "capacity_moat": "Deals of $100M-$400M; a merger fund cannot put enough money in one to matter."
+  },
+  {
+    "id": "2026-12-29-am-l",
+    "created": "2026-12-29",
+    "title": "Year's losers among small stocks rebound at the turn of the year",
+    "source": "https://ideas.repec.org/a/taf/ufajxx/v62y2006i5p78-88.html",
+    "edge": "Haug and Hirschey find the January effect in small stocks persistent from 1927 to 2004, also after the 1986 tax reform. December sellers who want the loss on this year's tax bill sell at any price. Breaks when buyers come in early.",
+    "rules": "[1d/rth] Stock down 15% or more since the start of the year at the close two sessions before year-end: buy next open, hold 10 sessions. Stop 10%. EVENT FILTER: macro days: trade through NFP 2027-01-08 and CPI 2027-01-13, the window is fixed by the calendar. Constituent earnings: skip if the company reports in the window (CALM 2027-01-06). Mega-supply: trade through, no link to these names. News-proxy: trade through. Entry date 2026-12-31.",
+    "symbols": [
+      "@SMALLCAP"
+    ],
+    "status": "rejected",
+    "note": "PASS (small_loser_new_year, 1d, 18 stocks, Yahoo since 2012): dev +9.8% mean at 10bp, +9.4% at 20bp, but 31 trades on 9 entry dates (gate 15), timing t 0.60, basket DSR 0.08; today's survivors only. Dev only (before 2026-06-01), holdout not opened.",
+    "grades": {
+      "edge": 4,
+      "evidence": 4,
+      "testability": 5,
+      "asymmetry": 2,
+      "novelty": 2
+    },
+    "rationale": "Best evidence today; one entry date a year, so few independent bets. Weakest: novelty, a textbook effect.",
+    "capacity_moat": "Companies of roughly $1B-$8B; a $500M fund moves the price getting in and out within days."
+  },
+  {
+    "id": "2026-12-29-pm-a",
+    "created": "2026-12-29",
+    "title": "Stock thrown out of a small or mid-cap index",
+    "source": "https://originpreprod.researchaffiliates.com/content/dam/ra/publications/pdf/1043-nixed-the-upside-of-getting-dumped.pdf",
+    "edge": "Index funds sell on the effective date whatever the price. They lose to buyers who wait. The source finds removed stocks lag badly before removal and beat the market for years after, though not over the last decade against large-cap indexes. Breaks when the company keeps failing.",
+    "rules": "[1d/rth] S&P 400 or S&P 600 removal that is not a takeover or a move up: buy the 6th open from the effective date, hold 60 sessions, stop 20%. EVENT FILTER: Macro days: trade through, 60-session hold. Constituent earnings: trade through, one report falls in every hold. Mega-supply: trade through, no link to these names. News-proxy: trade through. Next: WRLD leaves on 2027-01-05, so entry 2027-01-12.",
+    "symbols": [
+      "WRLD",
+      "WHR",
+      "ROIV"
+    ],
+    "status": "rejected",
+    "note": "PASS (index_removal_rebound, 1d, 318 removed stocks, Yahoo since 2012): dev +2.3% mean at 10bp, 308 trades, +2.2% a trade, timing p=0.67, basket alpha t -0.01. No better than an average day although delisted names are missing. The rebound of S&P 600 removals sits in the first 5 sessions (+6.0% vs IWM, t 2.4, median +1.1%), before this rule buys; seen after the fact, not tested as a strategy. Holdout not opened.",
+    "grades": {
+      "edge": 5,
+      "evidence": 4,
+      "testability": 4,
+      "asymmetry": 3,
+      "novelty": 4
+    },
+    "rationale": "Forced seller with a date. Weakest: testability, delisted removals are missing from Yahoo.",
+    "capacity_moat": "Removed stocks trade a few million to $50M a day and index funds are not allowed to keep them."
+  },
+  {
+    "id": "2026-12-29-pm-b",
+    "created": "2026-12-29",
+    "title": "Cheaper of two share classes of one company",
+    "source": "https://ideas.repec.org/a/eee/jfinec/v98y2010i3p524-549.html",
+    "edge": "Both classes own the same business. An impatient seller in one pushes it below the other and loses the gap. The source reports profits after costs. Breaks when votes gain value, for example in a takeover fight.",
+    "rules": "[1d/rth] Class at least 2% and 2 standard deviations below its 60-session average gap to the other: buy next open. Sell at the average, after 20 sessions or on -8%. EVENT FILTER: macro days: no new entry filling on CPI/NFP/PCE/FOMC days (next 2027-01-08 NFP, 2027-01-13 CPI). Constituent earnings: trade through, both classes get the same news. Mega-supply: trade through, no link to these names. News-proxy: trade through.",
+    "symbols": [
+      "UA",
+      "UAA",
+      "LEN-B",
+      "BF-A",
+      "CENT",
+      "CENTA",
+      "GEF",
+      "GEF-B",
+      "RUSHA",
+      "RUSHB",
+      "LILA",
+      "LILAK",
+      "UHAL",
+      "UHAL-B",
+      "NWS",
+      "ZG"
+    ],
+    "status": "rejected",
+    "note": "PASS (dual_class_gap, 1d, 16 share classes): dev +18.7% mean at 10bp, +13.1% at 20bp, 353 trades, timing p=0.15, basket alpha t 0.46, DSR 0.09. No better than an average day after costs. Holdout not opened.",
+    "grades": {
+      "edge": 4,
+      "evidence": 4,
+      "testability": 5,
+      "asymmetry": 2,
+      "novelty": 4
+    },
+    "rationale": "Published, mechanical, new for us. Weakest: asymmetry, and long-only leaves the market risk in.",
+    "capacity_moat": "The thin class trades $3M-$50M a day, too little for a fund, and the gap is worth a few percent."
+  },
+  {
+    "id": "2026-12-29-pm-c",
+    "created": "2026-12-29",
+    "title": "Country fund lags its own market",
+    "source": "https://www.nber.org/papers/w5588",
+    "edge": "The source finds country-fund prices follow portfolio value only weakly in a typical week. Holders who sell at the old price lose. Breaks when the fund's discount widens for good.",
+    "rules": "[1d/rth] Country ETF up over 5 sessions and the fund 3 points or more behind: buy next open, hold 10 sessions, stop 6%. EVENT FILTER: macro days: no new entry filling on CPI/NFP/PCE/FOMC days (next 2027-01-08 NFP, 2027-01-13 CPI). Constituent earnings: n/a, broad funds. Mega-supply: trade through, no link to these names. News-proxy: no entry after a day with |gap| > 2x 20-day median.",
+    "symbols": [
+      "MXF",
+      "IIF",
+      "IFN",
+      "KF",
+      "TWN",
+      "GF",
+      "CEE",
+      "SWZ",
+      "JOF",
+      "ASA"
+    ],
+    "status": "rejected",
+    "note": "PASS (country_fund_lag, 1d, 10 funds): dev +35.7% mean at 10bp, +25.1% at 20bp, 343 trades on 313 dates, timing p=0.005. Verifier dev FAIL on TWN: Sharpe 0.44, DSR 0.009. Basket alpha t 0.67 at 20bp, -0.29 without 2020; half the names trade under $1M a day. Holdout not opened.",
+    "grades": {
+      "edge": 4,
+      "evidence": 4,
+      "testability": 5,
+      "asymmetry": 2,
+      "novelty": 4
+    },
+    "rationale": "Direct published effect, from the 1990s. Weakest: asymmetry; most names are under the $1M volume floor.",
+    "capacity_moat": "These country funds trade $0.3M-$2.6M a day."
+  },
+  {
+    "id": "2026-12-29-pm-d",
+    "created": "2026-12-29",
+    "title": "Bullion trust cheap against its metal",
+    "source": "https://www.sprott.com/investment-strategies/physical-bullion-trusts/silver/net-asset-value-premium-discount/",
+    "edge": "Small holders cannot redeem at metal value, so selling widens the discount. Those sellers lose the gap. Breaks when the discount keeps widening for years, as it did for silver.",
+    "rules": "[1d/rth] Trust 1.5 standard deviations below its 60-session average ratio to the metal: buy next open. Sell at the average, after 40 sessions or on -8%. EVENT FILTER: macro days: no new entry filling on CPI/NFP/PCE/FOMC days (next 2027-01-08 NFP, 2027-01-13 CPI). Constituent earnings: n/a, metal. Mega-supply: trade through, no link to these names. News-proxy: trade through.",
+    "symbols": [
+      "PHYS",
+      "PSLV",
+      "CEF",
+      "SPPP"
+    ],
+    "status": "shelved",
+    "note": "",
+    "grades": {
+      "edge": 3,
+      "evidence": 1,
+      "testability": 5,
+      "asymmetry": 2,
+      "novelty": 4
+    },
+    "rationale": "Clear structure, no study found. Weakest: evidence.",
+    "capacity_moat": "CEF and SPPP trade $5M-$19M a day; redemption for metal needs a full bar. PHYS and PSLV are larger, about $90M."
+  },
+  {
+    "id": "2026-12-29-pm-e",
+    "created": "2026-12-29",
+    "title": "Royalty trust lags the oil price",
+    "source": "https://mercercapital.com/insights/blogs/energy-valuation-insights-blog/2018/public-royalty-trusts-part-i/",
+    "edge": "Trusts pay out oil income two to three months late, and income holders price the last payment. They sell before the higher payment arrives. Breaks when oil turns back first or the wells decline.",
+    "rules": "[1d/rth] Oil fund (gas fund for SJT and MTR) up 8% or more over 20 sessions and the trust 8 points behind: buy next open, hold 40 sessions, stop 12%. EVENT FILTER: macro days: no new entry filling on CPI/NFP/PCE/FOMC days (next 2027-01-08 NFP, 2027-01-13 CPI). Constituent earnings: trade through, payouts are announced monthly. Mega-supply: trade through, no link to these names. News-proxy: no entry after a day with |gap| > 2x 20-day median.",
+    "symbols": [
+      "SBR",
+      "PBT",
+      "CRT",
+      "NRT",
+      "VOC",
+      "PVL",
+      "SJT",
+      "MTR"
+    ],
+    "status": "rejected",
+    "note": "PASS (royalty_trust_lag, 1d, 8 trusts): dev +143% mean at 10bp, +127% at 20bp, 278 trades, timing p=0.036. Verifier dev FAIL on PBT: 3/5 folds, DSR 0.041, drawdown 60%. All of the gain is 2021-22 (rest -2.5% in sum at 20bp); 6 of 8 trusts trade under $1M a day. Holdout not opened.",
+    "grades": {
+      "edge": 4,
+      "evidence": 1,
+      "testability": 5,
+      "asymmetry": 3,
+      "novelty": 4
+    },
+    "rationale": "Payment delay is a fact, the price lag is my guess. Weakest: evidence; 12-23-pm-a failed on large producers.",
+    "capacity_moat": "Outside SBR and PBT these trusts trade well under $1M a day."
+  },
+  {
+    "id": "2026-12-29-pm-f",
+    "created": "2026-12-29",
+    "title": "Preferred share over its dividend date",
+    "source": "https://ideas.repec.org/a/cup/jfinqa/v26y1991i01p45-61_00.html",
+    "edge": "The source finds positive abnormal returns on the ex-dividend day, with individuals setting prices in the thin issues. Sellers who leave before the date give up part of the dividend. Breaks when dividend traders close the gap.",
+    "rules": "[1d/rth] Buy the open one session before the ex-dividend date, sell the open one session after it. No price stop, two sessions. EVENT FILTER: macro days: trade through, the date is fixed. Constituent earnings: n/a, fixed coupon. Mega-supply: trade through, no link to these names. News-proxy: trade through. Next ex-dates not pulled.",
+    "symbols": [
+      "BAC-PK",
+      "BAC-PM",
+      "BAC-PN",
+      "JPM-PC",
+      "JPM-PD",
+      "JPM-PJ",
+      "WFC-PY",
+      "WFC-PZ",
+      "WFC-PA",
+      "MS-PA",
+      "MS-PE",
+      "MS-PF",
+      "MS-PI",
+      "MS-PK",
+      "GS-PA",
+      "GS-PD",
+      "MET-PA",
+      "MET-PE",
+      "ALL-PH",
+      "T-PA",
+      "T-PC",
+      "USB-PH",
+      "USB-PP",
+      "SCHW-PD",
+      "SCHW-PJ",
+      "PSA-PH",
+      "KIM-PL",
+      "DLR-PK"
+    ],
+    "status": "rejected",
+    "note": "PASS (preferred_ex_day, 1d, 28 preferreds): dev +3.8% mean at 10bp, -3.4% at 20bp, 993 trades, timing p=0.004, basket alpha t 2.45 at 10bp and -1.19 at 20bp. The ex-day gain is real, about 0.30% a trade before costs, but 20bp a side eats it. Holdout not opened.",
+    "grades": {
+      "edge": 4,
+      "evidence": 3,
+      "testability": 5,
+      "asymmetry": 2,
+      "novelty": 4
+    },
+    "rationale": "Published for this exact asset, in 1991. Weakest: asymmetry, the gain is a fraction of a $0.30 dividend.",
+    "capacity_moat": "Single preferred issues trade $1M-$14M a day and pay a fixed coupon; a large fund cannot build a position without moving the price."
+  },
+  {
+    "id": "2026-12-29-pm-g",
+    "created": "2026-12-29",
+    "title": "Preferred share drops against its peers",
+    "source": "https://www.bauer.uh.edu/tgeorge/papers/ACOV.pdf",
+    "edge": "The source finds stronger reversals in illiquid stocks, and gains smaller than trading costs. One holder leaving a thin issue moves it although yields are unchanged; that seller loses. Breaks on real credit news or a call notice.",
+    "rules": "[1d/rth] 5-session return 2 points or more below the median of 28 preferreds: buy next open, hold 10 sessions, stop 6%. EVENT FILTER: macro days: no new entry filling on CPI/NFP/PCE/FOMC days (next 2027-01-08 NFP, 2027-01-13 CPI). Constituent earnings: trade through, all are large issuers. Mega-supply: trade through, no link to these names. News-proxy: no entry after a day with |gap| > 2x 20-day median.",
+    "symbols": [
+      "BAC-PK",
+      "BAC-PM",
+      "BAC-PN",
+      "JPM-PC",
+      "JPM-PD",
+      "JPM-PJ",
+      "WFC-PY",
+      "WFC-PZ",
+      "WFC-PA",
+      "MS-PA",
+      "MS-PE",
+      "MS-PF",
+      "MS-PI",
+      "MS-PK",
+      "GS-PA",
+      "GS-PD",
+      "MET-PA",
+      "MET-PE",
+      "ALL-PH",
+      "T-PA",
+      "T-PC",
+      "USB-PH",
+      "USB-PP",
+      "SCHW-PD",
+      "SCHW-PJ",
+      "PSA-PH",
+      "KIM-PL",
+      "DLR-PK"
+    ],
+    "status": "rejected",
+    "note": "PASS (preferred_peer_drop, 1d, 28 preferreds): dev +12.9% mean at 10bp, +7.7% at 20bp, 653 trades, timing p=0.001. Verifier dev FAIL on MET-PA: DSR 0.030 only (Sharpe 0.62, 5/5 folds). Basket alpha t -1.40 at 20bp; loses without its 10 best days. Holdout not opened.",
+    "grades": {
+      "edge": 4,
+      "evidence": 2,
+      "testability": 5,
+      "asymmetry": 2,
+      "novelty": 4
+    },
+    "rationale": "New asset for us. Weakest: evidence, the source doubts it survives costs.",
+    "capacity_moat": "Single preferred issues trade $1M-$14M a day and pay a fixed coupon; a large fund cannot build a position without moving the price."
+  },
+  {
+    "id": "2026-12-29-pm-h",
+    "created": "2026-12-29",
+    "title": "Option-selling funds after a volatility scare",
+    "source": "https://www.morningstar.com/funds/no-market-covered-call-cefs",
+    "edge": "Funds that sell options collect the most when fear is high, while their holders are selling. Those sellers lose the richer income and the discount. Breaks when the market keeps falling.",
+    "rules": "[1d/rth] VIX at 25 or more and under its 5-session high: buy next open. Sell when VIX is under 18, after 60 sessions or on -12%. EVENT FILTER: macro days: no new entry filling on CPI/NFP/PCE/FOMC days (next 2027-01-08 NFP, 2027-01-13 CPI). Constituent earnings: n/a, funds. Mega-supply: trade through, no link to these names. News-proxy: trade through. VIX is 15.55, so no entry is near.",
+    "symbols": [
+      "ETV",
+      "EOS",
+      "BST",
+      "STK",
+      "CSQ"
+    ],
+    "status": "shelved",
+    "note": "",
+    "grades": {
+      "edge": 3,
+      "evidence": 2,
+      "testability": 5,
+      "asymmetry": 2,
+      "novelty": 2
+    },
+    "rationale": "Close to earlier VIX rules on index funds. Weakest: novelty, and few separate scares.",
+    "capacity_moat": "Funds trade $1M-$45M a day, shares cannot be created or redeemed, and the 3% limit on fund-of-fund stakes keeps large funds out."
+  },
+  {
+    "id": "2026-12-29-pm-i",
+    "created": "2026-12-29",
+    "title": "Small stocks near their 52-week high",
+    "source": "https://alphaarchitect.com/the-secret-to-momentum-is-the-52-week-high/",
+    "edge": "Traders treat the old high as a ceiling and sell good news too early. They lose the later move. Breaks in market rebounds led by the worst stocks.",
+    "rules": "[1d/rth] Close within 2% of the 252-session high: buy next open, hold 40 sessions, stop 10%. EVENT FILTER: macro days: no new entry filling on CPI/NFP/PCE/FOMC days (next 2027-01-08 NFP, 2027-01-13 CPI). Constituent earnings: trade through, one report falls in most holds (next: CALM 2027-01-06). Mega-supply: trade through, no link to these names. News-proxy: no entry after a day with |gap| > 2x 20-day median.",
+    "symbols": [
+      "@SMALLCAP"
+    ],
+    "status": "rejected",
+    "note": "PASS (small_year_high, 1d, 18 stocks): dev +17.4% mean at 10bp vs +886% for holding, 458 trades, timing p=0.99, basket alpha t -1.61. Worse than an average day. Holdout not opened.",
+    "grades": {
+      "edge": 3,
+      "evidence": 4,
+      "testability": 5,
+      "asymmetry": 3,
+      "novelty": 2
+    },
+    "rationale": "Well-known effect. Weakest: novelty; momentum rules on larger stocks failed here.",
+    "capacity_moat": "Companies of roughly $1B-$8B that trade $10M-$60M a day on average; a $500M fund moves the price getting in."
+  },
+  {
+    "id": "2026-12-29-pm-j",
+    "created": "2026-12-29",
+    "title": "Listed lender falls while its loans do not",
+    "source": "https://www.msci.com/research-and-insights/blog-post/run-risk-or-rational-repricing-private-credits-software-stress-test",
+    "edge": "The source reads the February 2026 lender sell-off as a targeted repricing, not broad stress in private credit. Retail holders sell the shares while loan prices hold. They lose the rebound. Breaks when loan prices are the ones that are late.",
+    "rules": "[1d/rth] Lender 8 points or more behind the loan fund BKLN over 20 sessions, with BKLN down less than 1%: buy next open, hold 20 sessions, stop 8%. EVENT FILTER: macro days: no new entry filling on CPI/NFP/PCE/FOMC days (next 2027-01-08 NFP, 2027-01-13 CPI). Constituent earnings: trade through, the stop is the guard. Mega-supply: trade through, no link to these names. News-proxy: no entry after a day with |gap| > 2x 20-day median.",
+    "symbols": [
+      "@BDC"
+    ],
+    "status": "rejected",
+    "note": "PASS (lender_loan_gap, 1d, 16 BDCs): best of the day. Dev +60.2% mean at 10bp, +55.3% at 20bp, 226 trades on 160 dates, timing p<0.001, 15 of 16 up. Verifier dev FAIL on MFIC: 22 trades, DSR 0.036. Basket DSR 0.44, alpha t 1.65 at 20bp but 0.57 without 2020 and 0.28 without its 10 best days. Holdout not opened.",
+    "grades": {
+      "edge": 4,
+      "evidence": 2,
+      "testability": 5,
+      "asymmetry": 3,
+      "novelty": 2
+    },
+    "rationale": "Near 12-29-am-d and 12-28-pm-g, but a month-long gap to loans. Weakest: novelty.",
+    "capacity_moat": "BDCs trade $2M-$60M a day outside the largest two; fund expense-reporting rules keep many institutions out."
+  },
+  {
+    "id": "2026-12-29-pm-k",
+    "created": "2026-12-29",
+    "title": "Savings bank after its second share sale",
+    "source": "https://core.ac.uk/download/213813816.pdf",
+    "edge": "When a mutual holding company sells its remaining shares, depositors get stock below book value and many sell at once. They lose to buyers who wait for buybacks, allowed after a year. Breaks in a bank credit scare.",
+    "rules": "[1d/rth] Buy the 20th open after a second-step conversion, sell after 250 sessions or on -15%. EVENT FILTER: macro days: trade through. Constituent earnings: trade through. Mega-supply: trade through, no link to these names. News-proxy: trade through. No conversion date known for the coming 10 sessions.",
+    "symbols": [
+      "KRNY",
+      "CFFN",
+      "TFSL"
+    ],
+    "status": "shelved",
+    "note": "",
+    "grades": {
+      "edge": 4,
+      "evidence": 2,
+      "testability": 1,
+      "asymmetry": 3,
+      "novelty": 5
+    },
+    "rationale": "Real niche, but no free dated list; symbols are only examples of the type. Weakest: testability.",
+    "capacity_moat": "Most converted savings banks are worth under $500M and trade under $2M a day."
+  },
+  {
+    "id": "2026-12-29-pm-l",
+    "created": "2026-12-29",
+    "title": "Two discounted funds of one manager merge",
+    "source": "https://www.sec.gov/Archives/edgar/data/826020/000121390026128910/ea0315214-01_defa14a.htm",
+    "edge": "Holders who want out sell before the vote and widen the discount. A larger fund with buybacks could narrow it. Breaks when the merged fund keeps the same discount.",
+    "rules": "[1d/rth] Buy the merging fund with the wider discount 10 sessions before the vote, sell 20 sessions after closing, stop 6%. EVENT FILTER: macro days: trade through. Constituent earnings: n/a, funds. Mega-supply: trade through, no link to these names. News-proxy: trade through. Dates: SABA vote 2027-01-13.",
+    "symbols": [
+      "SABA",
+      "BRW"
+    ],
+    "status": "shelved",
+    "note": "",
+    "grades": {
+      "edge": 2,
+      "evidence": 1,
+      "testability": 1,
+      "asymmetry": 1,
+      "novelty": 4
+    },
+    "rationale": "One live case and both funds trade at the same discount. Weakest: evidence and testability.",
+    "capacity_moat": "SABA and BRW trade about $2M a day each."
+  },
+  {
     "id": "2026-12-25-adhoc-form4-smallcap",
     "created": "2026-12-25",
     "title": "Market-wide small/mid-cap Form 4 officer/director cluster buys",
