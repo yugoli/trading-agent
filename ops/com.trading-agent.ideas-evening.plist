@@ -19,9 +19,9 @@
 		<string>trading-ideas-evening</string>
 	</array>
 	<key>StandardErrorPath</key>
-	<string>/Users/<USER>/Projects/trading-agent/logs/launchd-trading-ideas-evening.log</string>
+	<string>/Users/<USER>/data/trading-agent/logs/launchd-trading-ideas-evening.log</string>
 	<key>StandardOutPath</key>
-	<string>/Users/<USER>/Projects/trading-agent/logs/launchd-trading-ideas-evening.log</string>
+	<string>/Users/<USER>/data/trading-agent/logs/launchd-trading-ideas-evening.log</string>
 	<key>StartCalendarInterval</key>
 	<array>
 		<dict><key>Hour</key><integer>18</integer><key>Minute</key><integer>30</integer><key>Weekday</key><integer>1</integer></dict>
@@ -31,6 +31,6 @@
 		<dict><key>Hour</key><integer>18</integer><key>Minute</key><integer>30</integer><key>Weekday</key><integer>5</integer></dict>
 	</array>
 	<key>WorkingDirectory</key>
-	<string>/Users/<USER>/Projects/trading-agent</string>
+	<string>/Users/<USER>/srv/trading-agent</string>
 </dict>
 </plist>

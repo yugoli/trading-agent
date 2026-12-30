@@ -14,7 +14,7 @@
 		<string>--log-shadow</string>
 	</array>
 	<key>WorkingDirectory</key>
-	<string>/Users/<USER>/Projects/trading-agent</string>
+	<string>/Users/<USER>/srv/trading-agent</string>
 	<key>EnvironmentVariables</key>
 	<dict>
 		<key>HOME</key>
@@ -32,8 +32,8 @@
 		<integer>40</integer>
 	</dict>
 	<key>StandardOutPath</key>
-	<string>/Users/<USER>/Projects/trading-agent/logs/condor-shadow.log</string>
+	<string>/Users/<USER>/data/trading-agent/logs/condor-shadow.log</string>
 	<key>StandardErrorPath</key>
-	<string>/Users/<USER>/Projects/trading-agent/logs/condor-shadow.log</string>
+	<string>/Users/<USER>/data/trading-agent/logs/condor-shadow.log</string>
 </dict>
 </plist>

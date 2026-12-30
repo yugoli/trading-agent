@@ -36,6 +36,11 @@ uv run trader rails check                                   # verify SHA-256 loc
 uv run trader regime --refresh                              # refresh FRED + Yahoo macro/credit crash monitor overlay
 uv run trader condor backtest                               # 5-yr modeled weekly QQQ iron condor backtest (RV<=VXN)
 uv run trader condor plan --log-shadow                      # live Alpaca L3 QQQ condor quotes vs BS model credit
+uv run trader wheel backtest                                # modeled small-cap/BDC options wheel vs buy & hold (also: scan, plan, ledger)
+uv run trader portfolio                                     # sleeve correlation, weighting comparison, marginal Sharpe
+uv run trader forward --reconcile                           # paper scoreboard: live + retired sleeves, fill rate, slippage
+uv run trader forward --with-replay                         # adds backtest stretch percentile and replay-vs-live signal parity
+uv run trader context brief                                 # compact brief for research runs: deployments, trials, catalysts, rejects
 uv run trader cef refresh                                   # cache 10-yr Yahoo CEF prices + X<SYM>X NAV discounts
 uv run trader cef scan                                      # rank 17-fund @cef universe by 252d discount z-score
 uv run trader feeds refresh                                 # cache Cboe VIX term + CFTC TFF history CSVs for strategies
@@ -58,11 +63,15 @@ uv run trader report midday                     # or eod
 
 ## Always-on runner & dashboard
 
-A user LaunchAgent (`ops/com.trading-agent.paper.plist` — replace `/Users/<USER>` with your home directory before installing in `~/Library/LaunchAgents/`) starts
+The plists in `ops/` run a live checkout at `~/srv/trading-agent` and log to `~/data/trading-agent/logs/` (`logs/` in the live checkout is a symlink to it).
+Before installing one in `~/Library/LaunchAgents/`, replace `/Users/<USER>` with your home directory, and change those two paths if your layout differs.
+
+A user LaunchAgent (`ops/com.trading-agent.paper.plist`) starts
 `trader paper` at login and restarts it if it exits. Output goes to `logs/paper.log`.
 A second LaunchAgent (`ops/com.trading-agent.dashboard.plist`) serves the local/VPN web cockpit on port `8787`
 (`uv run trader dashboard --host 0.0.0.0 --port 8787`).
 Scheduled LaunchAgents: `ops/com.trading-agent.regime.plist` (weekdays 6:15 PT, refreshes `data/crash_monitor.json` -> `logs/regime.log`) and `ops/com.trading-agent.condor-shadow.plist` (Fridays 12:40 PT / 15:40 ET, logs QQQ iron condor BS model vs live Alpaca L3 mid -> `logs/condor-shadow.log`).
+Claude tasks: `ops/com.trading-agent.{ideas-daily,midday-report,eod-report,ideas-evening}.plist` (weekdays 7:00, 9:30, 13:10 and 18:30 PT) call a local wrapper script that is not part of this repo.
 
 ```bash
 launchctl kickstart -k gui/$(id -u)/com.trading-agent.paper       # restart paper runner
@@ -126,8 +135,14 @@ How each principle is enforced in code: [_shared/pm-discipline.md](_shared/pm-di
 | `crash_monitor.py` | FRED credit spreads + VIX/VIX3M + breadth + CFTC/macro overlay (NORMAL/ELEVATED/HIGH) |
 | `market_feeds.py` | zero-key official feeds: Cboe VIX term, option skew/OI, CFTC TFF, Form 4, FINRA short vol, 13F |
 | `options_condor.py` | weekly QQQ iron condor BS pricer, RV<=VXN & term filter, backtest & Alpaca L3 quote/ledger |
+| `options_wheel.py` | small-cap/BDC options wheel: modeled backtest, live scan, read-only Alpaca plan, shadow ledger |
+| `zero_dte_shadow.py` | read-only 0DTE credit spread shadow runner (SPXW / SPY) |
 | `cef.py` | closed-end fund (CEF) Yahoo NAV discount cache (`@cef`, 17 liquid funds) & scanner |
 | `slippage.py` | realized paper fill slippage audit + Alpaca order reconciliation |
+| `forward.py` | paper scoreboard: live + retired sleeves, fill rate, backtest stretch, replay parity |
+| `portfolio.py` | sleeve correlation, weighting comparison, leave-one-out marginal Sharpe |
+| `context.py` | compact context brief for scout/research runs |
+| `vol_model.py` | causal volatility forecast (HAR-RV + jumps, downside, VIX term) vs 30-day implied volatility |
 | `sizing.py` | half-Kelly and risk-based position size |
 | `verdict.py` | paper/pass gates, same-bet detection |
 | `report.py` | multi-symbol comparison table |

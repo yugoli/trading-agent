@@ -14,7 +14,7 @@
 		<string>--with-cef</string>
 	</array>
 	<key>WorkingDirectory</key>
-	<string>/Users/<USER>/Projects/trading-agent</string>
+	<string>/Users/<USER>/srv/trading-agent</string>
 	<key>EnvironmentVariables</key>
 	<dict>
 		<key>HOME</key>
@@ -31,8 +31,8 @@
 		<dict><key>Weekday</key><integer>5</integer><key>Hour</key><integer>6</integer><key>Minute</key><integer>15</integer></dict>
 	</array>
 	<key>StandardOutPath</key>
-	<string>/Users/<USER>/Projects/trading-agent/logs/regime.log</string>
+	<string>/Users/<USER>/data/trading-agent/logs/regime.log</string>
 	<key>StandardErrorPath</key>
-	<string>/Users/<USER>/Projects/trading-agent/logs/regime.log</string>
+	<string>/Users/<USER>/data/trading-agent/logs/regime.log</string>
 </dict>
 </plist>
