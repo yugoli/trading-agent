@@ -3,11 +3,16 @@
 from __future__ import annotations
 
 import json
+import threading
+import urllib.error
+import urllib.request
+from http.server import ThreadingHTTPServer
 from unittest.mock import patch
 
 import pytest
 
-from trader.dashboard import build_snapshot, dispatch
+from trader import dashboard
+from trader.dashboard import build_snapshot, dispatch, is_trusted_client, make_handler
 from trader.deploy import Deployment, save_deployments
 from trader.ideas import Idea, add_idea, promote, save_ideas, set_status
 from trader.journal import Journal
@@ -179,3 +184,46 @@ def test_snapshot_positions_and_open_orders_from_broker(workspace):
     assert dep["trigger_detail"]
     assert dep["current_price"] == 427.27
     assert dep["pending_order"]["id"] == "ord-pend-1"
+
+
+@pytest.mark.parametrize(
+    ("addr", "trusted"),
+    [
+        ("127.0.0.1", True),
+        ("::1", True),
+        ("100.64.0.1", True),
+        ("fd7a:115c:a1e0::1", True),
+        ("192.168.1.10", False),
+        ("100.128.0.1", False),
+        ("not-an-ip", False),
+    ],
+)
+def test_is_trusted_client(addr, trusted):
+    assert is_trusted_client(addr) is trusted
+
+
+def test_lan_clients_are_read_only(workspace, monkeypatch):
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(workspace, fetch_broker=False))
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{httpd.server_address[1]}"
+
+    def post(enabled: bool) -> int:
+        req = urllib.request.Request(base + "/api/kill-switch", data=json.dumps({"enabled": enabled}).encode())
+        try:
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                return resp.status
+        except urllib.error.HTTPError as error:
+            with error:
+                return error.code
+
+    try:
+        assert post(True) == 200
+        assert (workspace / "KILL").exists()
+        monkeypatch.setattr(dashboard, "is_trusted_client", lambda addr: False)
+        assert post(False) == 403
+        assert (workspace / "KILL").exists()
+        with urllib.request.urlopen(base + "/", timeout=5) as resp:
+            assert resp.status == 200
+    finally:
+        httpd.shutdown()
+        httpd.server_close()

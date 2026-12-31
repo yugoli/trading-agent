@@ -1,12 +1,14 @@
 """Local/VPN web dashboard for trading-agent (stdlib HTTP server, zero extra dependencies).
 
 Binds to 0.0.0.0:8787 by default so it is reachable over LAN (<host>.local:8787) and
-Tailscale/WireGuard VPN without exposing anything to the public internet.
+Tailscale/WireGuard VPN without exposing anything to the public internet. LAN clients are read-only:
+POSTs are accepted from loopback and tailnet peers only.
 """
 
 from __future__ import annotations
 
 import datetime as dt
+import ipaddress
 import json
 import os
 import re
@@ -52,6 +54,21 @@ BARS_CACHE_TTL_S = 60.0
 
 _BROKER_CACHE: dict[str, Any] = {"ts": 0.0, "data": None}
 _BARS_CACHE: dict[tuple[str, str, str], tuple[float, pd.DataFrame | None]] = {}
+
+
+# Loopback also covers Tailscale Serve, which proxies from 127.0.0.1.
+_TRUSTED_NETS = tuple(
+    ipaddress.ip_network(n) for n in ("127.0.0.0/8", "::1/128", "100.64.0.0/10", "fd7a:115c:a1e0::/48")
+)
+
+
+def is_trusted_client(addr: str) -> bool:
+    """True for loopback and tailnet peers. The dashboard binds 0.0.0.0, so LAN clients are not trusted."""
+    try:
+        ip = ipaddress.ip_address(addr)
+    except ValueError:
+        return False
+    return any(ip in net for net in _TRUSTED_NETS)
 
 
 def _runner_pid() -> int | None:
@@ -765,7 +782,12 @@ def make_handler(root: Path, *, fetch_broker: bool = True):
         def _respond(self, method: str) -> None:
             length = int(self.headers.get("Content-Length", "0"))
             raw = self.rfile.read(length) if length > 0 else b""
-            status, ctype, payload = dispatch(root, method, self.path, raw, fetch_broker=fetch_broker)
+            # Every POST changes state, so LAN clients are read-only.
+            if method == "POST" and not is_trusted_client(self.client_address[0]):
+                status, ctype = HTTPStatus.FORBIDDEN, "application/json; charset=utf-8"
+                payload = json.dumps({"ok": False, "error": "tailnet_only"}).encode()
+            else:
+                status, ctype, payload = dispatch(root, method, self.path, raw, fetch_broker=fetch_broker)
             self.send_response(status)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(payload)))
