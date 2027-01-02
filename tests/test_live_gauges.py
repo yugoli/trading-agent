@@ -58,11 +58,27 @@ class Broker:
         self.cancelled.append(order_id)
 
 
-def run(monkeypatch, tmp_path, mode, spread, fills=True, deploy_mode="paper", held=0.0):
+def run(monkeypatch, tmp_path, mode, spread, fills=True, deploy_mode="paper", held=0.0,
+        sleeve=("orb", "TSLA"), day=DAY, last_print=None):
     rng = np.random.default_rng(4)
-    past = pd.concat([session(d, rng) for d in pd.bdate_range(DAY - pd.Timedelta("32D"), DAY - pd.Timedelta("1D"))])
-    today = session(DAY, rng, breakout=True)
-    broker, clock = Broker(fills), {"now": DAY + pd.Timedelta("9h29min")}
+    past = pd.concat([session(d, rng) for d in pd.bdate_range(day - pd.Timedelta("32D"), day - pd.Timedelta("1D"))])
+    today = session(day, rng, breakout=True)
+    if last_print:
+        today = today[today.index <= day + pd.Timedelta(last_print)]
+    daily = past.resample("1D").agg({"Open": "first", "High": "max", "Low": "min", "Close": "last", "Volume": "sum"}).dropna()
+    timers = []
+
+    class FakeTimer:
+        def __init__(self, delay, fn, args=()):
+            self.delay, self.fn, self.args = delay, fn, args
+            timers.append(self)
+
+        def start(self):
+            pass
+
+        cancel = start
+
+    broker, clock = Broker(fills), {"now": day + pd.Timedelta("9h29min")}
 
     broker.qty = held
 
@@ -91,8 +107,11 @@ def run(monkeypatch, tmp_path, mode, spread, fills=True, deploy_mode="paper", he
                 for ts, r in today.iterrows():
                     clock["now"] = ts + pd.Timedelta("61s")
                     await self.handler(types.SimpleNamespace(
-                        symbol="TSLA", timestamp=ts, open=r.Open, high=r.High, low=r.Low, close=r.Close, volume=r.Volume))
+                        symbol=sleeve[1], timestamp=ts, open=r.Open, high=r.High, low=r.Low, close=r.Close, volume=r.Volume))
             asyncio.run(feed())
+            for timer in timers[1:]:  # first one stops the stream
+                clock["now"] = day + pd.Timedelta("9h29min") + pd.Timedelta(seconds=timer.delay)
+                timer.fn(*timer.args).result()
             raise Done
 
     monkeypatch.chdir(tmp_path)
@@ -106,13 +125,14 @@ def run(monkeypatch, tmp_path, mode, spread, fills=True, deploy_mode="paper", he
     monkeypatch.setattr(live, "check_account_config", lambda _: "paper")
     monkeypatch.setattr(live, "check_broker_login", lambda *a, **k: None)
     monkeypatch.setattr(live, "_paper_client", lambda: broker)
-    monkeypatch.setattr(live, "load_bars", lambda *a, **k: past)
+    monkeypatch.setattr(live, "load_bars", lambda sym, tf, *a, **k: daily if tf == "1d" else past)
     monkeypatch.setattr(live, "current_exposure_multiplier", lambda: (1.0, None))
     half = spread / 2 / 10_000
     monkeypatch.setattr(live, "_latest_nbbo_quote", lambda *_: live.compute_quote_snapshot(400.6 * (1 - half), 400.6 * (1 + half)))
+    monkeypatch.setattr(live, "threading", types.SimpleNamespace(Timer=FakeTimer))
     monkeypatch.setattr("alpaca.data.live.StockDataStream", Stream)
     with pytest.raises(Done):
-        live.run_paper((Deployment("orb", "TSLA", 0.09, mode=deploy_mode),))
+        live.run_paper((Deployment(*sleeve, 0.09, mode=deploy_mode),))
     rows = Journal()._db.execute("SELECT mode, wants_entry, action, flags FROM gauges").fetchall()
     return broker, rows
 
@@ -161,3 +181,33 @@ def test_shadow_sleeve_logs_one_signal_and_sends_nothing(monkeypatch, tmp_path):
 def test_shadow_sleeve_still_exits_a_held_position(monkeypatch, tmp_path):
     broker, _ = run(monkeypatch, tmp_path, "observe", spread=4, deploy_mode="shadow", held=0.2)
     assert broker.orders == [] and broker.closed == ["TSLA"]
+
+
+EXIT_DAY = pd.Timestamp("2026-04-06", tz=TZ)  # Apr 3 is Good Friday, so this is trading day 3 of April
+HOLD_DAY = pd.Timestamp("2026-04-02", tz=TZ)  # trading day 2: turn_of_month still wants to be long
+DIA = ("turn_of_month", "DIA")
+
+
+def test_thin_symbol_exits_on_the_timed_check_once(monkeypatch, tmp_path):
+    broker, _ = run(monkeypatch, tmp_path, "observe", 4, sleeve=DIA, day=EXIT_DAY, last_print="15h20min", held=0.2, deploy_mode="shadow")
+    assert broker.closed == ["DIA"] and broker.orders == []
+
+
+def test_timed_check_exits_even_with_no_print_all_day(monkeypatch, tmp_path):
+    broker, _ = run(monkeypatch, tmp_path, "observe", 4, sleeve=DIA, day=EXIT_DAY, last_print="9h", held=0.2)
+    assert broker.closed == ["DIA"]
+
+
+def test_timed_check_leaves_normal_exits_alone(monkeypatch, tmp_path):
+    broker, _ = run(monkeypatch, tmp_path, "observe", 4, sleeve=DIA, day=EXIT_DAY, held=0.2)
+    assert broker.closed == ["DIA"]
+
+
+def test_timed_check_keeps_wanted_positions_and_never_enters(monkeypatch, tmp_path):
+    held, _ = run(monkeypatch, tmp_path, "observe", 4, sleeve=DIA, day=HOLD_DAY, last_print="15h20min", held=0.2)
+    assert held.closed == [] and held.orders == []
+
+
+def test_timed_check_does_not_buy_when_flat(monkeypatch, tmp_path):
+    flat, _ = run(monkeypatch, tmp_path, "observe", 4, sleeve=DIA, day=DAY, last_print="15h20min")
+    assert flat.orders == [] and flat.closed == []

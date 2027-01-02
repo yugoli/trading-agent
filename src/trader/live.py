@@ -59,6 +59,7 @@ STREAM_DATA_TIMEOUT_S = 300.0
 STREAM_OPEN_BUFFER_MIN = 5  # connect 5 minutes before session open
 STREAM_CLOSE_BUFFER_MIN = 5  # disconnect 5 minutes after session close
 EXTENDED_LIMIT_COLLAR_BPS = 30.0  # +/-0.30% protective limit collar for extended/overnight fills
+CLOSE_CHECK_MINUTES = (3.0, 1.5)  # before the close: exit check for daily sleeves the feed never triggered, plus one retry
 GAUGE_SEED_DAYS = 32  # calendar days of 1m bars behind the 20-session gauge baselines
 RTH_LIMIT_COLLAR_BPS = 10.0  # +/-0.10% collar around NBBO mid for RTH limit-routed strategies (CEFs/small-caps)
 
@@ -123,6 +124,20 @@ def build_rth_limit_params(
     if qty <= 0:
         raise ValueError(f"order notional ${notional_usd:.2f} too small for 1 whole share at ${limit_price:.2f}")
     return qty, limit_price
+
+
+def with_closing_minute(one_min: pd.DataFrame, now: pd.Timestamp) -> pd.DataFrame:
+    """Add a flat zero-volume minute 6 minutes before today's close, so today's daily bar counts as complete.
+
+    Daily rules normally wait for a print at/after that minute; a thin fund may not have one.
+    """
+    close = rth_close_time(now)
+    stamp = now.normalize() + pd.Timedelta(hours=close.hour, minutes=close.minute) - pd.Timedelta("6min")
+    if one_min.empty or one_min.index[-1] >= stamp:
+        return one_min
+    last = float(one_min["Close"].iloc[-1])
+    row = pd.DataFrame([[last, last, last, last, 0.0]], columns=list(COLUMNS), index=[stamp])
+    return pd.concat([one_min[list(COLUMNS)], row])
 
 
 def merge_daily_history(history: pd.DataFrame, recent: pd.DataFrame) -> pd.DataFrame:
@@ -641,6 +656,40 @@ def run_paper(deployments: tuple[Deployment, ...]) -> None:
                 deployment.is_shadow,
             )
 
+    def check_missed_exits() -> None:
+        """Exit held daily sleeves whose rule says flat but whose symbol never printed near the close.
+
+        Exits only: an entry would rest on a stale price, and no backtest assumes that.
+        """
+        now_et = pd.Timestamp.now(tz=MARKET_TZ)
+        if not is_rth(now_et):
+            return
+        for deployment in deployments:
+            spec, symbol = REGISTRY[deployment.strategy], deployment.symbol
+            done = last_bar[symbol]
+            if spec.timeframe != "1d" or deployment.short_symbol or (done is not None and done.date() == now_et.date()):
+                continue
+            try:
+                held = _open_position(client, symbol)
+                if held is None:
+                    continue
+                bars = merge_daily_history(
+                    daily_history[symbol], completed_bars(with_closing_minute(minutes[symbol], now_et), "1d")
+                )
+                bars.attrs["symbol"] = symbol
+                if float(target_positions(spec, bars).iloc[-1]) > 0:
+                    continue
+                account = client.get_account()
+                last_bar[symbol] = bars.index[-1]  # before submitting, so a late print cannot send a second exit
+                spent_signals.discard(symbol)
+                log.warning("no print near the close on %s; exiting %s on the timed check", symbol, spec.name)
+                _execute_leg(
+                    symbol, 0.0, spec, float(account.equity), float(account.last_equity), 0.0, now_et,
+                    float(bars["Close"].iloc[-1]),
+                )
+            except Exception:  # one symbol's failure must not skip the others
+                log.exception("timed exit check failed for %s", symbol)
+
     def _persist_catalyst_status(cat_id: str, next_status: str, note: str) -> Catalyst | None:
         all_cats = load_catalysts(CATALYSTS_FILE)
         updated = set_catalyst_status(all_cats, cat_id, next_status, note)
@@ -803,12 +852,23 @@ def run_paper(deployments: tuple[Deployment, ...]) -> None:
             stream.subscribe_bars(on_bar, *all_stream_symbols)
             close_in_s = seconds_until_pause(pd.Timestamp.now(tz=MARKET_TZ), deployed_sessions, STREAM_CLOSE_BUFFER_MIN)
             stop_timer = threading.Timer(close_in_s, stream.stop)
-            stop_timer.daemon = True
-            stop_timer.start()
+            # Order logic stays on the single worker thread; the timers only queue the check.
+            now_et = pd.Timestamp.now(tz=MARKET_TZ)
+            close = rth_close_time(now_et)
+            close_at = now_et.normalize() + pd.Timedelta(hours=close.hour, minutes=close.minute)
+            timers = [stop_timer] + [
+                threading.Timer(max(0.0, (close_at - now_et).total_seconds() - m * 60.0), worker.submit, [check_missed_exits])
+                for m in CLOSE_CHECK_MINUTES
+                if now_et < close_at
+            ]
+            for timer in timers:
+                timer.daemon = True
+                timer.start()
             try:
                 stream.run()
             finally:
-                stop_timer.cancel()
+                for timer in timers:
+                    timer.cancel()
     finally:
         worker.shutdown(wait=True)
 
