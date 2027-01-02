@@ -36,6 +36,7 @@ from trader.deploy import (
     load_deployments,
     remove_deployment,
     save_deployments,
+    shadow_deployment,
 )
 from trader.ideas import (
     IDEAS_FILE,
@@ -264,10 +265,27 @@ def _pair(args: argparse.Namespace) -> int:
     return 0
 
 
+def _gate(args: argparse.Namespace) -> int:
+    from trader.overfit_gate import RETRO, gate_bars, render_gate, run_gate, seed_prior_looks
+
+    seed_prior_looks()
+    if args.action == "retro":
+        jobs = [(s, sym, p, "never" if p else "always") for s, sym, p in RETRO]
+    else:
+        params = {k: float(v) if "." in v else int(v) for k, v in (item.split("=", 1) for item in args.param)}
+        jobs = [(args.strategy, args.symbol, params, args.holdout)]
+    for strategy, symbol, params, holdout in jobs:
+        print(render_gate(run_gate(strategy, symbol, gate_bars, chosen=params, cost_bps=args.cost_bps, open_holdout=holdout)), flush=True)
+    return 0
+
+
 def _deploy(args: argparse.Namespace) -> int:
     current = load_deployments()
     if args.action == "add":
         spec = REGISTRY[args.strategy]
+        from trader.overfit_gate import require_gate
+
+        print(require_gate(args.strategy, args.symbol, args.owner_override))
         short_symbol = getattr(args, "short_symbol", None)
         if spec.signed and not short_symbol:
             raise DeployError(f"{args.strategy} is a signed pair strategy; pass --short-symbol <inverse_etf> (e.g. TSLQ, PSQ, SH)")
@@ -278,9 +296,12 @@ def _deploy(args: argparse.Namespace) -> int:
     elif args.action == "remove":
         current = remove_deployment(current, args.symbol)
         save_deployments(DEPLOYMENTS_FILE, current)
+    elif args.action == "shadow":
+        current = shadow_deployment(current, args.symbol)
+        save_deployments(DEPLOYMENTS_FILE, current)
     for d in current:
         sym_label = f"{d.symbol}/{d.short_symbol}" if d.short_symbol else d.symbol
-        print(f"{d.strategy:<16}{sym_label:<12}{d.size:.0%}")
+        print(f"{d.strategy:<16}{sym_label:<12}{d.size:.0%}{'  shadow' if d.is_shadow else ''}")
     if not current:
         print("nothing deployed")
     elif args.action != "list":
@@ -1190,7 +1211,21 @@ def main() -> int:
     dep_add.add_argument("symbol")
     dep_add.add_argument("--short-symbol", default=None, help="inverse ETF for signed pair strategies (e.g. TSLQ, PSQ, SH)")
     dep_add.add_argument("--size", type=float, required=True, help="fraction of MAX_POSITION_USD, from compare")
+    dep_add.add_argument("--owner-override", default="", help="OWNER ONLY: reason for deploying without a PAPER gate record")
     dep_sub.add_parser("remove").add_argument("symbol")
+    dep_sub.add_parser("shadow", help="stop new entries, keep logging signals, let an open position exit").add_argument("symbol")
+
+    gate = sub.add_parser("gate", help="overfit gate: locked holdout, PBO, reality check, DSR, drawdown reshuffle, plateau")
+    gate_sub = gate.add_subparsers(dest="action", required=True)
+    gate_run = gate_sub.add_parser("run", help="gate one strategy/symbol")
+    gate_run.add_argument("strategy")
+    gate_run.add_argument("symbol")
+    gate_run.add_argument("--param", action="append", default=[], metavar="KEY=VALUE", help="non-default setting, must be in the matrix")
+    gate_run.add_argument("--holdout", default="if-clean", choices=["if-clean", "always", "never"])
+    gate_retro = gate_sub.add_parser("retro", help="gate deployed sleeves and December compare-clearers")
+    for p in (gate_run, gate_retro):
+        p.add_argument("--cost-bps", type=float, default=None, help="per side; defaults to the family's assumption")
+    gate.set_defaults(run=_gate)
     dep.set_defaults(run=_deploy)
 
     cat = sub.add_parser("catalysts", help="live catalyst scanner & tactical event-driven sleeve")

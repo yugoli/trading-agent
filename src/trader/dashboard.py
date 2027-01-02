@@ -38,6 +38,7 @@ from dataclasses import asdict
 from trader.catalysts import CATALYSTS_FILE, CatalystError, load_catalysts, save_catalysts, set_catalyst_status
 from trader.crash_monitor import CRASH_MONITOR_FILE, load_snapshot as load_crash_snapshot
 from trader.ideas import IDEAS_FILE, REJECTED_LOG_FILE, IdeaError, load_ideas, ranked, save_ideas, score, set_status, sync_rejected_log
+from trader.overfit_gate import require_gate
 from trader.rails import RAILS_HASH_PATH, RAILS_PATH, RailsTampered, load_rails, rails_hash
 from trader.sessions import seconds_until_active, session_phase
 from trader.slippage import summarize as summarize_slippage
@@ -491,7 +492,7 @@ def build_snapshot(root: Path, *, fetch_broker: bool = True) -> dict[str, Any]:
     day_pnl_usd = broker["day_pnl_usd"] if broker else 0.0
 
     max_pos_cap = float(os.getenv("MAX_POSITION_USD", "1000"))
-    deployed_capital = sum(d.size * max_pos_cap for d in deployments)
+    deployed_capital = sum(d.size * max_pos_cap for d in deployments if not d.is_shadow)
     net_pnl_on_deployed_pct = (100.0 * net_pnl / deployed_capital) if deployed_capital > 0 else 0.0
 
     catalysts = load_catalysts(root / CATALYSTS_FILE)
@@ -556,7 +557,8 @@ def build_snapshot(root: Path, *, fetch_broker: bool = True) -> dict[str, Any]:
                 "symbol": d.symbol,
                 "short_symbol": d.short_symbol,
                 "size": d.size,
-                "allocation_usd": round(d.size * max_pos_cap, 2),
+                "mode": d.mode,
+                "allocation_usd": 0.0 if d.is_shadow else round(d.size * max_pos_cap, 2),
                 "timeframe": spec.timeframe if spec else "?",
                 "session": spec.session if spec else "rth",
                 "edge": spec.edge if spec else "",
@@ -567,7 +569,7 @@ def build_snapshot(root: Path, *, fetch_broker: bool = True) -> dict[str, Any]:
                 "unrealized_pl": round(float(pos["unrealized_pl"]), 2) if pos else (0.0 if broker else None),
                 "unrealized_plpc": round(float(pos.get("unrealized_plpc", 0.0)), 2) if pos else (0.0 if broker else None),
                 "trigger_state": trig.state,
-                "trigger_detail": trig.detail,
+                "trigger_detail": f"SHADOW, no new entries: {trig.detail}" if d.is_shadow else trig.detail,
                 "pending_order": pending_by_symbol.get(d.symbol),
                 "bars_today": today_sym["bars"],
                 "blocked_today": today_sym["blocked"],
@@ -733,6 +735,7 @@ def dispatch(
                     raise DeployError(f"{strategy} is a signed pair strategy; provide short_symbol (e.g. TSLQ, PSQ, SH)")
                 if not REGISTRY[strategy].signed and short_symbol:
                     raise DeployError(f"{strategy} is long-only; omit short_symbol")
+                require_gate(strategy, symbol, str(body.get("owner_override", "")), root)
                 deps = load_deployments(root / DEPLOYMENTS_FILE)
                 deps = add_deployment(deps, Deployment(strategy, symbol, size, short_symbol), set(REGISTRY))
                 save_deployments(root / DEPLOYMENTS_FILE, deps)

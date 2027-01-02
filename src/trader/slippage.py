@@ -41,6 +41,8 @@ class SlippageRecord:
     limit_price: float | None = None
     followup_price: float | None = None
     missed_move_bps: float | None = None
+    arrival_mid: float | None = None  # quote midpoint when the order was sent
+    slip_vs_mid_bps: float | None = None
 
 
 @dataclass(frozen=True)
@@ -181,9 +183,10 @@ def render_slippage_report(records: Sequence[SlippageRecord], assumed_bps: float
 
         vs_open = [r.slip_vs_open_bps for r in filled if r.slip_vs_open_bps is not None]
         vs_sig = [r.slip_vs_signal_bps for r in filled if r.slip_vs_signal_bps is not None]
+        vs_mid = [r.slip_vs_mid_bps for r in filled if r.slip_vs_mid_bps is not None]
 
         lines.append("")
-        for label, vals in (("vs next-bar open (backtest model)", vs_open), ("vs signal bar close", vs_sig)):
+        for label, vals in (("vs next-bar open (backtest model)", vs_open), ("vs signal bar close", vs_sig), ("vs arrival midpoint", vs_mid)):
             s = summarize(vals, assumed_bps=assumed_bps)
             if s is None:
                 continue

@@ -45,6 +45,7 @@ def build_context_brief(
                     "symbol": d.symbol,
                     "short_symbol": d.short_symbol,
                     "size": d.size,
+                    "mode": d.mode,
                 }
             )
 

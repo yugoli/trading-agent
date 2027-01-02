@@ -4,10 +4,12 @@ from dataclasses import replace
 
 import numpy as np
 import pandas as pd
+import json
+
 import pytest
 
 from trader.charts import equity_chart, ranking_chart, top_ideas_chart
-from trader.deploy import Deployment, DeployError, add_deployment, load_deployments, remove_deployment, save_deployments
+from trader.deploy import Deployment, DeployError, add_deployment, load_deployments, remove_deployment, save_deployments, shadow_deployment
 from trader.ideas import RUBRIC, Idea, IdeaError, add_idea, grade_idea, load_ideas, promote, save_ideas, score, set_status, unshelve
 from trader.risk import RiskLimits
 from trader.status import AccountStatus, DeploymentStatus, Fill, day_pnl, render_report
@@ -281,3 +283,13 @@ def test_render_report_flags_breaches_and_empty():
     assert "EOD report" in text
     assert "daily loss limit hit" in text and "drawdown limit hit" in text and "KILL" in text
     assert "No strategies deployed" in text
+
+
+def test_shadow_mode_round_trips_and_paper_rows_stay_unchanged(tmp_path):
+    path = tmp_path / "d.json"
+    deps = shadow_deployment((Deployment("orb", "TSLA", 0.1), Deployment("orb", "QQQ", 0.1)), "tsla")
+    save_deployments(path, deps)
+    assert load_deployments(path) == deps and deps[0].is_shadow and not deps[1].is_shadow
+    assert "mode" not in json.loads(path.read_text())[1]
+    with pytest.raises(DeployError, match="mode"):
+        Deployment("orb", "TSLA", 0.1, mode="live")

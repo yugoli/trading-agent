@@ -32,6 +32,8 @@ uv run trader compare SPY,QQQ,TSLA --days 700 --cost-bps 2   # every strategy x 
 uv run trader verify rsi2_swing QQQ --days 2500 --cost-bps 2 # two-stage verifier: DSR, trial ledger, folds, locked holdout
 uv run trader pair orb_pair TQQQ SQQQ                       # signed strategy on a long/inverse pair, 2 and 5 bps, charts
 uv run trader slippage --reconcile                          # audit actual Alpaca paper fills vs backtest assumptions
+uv run trader gate run orb TSLA                                # overfit gate: PBO, reality check, DSR, drawdown, plateau, one holdout look
+uv run trader gate retro                                       # gate deployed sleeves + December compare-clearers
 uv run trader rails check                                   # verify SHA-256 lock on config/rails.json
 uv run trader regime --refresh                              # refresh FRED + Yahoo macro/credit crash monitor overlay
 uv run trader condor backtest                               # 5-yr modeled weekly QQQ iron condor backtest (RV<=VXN)
@@ -138,6 +140,9 @@ How each principle is enforced in code: [_shared/pm-discipline.md](_shared/pm-di
 | `options_wheel.py` | small-cap/BDC options wheel: modeled backtest, live scan, read-only Alpaca plan, shadow ledger |
 | `zero_dte_shadow.py` | read-only 0DTE credit spread shadow runner (SPXW / SPY) |
 | `cef.py` | closed-end fund (CEF) Yahoo NAV discount cache (`@cef`, 17 liquid funds) & scanner |
+| `overfit_gate.py` | last check before PAPER: locked 30% holdout, CSCV PBO, reality check, worst-case DSR, drawdown reshuffle, plateau (`config/overfit_gate.json`) |
+| `overfit_variants.py` | parameter neighbourhood per strategy; a strategy needs an entry here before it can be gated |
+| `microstructure.py` | spread, Amihud, 5m vol and volume gauges per decision bar; `config/microstructure.json` mode `observe` (log only) or `enforce` |
 | `slippage.py` | realized paper fill slippage audit + Alpaca order reconciliation |
 | `forward.py` | paper scoreboard: live + retired sleeves, fill rate, backtest stretch, replay parity |
 | `portfolio.py` | sleeve correlation, weighting comparison, leave-one-out marginal Sharpe |

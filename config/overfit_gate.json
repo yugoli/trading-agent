@@ -1,0 +1,12 @@
+{
+  "frozen_on": "2027-01-01",
+  "holdout_fraction": 0.30,
+  "min_trades_per_year": 4,
+  "trial_ladder": [50, 200, 1000],
+  "min_dsr": 0.95,
+  "pbo": {"blocks": 16, "pass_below": 0.05, "reject_above": 0.15, "low_freq_trades_per_year": 20, "min_events_per_block": 2},
+  "reality_check": {"draws": 1000, "block_min": 5, "block_max": 10, "min_beats": 0.95},
+  "monte_carlo": {"draws": 1000, "dd_budget_pct": 10.0},
+  "plateau": {"marginal_ratio": 0.5},
+  "cost_breach": {"ratio": 1.5, "min_fills": 5}
+}

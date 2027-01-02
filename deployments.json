@@ -1,10 +1,5 @@
 [
   {
-    "strategy": "orb",
-    "symbol": "TSLA",
-    "size": 0.09
-  },
-  {
     "strategy": "monday_intraday",
     "symbol": "QQQ",
     "size": 0.33
@@ -12,12 +7,14 @@
   {
     "strategy": "turn_of_month",
     "symbol": "DIA",
-    "size": 0.28
+    "size": 0.28,
+    "mode": "shadow"
   },
   {
     "strategy": "turn_of_month",
     "symbol": "XLV",
-    "size": 0.28
+    "size": 0.28,
+    "mode": "shadow"
   },
   {
     "strategy": "rsi2_swing",
@@ -47,21 +44,25 @@
   {
     "strategy": "bond_month_end",
     "symbol": "PDI",
-    "size": 0.07
+    "size": 0.07,
+    "mode": "shadow"
   },
   {
     "strategy": "bond_month_end",
     "symbol": "PTY",
-    "size": 0.07
+    "size": 0.07,
+    "mode": "shadow"
   },
   {
     "strategy": "bond_month_end",
     "symbol": "NAD",
-    "size": 0.07
+    "size": 0.07,
+    "mode": "shadow"
   },
   {
     "strategy": "bond_month_end",
     "symbol": "NEA",
-    "size": 0.07
+    "size": 0.07,
+    "mode": "shadow"
   }
 ]

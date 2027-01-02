@@ -4,7 +4,7 @@ Alpaca keeps a single position per symbol and two strategies would fight over it
 from __future__ import annotations
 
 import json
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 DEPLOYMENTS_FILE = Path("deployments.json")
@@ -20,6 +20,15 @@ class Deployment:
     symbol: str
     size: float  # fraction of MAX_POSITION_USD, from the sizing table
     short_symbol: str | None = None  # optional inverse ETF for signed pair strategies (e.g. TSLQ, PSQ, SH)
+    mode: str = "paper"  # "shadow": journal signals, never open a position, still exit one already held
+
+    def __post_init__(self) -> None:
+        if self.mode not in ("paper", "shadow"):
+            raise DeployError(f"{self.symbol}: mode must be paper or shadow, got {self.mode!r}")
+
+    @property
+    def is_shadow(self) -> bool:
+        return self.mode == "shadow"
 
     @property
     def symbols(self) -> tuple[str, ...]:
@@ -41,6 +50,8 @@ def save_deployments(path: Path, deployments: tuple[Deployment, ...]) -> None:
         row = asdict(d)
         if row["short_symbol"] is None:
             del row["short_symbol"]
+        if row["mode"] == "paper":
+            del row["mode"]
         rows.append(row)
     path.write_text(json.dumps(rows, indent=2) + "\n")
 
@@ -49,7 +60,7 @@ def add_deployment(
     deployments: tuple[Deployment, ...], new: Deployment, known: set[str]
 ) -> tuple[Deployment, ...]:
     short_sym = new.short_symbol.upper().strip() if new.short_symbol else None
-    new = Deployment(new.strategy, new.symbol.upper().strip(), new.size, short_sym)
+    new = Deployment(new.strategy, new.symbol.upper().strip(), new.size, short_sym, new.mode)
     if new.strategy not in known:
         raise DeployError(f"unknown strategy {new.strategy!r}")
     if not 0 < new.size <= 1:
@@ -68,3 +79,11 @@ def remove_deployment(deployments: tuple[Deployment, ...], symbol: str) -> tuple
     if not any(symbol in d.symbols for d in deployments):
         raise DeployError(f"nothing deployed on {symbol}")
     return tuple(d for d in deployments if symbol not in d.symbols)
+
+
+def shadow_deployment(deployments: tuple[Deployment, ...], symbol: str) -> tuple[Deployment, ...]:
+    """Stop new entries on `symbol` but keep logging its signals and managing any open position to its exit."""
+    symbol = symbol.upper()
+    if not any(symbol in d.symbols for d in deployments):
+        raise DeployError(f"nothing deployed on {symbol}")
+    return tuple(replace(d, mode="shadow") if symbol in d.symbols else d for d in deployments)

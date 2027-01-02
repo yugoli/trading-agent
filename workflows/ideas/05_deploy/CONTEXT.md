@@ -21,6 +21,8 @@ Do NOT load: strategy source, past reports, `.env`.
      - `uv run trader ideas set <id> paper`
    - For any owner-approved Track B catalyst ids:
      - `uv run trader catalysts set <id> approved --note "owner approved"`
+   - `deploy add` refuses a sleeve without a `PAPER` overfit-gate record. Report the refusal to the owner. Pass `--owner-override "<reason>"` only when the owner's reply in this session asks for that sleeve despite the gate, quoting their reason.
+   - To stop a sleeve that holds a position, use `uv run trader deploy shadow <symbol>`: no new entries, signals still logged, and the position exits by its own rule. `deploy remove` leaves the position with nothing to close it.
    - Skip a symbol that is already deployed and say so.
    - Set any unapproved `backtested` winners from the same batch to `rejected` if the owner said to drop the rest.
 3. Restart the runner so it picks up the deployments: `launchctl kickstart -k gui/$(id -u)/com.trading-agent.paper`

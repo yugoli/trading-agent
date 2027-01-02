@@ -15,7 +15,7 @@ import os
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import pandas as pd
@@ -35,8 +35,10 @@ from trader.data import SESSION_END, SESSION_START, _resolve_alpaca_feed, load_b
 from trader.deploy import Deployment
 from trader.feed import ingest
 from trader.journal import Journal
+from trader.microstructure import Gauges, compute_gauges, entry_limit, load_micro_rules, spread_cap
 from trader.net import harden
 from trader.rails import check_account_config, check_broker_login, load_rails, resolve_limits
+from trader.report import UNIVERSES
 from trader.risk import Decision, OrderIntent, RiskLimits, RiskState, check, plan_order
 from trader.sessions import in_session, is_rth, seconds_until_active, seconds_until_pause, session_phase
 from trader.strategies._calendar import rth_close_time
@@ -57,7 +59,11 @@ STREAM_DATA_TIMEOUT_S = 300.0
 STREAM_OPEN_BUFFER_MIN = 5  # connect 5 minutes before session open
 STREAM_CLOSE_BUFFER_MIN = 5  # disconnect 5 minutes after session close
 EXTENDED_LIMIT_COLLAR_BPS = 30.0  # +/-0.30% protective limit collar for extended/overnight fills
+GAUGE_SEED_DAYS = 32  # calendar days of 1m bars behind the 20-session gauge baselines
 RTH_LIMIT_COLLAR_BPS = 10.0  # +/-0.10% collar around NBBO mid for RTH limit-routed strategies (CEFs/small-caps)
+
+# CEFs and ETFs get the wider gauge spread cap; everything else is held to the liquid-stock cap.
+FUND_SYMBOLS = frozenset(s for u in ("core", "sectors", "macro", "small_etf", "all_cef") for s in UNIVERSES[u])
 
 
 @dataclass(frozen=True)
@@ -271,9 +277,17 @@ def _submit(
     quote: QuoteSnapshot | None = None,
     ref_price: float = 0.0,
     position_qty: float = 0.0,
+    entry_collar_bps: float | None = None,
 ) -> str:
     from alpaca.trading.enums import OrderSide, TimeInForce
     from alpaca.trading.requests import LimitOrderRequest, MarketOrderRequest
+
+    if entry_collar_bps is not None and intent.side == "buy" and quote is not None and not (extended or limit_order):
+        qty, limit_price = entry_limit(intent.notional_usd, quote.mid, entry_collar_bps)
+        request = LimitOrderRequest(
+            symbol=intent.symbol, qty=qty, limit_price=limit_price, side=OrderSide.BUY, time_in_force=TimeInForce.DAY
+        )
+        return str(client.submit_order(order_data=request).id)
 
     if extended:
         qty, limit_price = build_extended_limit_params(intent.side, intent.notional_usd, ref_price, position_qty)
@@ -380,14 +394,55 @@ def run_paper(deployments: tuple[Deployment, ...]) -> None:
         pair_label = f"{d.symbol}/{d.short_symbol}" if d.short_symbol else d.symbol
         hist_note = f", {len(daily_history[d.symbol])} daily seed bars" if d.symbol in daily_history else ""
         log.info(
-            "deployed %s on %s [%s] at %.0f%% size, %d 1m seed bars%s (PAPER)",
-            d.strategy, pair_label, spec.session, d.size * 100, len(minutes[d.symbol]), hist_note,
+            "deployed %s on %s [%s] at %.0f%% size, %d 1m seed bars%s (%s)",
+            d.strategy, pair_label, spec.session, d.size * 100, len(minutes[d.symbol]), hist_note, d.mode.upper(),
         )
     for sym, cat in catalyst_by_symbol.items():
         log.info(
             "armed catalyst %s (%s, %s) on %s [rth] at %.0f%% size, stop -%g%%, target +%g%%, exp %s, %d seed bars (PAPER)",
             cat.id, cat.archetype, cat.status, sym, cat.size * 100, cat.stop_pct, cat.target_pct, cat.expires, len(minutes[sym]),
         )
+
+    micro_rules = load_micro_rules()
+    enforce_gauges = micro_rules["mode"] == "enforce"
+    gauge_history: dict[str, pd.DataFrame] = {}
+    stream_gaps: dict[str, list[tuple[pd.Timestamp, pd.Timestamp]]] = {}
+    spent_signals: set[str] = set()  # shadow/enforce: entry already tried or skipped; wait for the strategy to go flat
+    resting_entries: dict[str, str] = {}  # enforce: entry limit orders live for one decision bar
+
+    def _load_gauge_history() -> None:
+        for d in deployments:
+            try:
+                gauge_history[d.symbol] = load_bars(
+                    d.symbol, "1m", GAUGE_SEED_DAYS, "alpaca", session=REGISTRY[d.strategy].session
+                )
+            except Exception as error:  # gauges degrade to "no_history"; the runner keeps going
+                log.warning("gauge history unavailable for %s: %r", d.symbol, error)
+
+    _load_gauge_history()
+    log.info("microstructure gauges: mode=%s", micro_rules["mode"])
+
+    def _read_gauges(symbol: str, spec, wants_entry: bool, bar_start: pd.Timestamp) -> tuple[Gauges | None, QuoteSnapshot | None]:
+        """Compute and journal the gauges for one decision bar. Never raises: a gauge failure must not stop exits."""
+        try:
+            quote = _latest_nbbo_quote(stock_data_client, symbol)
+            live = minutes[symbol]
+            older = gauge_history.get(symbol)
+            frame = live if older is None else pd.concat([older[older.index < live.index[0]], live])
+            decided_at = live.index[-1] + pd.Timedelta("1min")
+            lo = bar_start if spec.timeframe != "1d" else decided_at - pd.Timedelta("5min")
+            gauges = compute_gauges(
+                frame, decided_at, quote.spread_bps if quote else None,
+                spread_cap(symbol, micro_rules, symbol in FUND_SYMBOLS, spec.max_spread_bps), micro_rules,
+                gaps=stream_gaps.get(symbol, ()), bar_start=lo,
+            )
+            journal.record_gauges(
+                symbol, spec.name, decided_at.isoformat(), micro_rules["mode"], wants_entry, gauges, quote.mid if quote else None
+            )
+            return gauges, quote
+        except Exception as error:
+            log.warning("gauges failed for %s: %r", symbol, error)
+            return None, None
 
     def _execute_leg(
         leg_symbol: str,
@@ -398,6 +453,9 @@ def run_paper(deployments: tuple[Deployment, ...]) -> None:
         bar_age_s: float,
         closed_at: pd.Timestamp,
         ref_price: float,
+        gauges: Gauges | None = None,
+        arrival: QuoteSnapshot | None = None,
+        shadow: bool = False,
     ) -> None:
         held = _open_position(client, leg_symbol)
         position_usd = float(held.market_value) if held else 0.0
@@ -410,6 +468,18 @@ def run_paper(deployments: tuple[Deployment, ...]) -> None:
         if spec.session == "rth" and intent.side == "buy" and closed_at.time() >= rth_close_time(closed_at):
             journal.record(leg_symbol, spec.name, leg_target, None, None, None)
             log.info("%s deferred post-close buy on %s until next session open", spec.name, leg_symbol)
+            return
+        if shadow and intent.side == "buy":
+            first = leg_symbol not in spent_signals  # journal each signal once, not on every bar it stays on
+            spent_signals.add(leg_symbol)
+            journal.record(
+                leg_symbol, spec.name, leg_target, intent if first else None,
+                Decision(False, "shadow: signal only") if first else None, None,
+            )
+            return
+        gated = enforce_gauges and intent.side == "buy"
+        if gated and leg_symbol in spent_signals:
+            journal.record(leg_symbol, spec.name, leg_target, None, None, None)
             return
         now_et = pd.Timestamp.now(tz=MARKET_TZ)
         use_extended = spec.session != "rth" and not is_rth(now_et)
@@ -433,7 +503,13 @@ def run_paper(deployments: tuple[Deployment, ...]) -> None:
             drawdown_usd=journal.drawdown_usd(equity),
         )
         decision = check(intent, risk_state, limits)
-        quote: QuoteSnapshot | None = None
+        if gated and decision.allowed:
+            spent_signals.add(leg_symbol)
+            if gauges is None or gauges.action == "skip":
+                decision = Decision(False, f"gauge skip: {','.join(gauges.flags) or 'stress'}" if gauges else "gauges unavailable")
+            else:
+                intent = replace(intent, notional_usd=round(intent.notional_usd * gauges.size_mult, 2))
+        quote: QuoteSnapshot | None = arrival
         if decision.allowed and (spec.max_spread_bps is not None or spec.limit_order):
             quote = _latest_nbbo_quote(stock_data_client, leg_symbol)
             spread_ok, spread_reason = check_spread_gate(intent.side, quote, spec.max_spread_bps)
@@ -453,19 +529,26 @@ def run_paper(deployments: tuple[Deployment, ...]) -> None:
                 quote=quote,
                 ref_price=leg_ref,
                 position_qty=pos_qty,
+                entry_collar_bps=micro_rules["collar_bps"] if gated else None,
             )
             if decision.allowed
             else None
         )
+        if gated and order_id:
+            resting_entries[leg_symbol] = order_id
         journal.record(leg_symbol, spec.name, leg_target, intent, decision, order_id)
         if order_id:
-            ref_for_slip = quote.mid if quote is not None else (leg_ref if leg_ref > 0 else None)
-            is_limit = use_extended or spec.limit_order
+            routed_by_quote = spec.limit_order or spec.max_spread_bps is not None
+            ref_for_slip = quote.mid if quote is not None and routed_by_quote else (leg_ref if leg_ref > 0 else None)
+            gauge_limit = gated and not use_extended and not spec.limit_order
+            is_limit = use_extended or spec.limit_order or gauge_limit
             lim_px: float | None = None
             if use_extended and leg_ref > 0:
                 _, lim_px = build_extended_limit_params(intent.side, intent.notional_usd, leg_ref, pos_qty)
             elif spec.limit_order and (quote is not None or leg_ref > 0):
                 _, lim_px = build_rth_limit_params(intent.side, intent.notional_usd, quote, leg_ref, pos_qty)
+            elif gauge_limit and quote is not None:
+                _, lim_px = entry_limit(intent.notional_usd, quote.mid, micro_rules["collar_bps"])
             journal.record_order_ref(
                 order_id,
                 leg_symbol,
@@ -475,6 +558,7 @@ def run_paper(deployments: tuple[Deployment, ...]) -> None:
                 ref_for_slip,
                 order_type="limit" if is_limit else "market",
                 limit_price=lim_px,
+                arrival_mid=quote.mid if quote is not None else None,
             )
         log.info(
             "%s %s %s $%.2f -> %s (%s)", spec.name, intent.side, leg_symbol, intent.notional_usd,
@@ -524,6 +608,17 @@ def run_paper(deployments: tuple[Deployment, ...]) -> None:
         # retrying it on the next bar could double the order.
         last_bar[symbol] = bars.index[-1]
 
+        if raw_target == 0:
+            spent_signals.difference_update(deployment.symbols)
+        for sym in deployment.symbols:
+            stale = resting_entries.pop(sym, None)
+            if stale is not None:
+                try:
+                    client.cancel_order_by_id(stale)
+                except APIError:  # already filled or gone
+                    pass
+        gauges, arrival = _read_gauges(symbol, spec, raw_target > 0, bars.index[-1])
+
         if deployment.short_symbol:
             # Signed pair: + holds symbol, - holds short_symbol, 0 is flat. Close opposite leg first.
             long_target = max(raw_target, 0.0)
@@ -535,9 +630,16 @@ def run_paper(deployments: tuple[Deployment, ...]) -> None:
             # Order flat/exit leg before active buy leg so we never hold both simultaneously.
             legs.sort(key=lambda item: item[1])
             for leg_sym, leg_tgt, leg_ref in legs:
-                _execute_leg(leg_sym, leg_tgt, spec, equity, last_equity, bar_age_s, closed_at, leg_ref)
+                own = leg_sym == symbol  # gauges are read on the long leg only
+                _execute_leg(
+                    leg_sym, leg_tgt, spec, equity, last_equity, bar_age_s, closed_at, leg_ref,
+                    gauges if own else None, arrival if own else None, deployment.is_shadow,
+                )
         else:
-            _execute_leg(symbol, max(raw_target, 0.0), spec, equity, last_equity, bar_age_s, closed_at, ref_price)
+            _execute_leg(
+                symbol, max(raw_target, 0.0), spec, equity, last_equity, bar_age_s, closed_at, ref_price, gauges, arrival,
+                deployment.is_shadow,
+            )
 
     def _persist_catalyst_status(cat_id: str, next_status: str, note: str) -> Catalyst | None:
         all_cats = load_catalysts(CATALYSTS_FILE)
@@ -632,6 +734,7 @@ def run_paper(deployments: tuple[Deployment, ...]) -> None:
         """Runs on the single worker thread, so all runner state is touched by one thread only."""
         if row.index[0] <= minutes[symbol].index[-1]:
             return
+        prev_ts = minutes[symbol].index[-1]
         dep_session = REGISTRY[by_symbol[symbol].strategy].session if symbol in by_symbol else "rth"
         minutes[symbol], gap = ingest(
             symbol,
@@ -643,6 +746,10 @@ def run_paper(deployments: tuple[Deployment, ...]) -> None:
             if gap.likely_iex_empty:
                 log.info("quiet IEX minute on %s (1 min absent in REST history); not counted as a feed gap", symbol)
             else:
+                if gap.unfilled > 0:
+                    stream_gaps.setdefault(symbol, []).append(
+                        (prev_ts + pd.Timedelta("1min"), row.index[0] - pd.Timedelta("1min"))
+                    )
                 journal.record_gap(gap)
                 log.warning("feed gap on %s: %d minutes missing, %d backfilled", symbol, gap.missing, gap.filled)
         try:
@@ -689,6 +796,8 @@ def run_paper(deployments: tuple[Deployment, ...]) -> None:
                 for sym in catalyst_by_symbol:
                     minutes[sym] = load_bars(sym, "1m", SEED_DAYS, "alpaca", session="rth")
                 last_bar.update({sym: None for sym in all_stream_symbols})
+                stream_gaps.clear()
+                _load_gauge_history()
 
             stream = StockDataStream(key, secret, feed=stream_feed, data_timeout=STREAM_DATA_TIMEOUT_S)
             stream.subscribe_bars(on_bar, *all_stream_symbols)
@@ -828,7 +937,7 @@ def build_report(kind: str, deployments: tuple[Deployment, ...]) -> str:
                 open_pnl_usd=open_pnl_usd,
                 open_pnl_pct=open_pnl_pct,
                 trigger_state=snap.state,
-                trigger_detail=snap.detail,
+                trigger_detail=f"SHADOW, no new entries: {snap.detail}" if d.is_shadow else snap.detail,
                 fills=fills,
             )
         )

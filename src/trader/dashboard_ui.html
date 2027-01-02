@@ -657,7 +657,14 @@ async function deployIdea(id) {
   const symbol = document.getElementById('sy-' + id).value.trim().toUpperCase();
   const size = parseFloat(document.getElementById('sz-' + id).value);
   try {
-    await post('/api/ideas/deploy', {id, strategy, symbol, size});
+    try {
+      await post('/api/ideas/deploy', {id, strategy, symbol, size});
+    } catch (e) {
+      if (!/blocked by overfit gate/.test(e.message)) throw e;
+      const reason = prompt(e.message + '\n\nDeploy anyway? Write your reason:');
+      if (!reason) throw e;
+      await post('/api/ideas/deploy', {id, strategy, symbol, size, owner_override: reason});
+    }
     toast(`Deployed ${strategy} on ${symbol} (${Math.round(size*100)}%)`);
     await load();
   } catch (e) { toast('Error: ' + e.message); }

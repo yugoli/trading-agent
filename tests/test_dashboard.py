@@ -86,11 +86,10 @@ def test_dashboard_actions_kill_switch_deploy_and_remove(workspace):
     assert code == 200 and res["kill_switch"] is False and not (workspace / "KILL").exists()
 
     with patch("trader.dashboard._restart_runner", return_value=(True, "ok")):
-        code, res = _post(
-            workspace,
-            "/api/ideas/deploy",
-            {"id": "2026-12-06-a", "strategy": "turn_of_month", "symbol": "DIA", "size": 0.18},
-        )
+        deploy = {"id": "2026-12-06-a", "strategy": "turn_of_month", "symbol": "DIA", "size": 0.18}
+        code, res = _post(workspace, "/api/ideas/deploy", deploy)
+        assert code != 200 and "blocked by overfit gate" in str(res)
+        code, res = _post(workspace, "/api/ideas/deploy", {**deploy, "owner_override": "test"})
         assert code == 200 and res["ok"] is True
         snap = build_snapshot(workspace, fetch_broker=False)
         assert {d["symbol"] for d in snap["deployments"]} == {"TSLA", "DIA"}

@@ -7,6 +7,7 @@ import sqlite3
 from pathlib import Path
 
 from trader.feed import GapFill
+from trader.microstructure import Gauges
 from trader.risk import Decision, OrderIntent
 from trader.slippage import SlippageRecord, missed_move_bps, slippage_bps
 
@@ -53,7 +54,18 @@ _FILLS_MIGRATIONS = (
     ("limit_price", "REAL"),
     ("followup_price", "REAL"),
     ("missed_move_bps", "REAL"),
+    ("arrival_mid", "REAL"),
+    ("slip_vs_mid_bps", "REAL"),
 )
+
+_GAUGES = """
+CREATE TABLE IF NOT EXISTS gauges (
+    ts TEXT NOT NULL, symbol TEXT NOT NULL, strategy TEXT NOT NULL, decided_at TEXT NOT NULL,
+    mode TEXT NOT NULL, wants_entry INTEGER NOT NULL, action TEXT NOT NULL, flags TEXT NOT NULL,
+    spread_bps REAL, amihud_ratio REAL, rv_ratio REAL, volume_z REAL, vwap REAL, mid REAL,
+    stress REAL NOT NULL, size_mult REAL NOT NULL
+)
+"""
 
 
 def _now() -> str:
@@ -72,6 +84,7 @@ class Journal:
         self._db.execute(_EQUITY)
         self._db.execute(_FEED)
         self._db.execute(_FILLS)
+        self._db.execute(_GAUGES)
         existing_cols = {row[1] for row in self._db.execute("PRAGMA table_info(fills)").fetchall()}
         for col, col_type in _FILLS_MIGRATIONS:
             if col not in existing_cols:
@@ -80,6 +93,19 @@ class Journal:
 
     def record_gap(self, gap: GapFill) -> None:
         self._db.execute("INSERT INTO feed VALUES (?,?,?,?)", (_now(), gap.symbol, gap.missing, gap.filled))
+        self._db.commit()
+
+    def record_gauges(
+        self, symbol: str, strategy: str, decided_at: str, mode: str, wants_entry: bool, gauges: Gauges, mid: float | None
+    ) -> None:
+        g = gauges
+        self._db.execute(
+            "INSERT INTO gauges VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (
+                _now(), symbol, strategy, decided_at, mode, int(wants_entry), g.action, ",".join(g.flags),
+                g.spread_bps, g.amihud_ratio, g.rv_ratio, g.volume_z, g.vwap, mid, g.stress, g.size_mult,
+            ),
+        )
         self._db.commit()
 
     def gaps_today(self, symbol: str) -> tuple[int, int]:
@@ -141,15 +167,16 @@ class Journal:
         *,
         order_type: str | None = None,
         limit_price: float | None = None,
+        arrival_mid: float | None = None,
     ) -> None:
-        """Record reference price, order type/limit, and signal bar timestamp when an order is submitted."""
+        """Record reference price, arrival midpoint, order type/limit, and signal bar timestamp on submit."""
         self._db.execute(
             """
             INSERT OR IGNORE INTO fills
-                (order_id, ts, symbol, strategy, side, bar_ts, signal_price, order_type, limit_price)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                (order_id, ts, symbol, strategy, side, bar_ts, signal_price, order_type, limit_price, arrival_mid)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (order_id, _now(), symbol, strategy, side, bar_ts, signal_price, order_type, limit_price),
+            (order_id, _now(), symbol, strategy, side, bar_ts, signal_price, order_type, limit_price, arrival_mid),
         )
         self._db.commit()
 
@@ -176,6 +203,9 @@ class Journal:
             if signal_price is not None and signal_price > 0
             else None
         )
+        row = self._db.execute("SELECT arrival_mid FROM fills WHERE order_id = ?", (order_id,)).fetchone()
+        mid = row[0] if row else None
+        slip_mid = round(slippage_bps(side, mid, fill_price), 2) if mid else None
         slip_open = (
             round(slippage_bps(side, bar_open, fill_price), 2)
             if bar_open is not None and bar_open > 0
@@ -186,12 +216,13 @@ class Journal:
             INSERT INTO fills
                 (order_id, ts, symbol, strategy, side, bar_ts, signal_price, bar_open,
                  fill_price, filled_qty, fill_ts, slip_vs_signal_bps, slip_vs_open_bps,
-                 order_status, order_type, limit_price)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 order_status, order_type, limit_price, slip_vs_mid_bps)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(order_id) DO UPDATE SET
                 bar_ts = COALESCE(fills.bar_ts, excluded.bar_ts),
                 signal_price = COALESCE(fills.signal_price, excluded.signal_price),
                 bar_open = COALESCE(excluded.bar_open, fills.bar_open),
+                slip_vs_mid_bps = COALESCE(excluded.slip_vs_mid_bps, fills.slip_vs_mid_bps),
                 fill_price = excluded.fill_price,
                 filled_qty = excluded.filled_qty,
                 fill_ts = excluded.fill_ts,
@@ -204,7 +235,7 @@ class Journal:
             (
                 order_id, ts, symbol, strategy, side, bar_ts, signal_price, bar_open,
                 fill_price, filled_qty, fill_ts, slip_sig, slip_open,
-                order_status, order_type, limit_price,
+                order_status, order_type, limit_price, slip_mid,
             ),
         )
         self._db.commit()
@@ -311,7 +342,8 @@ class Journal:
             f"""
             SELECT order_id, ts, symbol, strategy, side, bar_ts, signal_price, bar_open,
                    fill_price, filled_qty, fill_ts, slip_vs_signal_bps, slip_vs_open_bps,
-                   order_status, order_type, limit_price, followup_price, missed_move_bps
+                   order_status, order_type, limit_price, followup_price, missed_move_bps,
+                   arrival_mid, slip_vs_mid_bps
             FROM fills {where}
             ORDER BY ts ASC
             """,

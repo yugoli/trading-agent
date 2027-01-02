@@ -38,6 +38,7 @@ Do NOT load: the whole `src/` tree, `live.py`, past reports.
      - Re-run `uv run pytest` and `uv run trader verify ... --coach`. Every attempt appends to `registry/trials.jsonl` so DSR honestly penalizes the extra trials.
      - Stop after 3 total dev attempts. If still failing dev (including MCPT `p > 0.05`, random-entry control `< 95%`, ex-top-10 days `<= 0`, 1-bar delay `<= 0`, or 2x cost stress), treat as `PASS` and reject in step 6.
    - Only pass `--check-holdout` (without `--coach`) on the best dev survivor of the run (respects the 30-day rolling holdout touch budget).
+   - **Overfit gate (required for PAPER):** add the strategy's parameter neighbourhood (each key parameter +-20-30%) to `FAMILIES` in `src/trader/overfit_variants.py`, then run `uv run trader gate run <name> <symbol>`. `PAPER` = eligible to present; `SHADOW` = log signals only, no orders; `REJECT` = reject. Never re-tune after the gate has opened the holdout.
    - Run `uv run trader chart <strategy> <best_symbol> --holdout-start 2026-06-01` (and each `PAPER` pair) to generate `reports/charts/<strategy>-<symbol>.png`.
    - Set status to `backtested`: `uv run trader ideas set <id> backtested --note "<verdict summary with IS/HO returns, trades, PF, DSR, MCPT p, folds, sizing, 2bp vs 5bp>"`.
 6. For every idea that earned `PASS` on both single-symbol and pooled verdicts:
